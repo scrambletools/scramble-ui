@@ -3,14 +3,18 @@
 //! text, as in Material 3. Which one shows depends on the text input's
 //! focus, which only its own widget state knows, so the choice is made
 //! while drawing.
+//!
+//! Also what a field holds ([`Kind`]), for devices whose keyboard is on the
+//! screen: a phone offers one with `@` for an email address and digits for
+//! a number.
 
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer;
 use iced::advanced::widget::{Operation, Tree, Widget, tree};
-use iced::advanced::{Clipboard, Shell};
+use iced::advanced::{Clipboard, Shell, overlay};
 use iced::mouse::{self, Cursor};
 use iced::widget::text_input;
-use iced::{Element, Event, Length, Rectangle, Size, Theme};
+use iced::{Element, Event, Length, Rectangle, Size, Theme, Vector};
 
 type Paragraph = <iced::Renderer as iced::advanced::text::Renderer>::Paragraph;
 
@@ -216,5 +220,146 @@ impl<'a, Message: 'a> Widget<Message, Theme, iced::Renderer> for Labelled<'a, Me
 impl<'a, Message: 'a> From<Labelled<'a, Message>> for Element<'a, Message> {
     fn from(labelled: Labelled<'a, Message>) -> Self {
         Element::new(labelled)
+    }
+}
+
+/// What a text field holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Kind {
+    #[default]
+    Text,
+    Email,
+    Secret,
+    Number,
+}
+
+/// A text input that says what it holds. It looks and behaves as the input
+/// alone; a host with an on-screen keyboard reads the kind through
+/// [`Operation::custom`], which arrives just before the input's own
+/// operation and with the same bounds.
+pub struct Typed<'a, Message> {
+    field: Element<'a, Message>,
+    kind: Kind,
+}
+
+pub fn typed<'a, Message: 'a>(
+    kind: Kind,
+    field: impl Into<Element<'a, Message>>,
+) -> Typed<'a, Message> {
+    Typed {
+        field: field.into(),
+        kind,
+    }
+}
+
+// The input's tree and layout pass through as this widget's own.
+impl<'a, Message: 'a> Widget<Message, Theme, iced::Renderer> for Typed<'a, Message> {
+    fn tag(&self) -> tree::Tag {
+        self.field.as_widget().tag()
+    }
+
+    fn state(&self) -> tree::State {
+        self.field.as_widget().state()
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.field.as_widget().children()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        self.field.as_widget().diff(tree);
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.field.as_widget().size()
+    }
+
+    fn size_hint(&self) -> Size<Length> {
+        self.field.as_widget().size_hint()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &iced::Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        self.field.as_widget_mut().layout(tree, renderer, limits)
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &iced::Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        operation.custom(None, layout.bounds(), &mut self.kind);
+        self.field
+            .as_widget_mut()
+            .operate(tree, layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        self.field.as_widget_mut().update(
+            tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+        );
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut iced::Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: Cursor,
+        viewport: &Rectangle,
+    ) {
+        self.field
+            .as_widget()
+            .draw(tree, renderer, theme, style, layout, cursor, viewport);
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: Cursor,
+        viewport: &Rectangle,
+        renderer: &iced::Renderer,
+    ) -> mouse::Interaction {
+        self.field
+            .as_widget()
+            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &iced::Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, iced::Renderer>> {
+        self.field
+            .as_widget_mut()
+            .overlay(tree, layout, renderer, viewport, translation)
+    }
+}
+
+impl<'a, Message: 'a> From<Typed<'a, Message>> for Element<'a, Message> {
+    fn from(typed: Typed<'a, Message>) -> Self {
+        Element::new(typed)
     }
 }
