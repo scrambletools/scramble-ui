@@ -808,6 +808,33 @@ pub fn list_row<'a, Message: Clone + 'a>(
     list_row_badged(leading, label, None, indent, selected, on_press)
 }
 
+/// A menu's row with `checked` shown by a check mark before the icon and
+/// label rather than by filling the row; the mark's room is kept while
+/// unchecked, so the labels of a menu line up.
+pub(crate) fn list_row_marked<'a, Message: Clone + 'a>(
+    checked: bool,
+    leading: Option<Icon>,
+    label: impl text::IntoFragment<'a>,
+    badge: Option<Icon>,
+    on_press: Option<Message>,
+) -> Button<'a, Message> {
+    let mark: Element<'a, Message> = if checked {
+        icon::icon(Icon::Check, 20)
+            .style(super::style::primary_text)
+            .into()
+    } else {
+        Space::new().width(20).into()
+    };
+    let mut children = vec![mark];
+    children.extend(list_row_children(
+        leading,
+        label.into_fragment(),
+        badge,
+        0.0,
+    ));
+    list_row_button(super::dir::row(children), false, on_press)
+}
+
 /// A [`list_row`] with `badge`, a small icon in the accent color right
 /// after its label, marking what kind of item it is.
 pub(crate) fn list_row_badged<'a, Message: Clone + 'a>(
