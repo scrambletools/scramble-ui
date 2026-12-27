@@ -240,6 +240,8 @@ pub struct Dropdown<Message> {
     tip: Option<String>,
     /// The narrowest the menu gets, for entries text does not size.
     menu_width: f32,
+    /// Items picked have a check mark before them, not a filled row.
+    check_marks: bool,
     /// Whether the menu is open, kept by the app, and the message asking
     /// to open or close it; the drop-down keeps it itself without.
     open: Option<(bool, OnToggle<Message>)>,
@@ -279,6 +281,7 @@ where
         selected: false,
         tip: None,
         menu_width: 0.0,
+        check_marks: false,
         open: None,
     }
 }
@@ -299,6 +302,7 @@ pub fn menu<Message>(label: impl Into<String>, entries: Vec<Entry<Message>>) -> 
         selected: false,
         tip: None,
         menu_width: 0.0,
+        check_marks: false,
         open: None,
     }
 }
@@ -365,6 +369,13 @@ impl<Message> Dropdown<Message> {
         self
     }
 
+    /// Shows the items picked with a check mark before them, in place of
+    /// filling their rows; every item keeps room for one.
+    pub fn check_marks(mut self) -> Self {
+        self.check_marks = true;
+        self
+    }
+
     /// Lets the app keep whether the menu is open, such as to open it
     /// itself: `on_toggle` makes the message asking to open or close it,
     /// sent on a press of the button, a choice, a click outside or Escape.
@@ -388,13 +399,18 @@ impl<Message> Dropdown<Message> {
 
 impl<'a, Message: Clone + 'a> From<Dropdown<Message>> for Element<'a, Message> {
     fn from(dropdown: Dropdown<Message>) -> Self {
-        let natural = natural_width(&dropdown.entries).max(dropdown.menu_width);
+        let natural =
+            natural_width(&dropdown.entries, dropdown.check_marks).max(dropdown.menu_width);
         let held_open = matches!(dropdown.open, Some((true, _)));
         // Laid out as layout made now is, as a pick list lays itself out.
         let mirrored = dir::mirrored();
         // The menu reads in the interface's direction, even from a bar.
         let _reading = dir::reading();
-        let rows = dropdown.entries.into_iter().map(entry_view);
+        let check_marks = dropdown.check_marks;
+        let rows = dropdown
+            .entries
+            .into_iter()
+            .map(|entry| entry_view(entry, check_marks));
         let rows = iced::widget::Column::with_children(rows).width(Fill);
         let menu = super::popover::surface(component::scroll(rows).width(Fill));
         let widget = Element::new(DropdownWidget {
@@ -438,9 +454,9 @@ pub fn surface<'a, Message: Clone + 'a>(
     entries: Vec<Entry<Message>>,
     width: f32,
 ) -> Element<'a, Message> {
-    let natural = natural_width(&entries).max(width).ceil();
+    let natural = natural_width(&entries, false).max(width).ceil();
     let _reading = dir::reading();
-    let rows = entries.into_iter().map(entry_view);
+    let rows = entries.into_iter().map(|entry| entry_view(entry, false));
     let rows = iced::widget::Column::with_children(rows).width(natural);
     Element::from(super::popover::surface(component::scroll(rows)))
         .map(|pick: Pick<Message>| pick.message)
@@ -454,8 +470,8 @@ struct Pick<Message> {
     close: bool,
 }
 
-/// The width the widest entry needs.
-fn natural_width<Message>(entries: &[Entry<Message>]) -> f32 {
+/// The width the widest entry needs, with room for check marks or not.
+fn natural_width<Message>(entries: &[Entry<Message>], check_marks: bool) -> f32 {
     entries
         .iter()
         .map(|entry| match entry {
@@ -464,6 +480,7 @@ fn natural_width<Message>(entries: &[Entry<Message>]) -> f32 {
             } => {
                 font::measure(label, Type::LabelLarge)
                     + ROW_ROOM
+                    + if check_marks { ICON_ROOM } else { 0.0 }
                     + if icon.is_some() { ICON_ROOM } else { 0.0 }
                     + if badge.is_some() { BADGE_ROOM } else { 0.0 }
             }
@@ -495,8 +512,11 @@ fn natural_width<Message>(entries: &[Entry<Message>]) -> f32 {
 const SWATCH: f32 = component::SWATCH_WIDTH;
 const SWATCH_GAP: f32 = 2.0;
 
-/// A line of the menu.
-fn entry_view<'a, Message: Clone + 'a>(entry: Entry<Message>) -> Element<'a, Pick<Message>> {
+/// A line of the menu, an item picked marked with a check or filled.
+fn entry_view<'a, Message: Clone + 'a>(
+    entry: Entry<Message>,
+    check_marks: bool,
+) -> Element<'a, Pick<Message>> {
     use iced::widget::{column, container};
     let quiet = |label: String, style: Type| {
         super::aligned(super::styled(label, style).style(super::style::on_surface_variant))
@@ -509,18 +529,17 @@ fn entry_view<'a, Message: Clone + 'a>(entry: Entry<Message>) -> Element<'a, Pic
             checked,
             stays,
             badge,
-        } => component::list_row_badged(
-            icon,
-            label,
-            badge,
-            0.0,
-            checked,
-            Some(Pick {
+        } => {
+            let pick = Some(Pick {
                 message,
                 close: !stays,
-            }),
-        )
-        .into(),
+            });
+            if check_marks {
+                component::list_row_marked(checked, icon, label, badge, pick).into()
+            } else {
+                component::list_row_badged(icon, label, badge, 0.0, checked, pick).into()
+            }
+        }
         Entry::Divider => container(iced::widget::rule::horizontal(1).style(super::style::divider))
             .padding([4, 0])
             .into(),
@@ -1306,9 +1325,41 @@ mod tests {
 
     #[test]
     fn a_badge_widens_the_menu() {
-        let plain = natural_width(&[Entry::item("Prism", 1)]);
-        let badged = natural_width(&[Entry::item("Prism", 1).badge(Icon::Flare)]);
+        let plain = natural_width(&[Entry::item("Prism", 1)], false);
+        let badged = natural_width(&[Entry::item("Prism", 1).badge(Icon::Flare)], false);
         assert_eq!(badged - plain, BADGE_ROOM);
+    }
+
+    #[test]
+    fn check_marks_widen_the_menu() {
+        let entries = [Entry::item("Dashed", 1).checked(true)];
+        let filled = natural_width(&entries, false);
+        assert_eq!(natural_width(&entries, true) - filled, ICON_ROOM);
+    }
+
+    /// A check mark goes before the item picked, and the others keep its
+    /// room, so their labels line up.
+    #[test]
+    fn a_check_mark_goes_before_the_item_picked() {
+        let entries = || {
+            vec![
+                Entry::item("1 pt", "one").checked(true),
+                Entry::item("2 pt", "two"),
+            ]
+        };
+        let check = Icon::Check.codepoint().to_string();
+        let mut marked = holding(menu("Line", entries()).check_marks());
+        marked.click("Line").expect("the button");
+        let mark = marked.find(check.as_str()).expect("the mark").bounds();
+        let picked = marked.find("1 pt").expect("picked").bounds();
+        let other = marked.find("2 pt").expect("not picked").bounds();
+        assert!(mark.x + mark.width <= picked.x);
+        assert!((mark.center_y() - picked.center_y()).abs() < 2.0);
+        assert_eq!(picked.x, other.x);
+
+        let mut filled = holding(menu("Line", entries()));
+        filled.click("Line").expect("the button");
+        assert!(filled.find(check.as_str()).is_err(), "only when asked for");
     }
 
     #[test]
@@ -1519,9 +1570,9 @@ mod tests {
             .collect();
         let entries = vec![Entry::heading("A"), Entry::swatches(swatches, 4)];
         assert_eq!(
-            natural_width(&entries),
+            natural_width(&entries, false),
             4.0 * SWATCH + 3.0 * SWATCH_GAP + 24.0
         );
-        assert_eq!(natural_width::<()>(&[Entry::divider()]), 0.0);
+        assert_eq!(natural_width::<()>(&[Entry::divider()], false), 0.0);
     }
 }
