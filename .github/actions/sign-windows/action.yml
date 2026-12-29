@@ -1,0 +1,54 @@
+name: Sign Windows files
+description: Signs programs, DLLs or installers as Scramble Tools LLC with Azure Artifact Signing, and fails if any is left unsigned.
+inputs:
+  files:
+    description: Full paths, one a line. List every program and DLL of ours; the Microsoft Store refuses an installer holding an unsigned one. Leave out Microsoft's own, which are signed.
+    required: true
+  name:
+    description: The app's name, which Windows shows when it asks for permission
+    required: true
+  url:
+    description: The app's website
+    required: true
+  client-id: { required: true, description: AZURE_CLIENT_ID }
+  tenant-id: { required: true, description: AZURE_TENANT_ID }
+  subscription-id: { required: true, description: AZURE_SUBSCRIPTION_ID }
+  endpoint: { required: true, description: AZURE_SIGNING_ENDPOINT }
+  account: { required: true, description: AZURE_SIGNING_ACCOUNT }
+  profile: { required: true, description: AZURE_CERTIFICATE_PROFILE }
+
+runs:
+  using: composite
+  steps:
+    - uses: azure/login@v2
+      with:
+        client-id: ${{ inputs.client-id }}
+        tenant-id: ${{ inputs.tenant-id }}
+        subscription-id: ${{ inputs.subscription-id }}
+    - uses: azure/artifact-signing-action@v2
+      with:
+        endpoint: ${{ inputs.endpoint }}
+        signing-account-name: ${{ inputs.account }}
+        certificate-profile-name: ${{ inputs.profile }}
+        files: ${{ inputs.files }}
+        file-digest: SHA256
+        timestamp-rfc3161: http://timestamp.acs.microsoft.com
+        timestamp-digest: SHA256
+        description: ${{ inputs.name }}
+        description-url: ${{ inputs.url }}
+        exclude-environment-credential: true
+        exclude-workload-identity-credential: true
+        exclude-managed-identity-credential: true
+        cache-dependencies: false
+    - name: Check the signatures
+      shell: pwsh
+      env:
+        FILES: ${{ inputs.files }}
+      run: |
+        $files = @($env:FILES -split "`r?`n" | ForEach-Object Trim | Where-Object { $_ })
+        if (!$files) { throw 'No files to sign' }
+        foreach ($file in $files) {
+          $signature = Get-AuthenticodeSignature -LiteralPath $file
+          Write-Host "${file}: $($signature.Status) $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid') { throw "$file is not signed" }
+        }

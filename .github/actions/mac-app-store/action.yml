@@ -1,0 +1,65 @@
+name: Send a Mac app to the App Store
+description: Validates a signed App Store package, uploads it and prepares its version, and in a run of its own submits that to App Review.
+inputs:
+  package:
+    description: The .pkg, signed for the App Store. Not needed to submit.
+    default: ''
+  bundle-id:
+    description: Such as run.prev
+    required: true
+  version:
+    description: X.Y.Z
+    required: true
+  build:
+    description: The package's CFBundleVersion, higher than every earlier upload's
+    required: true
+  until:
+    description: check (Apple validates it), upload, or prepare (uploads it and fills in the version, sending Apple nothing to review). In a later, approved job, submit sends the prepared version to App Review.
+    default: check
+  release:
+    description: MANUAL holds an approved version until someone releases it in App Store Connect; AFTER_APPROVAL lets it go out by itself
+    default: MANUAL
+  notes:
+    description: File with What's New. Its first line is the version it is for; any other version gets "Fixes and improvements."
+    default: packaging/macos/whats-new.txt
+  api-key:
+    description: APP_STORE_API_KEY, an App Store Connect key's .p8 file in base64, with the role App Manager
+    required: true
+  api-key-id: { required: true, description: APP_STORE_API_KEY_ID }
+  api-issuer: { required: true, description: APPLE_API_ISSUER }
+
+runs:
+  using: composite
+  steps:
+    - name: Send to the App Store
+      shell: bash
+      env:
+        PACKAGE: ${{ inputs.package }}
+        BUNDLE_ID: ${{ inputs.bundle-id }}
+        VERSION: ${{ inputs.version }}
+        BUILD: ${{ inputs.build }}
+        UNTIL: ${{ inputs.until }}
+        NOTES: ${{ inputs.notes }}
+        RELEASE: ${{ inputs.release }}
+        API_KEY: ${{ inputs.api-key }}
+        ASC_KEY_ID: ${{ inputs.api-key-id }}
+        ASC_ISSUER: ${{ inputs.api-issuer }}
+        ACTION: ${{ github.action_path }}
+      run: |
+        case $UNTIL in check | upload | prepare | submit) ;; *) echo "until is $UNTIL" >&2; exit 1 ;; esac
+        umask 077
+        export API_PRIVATE_KEYS_DIR=$RUNNER_TEMP/asc-keys
+        export ASC_KEY_FILE=$API_PRIVATE_KEYS_DIR/AuthKey_$ASC_KEY_ID.p8
+        trap 'rm -rf "$API_PRIVATE_KEYS_DIR"' EXIT
+        mkdir -p "$API_PRIVATE_KEYS_DIR"
+        printf '%s' "$API_KEY" | base64 --decode >"$ASC_KEY_FILE"
+        if [ "$UNTIL" = submit ]; then
+          python3 "$ACTION/submit.py" submit --bundle-id "$BUNDLE_ID" --version "$VERSION" --build "$BUILD"
+          exit 0
+        fi
+        python3 "$ACTION/submit.py" whats-new --version "$VERSION" --notes "$NOTES"
+        xcrun altool --validate-app -f "$PACKAGE" -t macos --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER"
+        [ "$UNTIL" != check ] || exit 0
+        xcrun altool --upload-app -f "$PACKAGE" -t macos --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER"
+        [ "$UNTIL" = prepare ] || exit 0
+        python3 "$ACTION/submit.py" prepare --bundle-id "$BUNDLE_ID" --version "$VERSION" --build "$BUILD" --release "$RELEASE" --notes "$NOTES"

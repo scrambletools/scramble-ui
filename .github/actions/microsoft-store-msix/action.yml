@@ -1,0 +1,57 @@
+name: Send an MSIX release to the Microsoft Store
+description: Sends a release's MSIX packages to an app's Microsoft Store listing, for certification, and holds them there for release.
+inputs:
+  app:
+    description: MSSTORE_APP_ID, the app's Store ID under Product identity in Partner Center
+    default: ''
+  packages:
+    description: Paths of the .msix or .msixbundle files, one a line, with the version in each name. The Store signs them.
+    required: true
+  price:
+    description: The listing's price tier, such as Tier1012, needed where Partner Center manages the price by market. It becomes the one base price. Leave it empty until a first run asks for it.
+    default: ''
+  notes:
+    description: What's new, for every language of the listing; empty keeps the last
+    default: ''
+  release:
+    description: MANUAL holds the certified version until Publish now is chosen in Partner Center; IMMEDIATE publishes it once certified
+    default: MANUAL
+  free:
+    description: "true for an app whose listing is meant to be free; otherwise a free listing is refused"
+    default: 'false'
+  submit:
+    description: "true to submit; otherwise it only shows what would be sent"
+    default: 'false'
+  client-id: { required: true, description: "MSSTORE_CLIENT_ID, an Entra application trusted only for the environment publish" }
+  tenant-id: { required: true, description: AZURE_TENANT_ID }
+
+runs:
+  using: composite
+  steps:
+    - if: inputs.app == ''
+      shell: bash
+      run: echo "::warning::Not sent to the Microsoft Store, as MSSTORE_APP_ID is not set. The first submission is made by hand in Partner Center."
+    - if: inputs.app != ''
+      uses: azure/login@v2
+      with:
+        client-id: ${{ inputs.client-id }}
+        tenant-id: ${{ inputs.tenant-id }}
+        allow-no-subscriptions: true
+    - if: inputs.app != ''
+      name: Send to the Microsoft Store
+      shell: bash
+      env:
+        APP: ${{ inputs.app }}
+        PACKAGES: ${{ inputs.packages }}
+        PRICE: ${{ inputs.price }}
+        NOTES: ${{ inputs.notes }}
+        RELEASE: ${{ inputs.release }}
+        FREE: ${{ inputs.free }}
+        SUBMIT: ${{ inputs.submit }}
+        ACTION: ${{ github.action_path }}
+      run: |
+        STORE_TOKEN=$(az account get-access-token --resource https://manage.devcenter.microsoft.com --query accessToken --output tsv | tr -d '\r')
+        [ -n "$STORE_TOKEN" ]
+        echo "::add-mask::$STORE_TOKEN"
+        export STORE_TOKEN
+        python "$ACTION/submit.py"

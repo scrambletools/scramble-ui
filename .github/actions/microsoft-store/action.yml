@@ -1,0 +1,45 @@
+name: Send a release to the Microsoft Store
+description: Points an app's Microsoft Store listing at a release's signed installers and submits it for certification.
+inputs:
+  product:
+    description: MSSTORE_PRODUCT_ID, the app's id in Partner Center
+    default: ''
+  seller:
+    description: MSSTORE_SELLER_ID, the same for every app
+    default: ''
+  urls:
+    description: MSI addresses, one a line, each followed by its processor, such as https://prev.run/prev-2.6.0-x64.msi|x64. The Store installs from them, so they must never change once published.
+    required: true
+  submit:
+    description: "true to submit; otherwise it only shows what would be sent"
+    default: 'false'
+  client-id: { required: true, description: "MSSTORE_CLIENT_ID, an Entra application trusted only for the environment publish" }
+  tenant-id: { required: true, description: AZURE_TENANT_ID }
+
+runs:
+  using: composite
+  steps:
+    - if: inputs.product == '' || inputs.seller == ''
+      shell: bash
+      run: echo "::warning::Not sent to the Microsoft Store, as MSSTORE_PRODUCT_ID or MSSTORE_SELLER_ID is not set. The first submission is made by hand in Partner Center."
+    - if: inputs.product != '' && inputs.seller != ''
+      uses: azure/login@v2
+      with:
+        client-id: ${{ inputs.client-id }}
+        tenant-id: ${{ inputs.tenant-id }}
+        allow-no-subscriptions: true
+    - if: inputs.product != '' && inputs.seller != ''
+      name: Send to the Microsoft Store
+      shell: bash
+      env:
+        PRODUCT: ${{ inputs.product }}
+        SELLER: ${{ inputs.seller }}
+        URLS: ${{ inputs.urls }}
+        SUBMIT: ${{ inputs.submit }}
+        ACTION: ${{ github.action_path }}
+      run: |
+        STORE_TOKEN=$(az account get-access-token --scope https://api.store.microsoft.com/.default --query accessToken --output tsv | tr -d '\r')
+        [ -n "$STORE_TOKEN" ]
+        echo "::add-mask::$STORE_TOKEN"
+        export STORE_TOKEN
+        python "$ACTION/submit.py"

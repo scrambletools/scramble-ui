@@ -1,0 +1,68 @@
+name: Send a release to winget
+description: Opens the pull request for a new version in microsoft/winget-pkgs, from installers that are already public.
+inputs:
+  package:
+    description: The winget id, such as ScrambleTools.prev
+    required: true
+  version:
+    description: X.Y.Z
+    required: true
+  urls:
+    description: Installer addresses, one a line, each followed by its processor, such as https://prev.run/prev-2.6.0-x64.msi|x64. They must never change once published.
+    required: true
+  notes-url:
+    description: Address of the release notes
+    default: ''
+  submit:
+    description: "true to open the pull request; otherwise the manifests are only written to the folder winget"
+    default: 'false'
+  token:
+    description: WINGET_TOKEN, a classic GitHub token with only the scope public_repo. winget-pkgs takes no pull requests from fine-grained tokens.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Send to winget
+      shell: pwsh
+      env:
+        PACKAGE: ${{ inputs.package }}
+        VERSION: ${{ inputs.version }}
+        URLS: ${{ inputs.urls }}
+        NOTES_URL: ${{ inputs.notes-url }}
+        SUBMIT: ${{ inputs.submit }}
+        WINGET_TOKEN: ${{ inputs.token }}
+        GH_TOKEN: ${{ github.token }}
+        WINGETCREATE_VERSION: 1.28.1.0
+        WINGETCREATE_SHA256: 63d980ba79e97042395bd6eb5992c2db9e01e9e7a8a22958a95c288f27310413
+      run: |
+        $PSNativeCommandUseErrorActionPreference = $false
+        if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "$env:VERSION is not a version" }
+        if ($env:PACKAGE -notmatch '^[\w-]+(\.[\w-]+)+$') { throw "$env:PACKAGE is not a winget id" }
+        $urls = @($env:URLS -split "`r?`n" | ForEach-Object Trim | Where-Object { $_ })
+        if (!$urls) { throw 'No installers' }
+        foreach ($url in $urls) {
+          if ($url -notmatch '^https://[^|]+\|(x64|arm64|x86)$') { throw "$url is not an address and a processor" }
+          Invoke-WebRequest -Method Head ($url -split '\|')[0] | Out-Null
+        }
+
+        $folder = "manifests/$($env:PACKAGE.Substring(0, 1).ToLower())/$($env:PACKAGE -replace '\.', '/')"
+        $answer = gh api "repos/microsoft/winget-pkgs/contents/$folder" 2>&1 | Out-String
+        if ($LASTEXITCODE) {
+          if ($answer -notmatch 'HTTP 404') { throw "Could not ask whether winget has ${env:PACKAGE}: $answer" }
+          Write-Host "::warning::winget has no $env:PACKAGE yet. Its first version is submitted by hand."
+          exit 0
+        }
+        if ($env:SUBMIT -eq 'true' -and !$env:WINGET_TOKEN) { throw 'WINGET_TOKEN is not set' }
+
+        $tool = Join-Path $env:RUNNER_TEMP wingetcreate.exe
+        Invoke-WebRequest "https://github.com/microsoft/winget-create/releases/download/v$env:WINGETCREATE_VERSION/wingetcreate.exe" -OutFile $tool
+        if ((Get-FileHash $tool -Algorithm SHA256).Hash -ne $env:WINGETCREATE_SHA256) {
+          throw 'wingetcreate.exe does not match its checksum'
+        }
+        $env:WINGET_CREATE_GITHUB_TOKEN = $env:SUBMIT -eq 'true' ? $env:WINGET_TOKEN : $env:GH_TOKEN
+        $options = @('--version', $env:VERSION, '--urls') + $urls + @('--release-date', (Get-Date -Format yyyy-MM-dd), '--out', 'winget')
+        if ($env:NOTES_URL) { $options += '--release-notes-url', $env:NOTES_URL }
+        if ($env:SUBMIT -eq 'true') { $options += '--submit', '--no-open' }
+        & $tool update $env:PACKAGE @options
+        if ($LASTEXITCODE) { throw "wingetcreate failed with $LASTEXITCODE" }
