@@ -194,6 +194,11 @@ the side an empty text field starts on.
   new size comes, so whatever sits at the far side jumped back and forth;
   the wait held that frame back by up to a refresh. iced_wgpu's mailbox
   mode above keeps the driver from holding it back instead.
+- `src/platform_impl/macos/window_delegate.rs` and `ffi.rs`: `set_blur`
+  does nothing. It called `CGSSetWindowBackgroundBlurRadius` and
+  `CGSMainConnectionID`, private functions that Apple's guidelines (2.5.1)
+  don't allow in the Mac App Store. An app that asks for a blurred
+  window gets one without the blur.
 
 The copy also has prev's macOS changes, described in prev's
 `vendor/PATCHES.md`. Files to open and drags act only when an app sets
