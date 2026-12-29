@@ -19,7 +19,8 @@ use objc2_ui_kit::{
     UIApplicationDidEnterBackgroundNotification, UIApplicationDidFinishLaunchingNotification,
     UIApplicationDidReceiveMemoryWarningNotification, UIApplicationMain,
     UIApplicationWillEnterForegroundNotification, UIApplicationWillResignActiveNotification,
-    UIApplicationWillTerminateNotification, UIDevice, UIScreen, UIUserInterfaceIdiom,
+    UIApplicationWillTerminateNotification, UIDevice, UISceneWillConnectNotification,
+    UIScreen, UIUserInterfaceIdiom,
 };
 
 use crate::error::EventLoopError;
@@ -33,7 +34,7 @@ use crate::window::{CustomCursor, CustomCursorSource, Theme};
 
 use super::app_state::{send_occluded_event_for_all_windows, AppState, EventWrapper};
 use super::notification_center::create_observer;
-use super::{app_state, monitor, MonitorHandle};
+use super::{app_state, monitor, scene, MonitorHandle};
 
 #[derive(Debug)]
 pub struct ActiveEventLoop {
@@ -144,6 +145,7 @@ pub struct EventLoop<T: 'static> {
     //
     // Though we do still need to keep the observers around to prevent them from being deallocated.
     _did_finish_launching_observer: Retained<NSObject>,
+    _scene_will_connect_observer: Retained<NSObject>,
     _did_become_active_observer: Retained<NSObject>,
     _will_resign_active_observer: Retained<NSObject>,
     _will_enter_foreground_observer: Retained<NSObject>,
@@ -184,6 +186,19 @@ impl<T: 'static> EventLoop<T> {
             unsafe { UIApplicationDidFinishLaunchingNotification },
             move |_| {
                 app_state::did_finish_launching(mtm);
+            },
+        );
+        let _scene_will_connect_observer = create_observer(
+            &center,
+            // `scene:willConnectToSession:options:`
+            unsafe { UISceneWillConnectNotification },
+            move |notification| {
+                if let Some(connected) = unsafe { notification.object() } {
+                    // SAFETY: The `object` in `UISceneWillConnectNotification` is documented to
+                    // be a `UIScene`, which is an `NSObject`.
+                    let connected: Retained<NSObject> = unsafe { Retained::cast(connected) };
+                    scene::did_connect(mtm, &connected);
+                }
             },
         );
         let _did_become_active_observer = create_observer(
@@ -261,6 +276,7 @@ impl<T: 'static> EventLoop<T> {
             receiver,
             window_target: RootActiveEventLoop { p: ActiveEventLoop { mtm }, _marker: PhantomData },
             _did_finish_launching_observer,
+            _scene_will_connect_observer,
             _did_become_active_observer,
             _will_resign_active_observer,
             _will_enter_foreground_observer,

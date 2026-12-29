@@ -692,3 +692,203 @@ diff -ruN '--exclude=hand_cursors' a/src/window.rs b/src/window.rs
          let _span = tracing::debug_span!("winit::Window::set_cursor",).entered();
          self.window.maybe_queue_on_main(move |w| w.set_cursor(cursor))
      }
+diff --git a/Cargo.toml b/Cargo.toml
+index b8ff42a..d9e1f38 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -446,6 +446,8 @@ features = [
+     "UIPinchGestureRecognizer",
+     "UIResponder",
+     "UIRotationGestureRecognizer",
++    "UIScene",
++    "UISceneDefinitions",
+     "UIScreen",
+     "UIScreenMode",
+     "UITapGestureRecognizer",
+@@ -454,6 +456,7 @@ features = [
+     "UIView",
+     "UIViewController",
+     "UIWindow",
++    "UIWindowScene",
+ ]
+ 
+ [target.'cfg(target_os = "macos")'.dependencies.core-graphics]
+diff --git a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
+index a093b7b..6afec85 100644
+--- a/src/platform_impl/ios/event_loop.rs
++++ b/src/platform_impl/ios/event_loop.rs
+@@ -19,7 +19,8 @@ use objc2_ui_kit::{
+     UIApplicationDidEnterBackgroundNotification, UIApplicationDidFinishLaunchingNotification,
+     UIApplicationDidReceiveMemoryWarningNotification, UIApplicationMain,
+     UIApplicationWillEnterForegroundNotification, UIApplicationWillResignActiveNotification,
+-    UIApplicationWillTerminateNotification, UIDevice, UIScreen, UIUserInterfaceIdiom,
++    UIApplicationWillTerminateNotification, UIDevice, UISceneWillConnectNotification,
++    UIScreen, UIUserInterfaceIdiom,
+ };
+ 
+ use crate::error::EventLoopError;
+@@ -33,7 +34,7 @@ use crate::window::{CustomCursor, CustomCursorSource, Theme};
+ 
+ use super::app_state::{send_occluded_event_for_all_windows, AppState, EventWrapper};
+ use super::notification_center::create_observer;
+-use super::{app_state, monitor, MonitorHandle};
++use super::{app_state, monitor, scene, MonitorHandle};
+ 
+ #[derive(Debug)]
+ pub struct ActiveEventLoop {
+@@ -144,6 +145,7 @@ pub struct EventLoop<T: 'static> {
+     //
+     // Though we do still need to keep the observers around to prevent them from being deallocated.
+     _did_finish_launching_observer: Retained<NSObject>,
++    _scene_will_connect_observer: Retained<NSObject>,
+     _did_become_active_observer: Retained<NSObject>,
+     _will_resign_active_observer: Retained<NSObject>,
+     _will_enter_foreground_observer: Retained<NSObject>,
+@@ -186,6 +188,19 @@ impl<T: 'static> EventLoop<T> {
+                 app_state::did_finish_launching(mtm);
+             },
+         );
++        let _scene_will_connect_observer = create_observer(
++            &center,
++            // `scene:willConnectToSession:options:`
++            unsafe { UISceneWillConnectNotification },
++            move |notification| {
++                if let Some(connected) = unsafe { notification.object() } {
++                    // SAFETY: The `object` in `UISceneWillConnectNotification` is documented to
++                    // be a `UIScene`, which is an `NSObject`.
++                    let connected: Retained<NSObject> = unsafe { Retained::cast(connected) };
++                    scene::did_connect(mtm, &connected);
++                }
++            },
++        );
+         let _did_become_active_observer = create_observer(
+             &center,
+             // `applicationDidBecomeActive:`
+@@ -261,6 +276,7 @@ impl<T: 'static> EventLoop<T> {
+             receiver,
+             window_target: RootActiveEventLoop { p: ActiveEventLoop { mtm }, _marker: PhantomData },
+             _did_finish_launching_observer,
++            _scene_will_connect_observer,
+             _did_become_active_observer,
+             _will_resign_active_observer,
+             _will_enter_foreground_observer,
+diff --git a/src/platform_impl/ios/mod.rs b/src/platform_impl/ios/mod.rs
+index 69e79c9..294c0b3 100644
+--- a/src/platform_impl/ios/mod.rs
++++ b/src/platform_impl/ios/mod.rs
+@@ -4,6 +4,7 @@ mod app_state;
+ mod event_loop;
+ mod monitor;
+ mod notification_center;
++mod scene;
+ mod view;
+ mod view_controller;
+ mod window;
+diff --git a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
+new file mode 100644
+index 0000000..829fec1
+--- /dev/null
++++ b/src/platform_impl/ios/scene.rs
+@@ -0,0 +1,81 @@
++//! Windows in apps with UIKit's scene life cycle, which iOS 27 asks of apps built with its SDK.
++//!
++//! UIKit shows a window there only once it belongs to a scene. The scene connects after the app
++//! has finished launching, by when the event loop has often made its windows, so those are given
++//! to the scene as it connects, and later windows to the scene there is.
++
++use std::cell::RefCell;
++
++use objc2::rc::{Retained, Weak};
++use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol};
++use objc2_ui_kit::{UIApplication, UICoordinateSpace, UISceneActivationState, UIWindowScene};
++
++use super::window::WinitUIWindow;
++
++thread_local! {
++    /// Every window made, as `UIApplication` may leave out those without a scene.
++    static WINDOWS: RefCell<Vec<Weak<WinitUIWindow>>> = const { RefCell::new(Vec::new()) };
++}
++
++/// Whether a window belongs to no scene, or to one that has disconnected.
++fn is_without_scene(window: &WinitUIWindow) -> bool {
++    match unsafe { window.windowScene() } {
++        Some(scene) => unsafe { scene.activationState() == UISceneActivationState::Unattached },
++        None => true,
++    }
++}
++
++fn attach(window: &WinitUIWindow, scene: &UIWindowScene) {
++    unsafe { window.setWindowScene(Some(scene)) };
++    // The scene can be smaller than the screen, as with windows on iPad.
++    window.setFrame(unsafe { scene.coordinateSpace() }.bounds());
++}
++
++/// Remembers a new window, and gives it to the scene already connected, if any.
++pub(super) fn add_window(mtm: MainThreadMarker, window: &Retained<WinitUIWindow>) {
++    WINDOWS.with(|windows| {
++        let mut windows = windows.borrow_mut();
++        windows.retain(|window| window.load().is_some());
++        windows.push(Weak::from_retained(window));
++    });
++
++    if !is_without_scene(window) {
++        return;
++    }
++    let scenes = unsafe { UIApplication::sharedApplication(mtm).connectedScenes() };
++    for scene in scenes.iter() {
++        if let Some(scene) = window_scene(scene) {
++            attach(window, &scene);
++            return;
++        }
++    }
++}
++
++/// A scene has connected: `UISceneWillConnectNotification`, whose object is the scene.
++pub(super) fn did_connect(_mtm: MainThreadMarker, scene: &NSObject) {
++    let Some(scene) = window_scene(scene) else { return };
++    // Attaching sends events, on which the app can make windows, so nothing stays borrowed.
++    let windows: Vec<_> =
++        WINDOWS.with(|windows| windows.borrow().iter().filter_map(Weak::load).collect());
++    for window in windows {
++        if !is_without_scene(&window) {
++            continue;
++        }
++        attach(&window, &scene);
++        if window.isHidden() {
++            unsafe { window.makeKeyWindow() };
++        } else {
++            window.makeKeyAndVisible();
++        }
++    }
++}
++
++/// `scene` as a window scene, which others, such as CarPlay's, are not.
++fn window_scene(scene: &NSObject) -> Option<Retained<UIWindowScene>> {
++    if !scene.is_kind_of::<UIWindowScene>() {
++        return None;
++    }
++    let scene: *const NSObject = scene;
++    // SAFETY: We just checked its class.
++    unsafe { Retained::retain(scene.cast::<UIWindowScene>().cast_mut()) }
++}
+diff --git a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
+index be02759..7f52fa9 100644
+--- a/src/platform_impl/ios/window.rs
++++ b/src/platform_impl/ios/window.rs
+@@ -24,7 +24,7 @@ use crate::event::{Event, WindowEvent};
+ use crate::icon::Icon;
+ use crate::platform::ios::{ScreenEdge, StatusBarStyle, ValidOrientations};
+ use crate::platform_impl::platform::{
+-    app_state, monitor, ActiveEventLoop, Fullscreen, MonitorHandle,
++    app_state, monitor, scene, ActiveEventLoop, Fullscreen, MonitorHandle,
+ };
+ use crate::window::{
+     CursorGrabMode, ImePurpose, ResizeDirection, Theme, UserAttentionType, WindowAttributes,
+@@ -528,6 +528,7 @@ impl Window {
+         let view_controller = WinitViewController::new(mtm, &window_attributes, &view);
+         let window = WinitUIWindow::new(mtm, &window_attributes, frame, &view_controller);
+ 
++        scene::add_window(mtm, &window);
+         app_state::set_key_window(mtm, &window);
+ 
+         // Like the Windows and macOS backends, we send a `ScaleFactorChanged` and `Resized`

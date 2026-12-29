@@ -199,6 +199,11 @@ the side an empty text field starts on.
   `CGSMainConnectionID`, private functions that Apple's guidelines (2.5.1)
   don't allow in the Mac App Store. An app that asks for a blurred
   window gets one without the blur.
+- `src/platform_impl/ios/scene.rs` (new), called from `event_loop.rs` and
+  `window.rs`: windows go to UIKit's scene as it connects, as they show
+  only there in an app with `UIApplicationSceneManifest` in its
+  Info.plist. iOS 27 does not launch an app built with its SDK without
+  that life cycle.
 
 The copy also has prev's macOS changes, described in prev's
 `vendor/PATCHES.md`. Files to open and drags act only when an app sets
