@@ -234,4 +234,5 @@ for credit in the app, is off.
 
 On iOS, `iced_winit/src/conversion.rs` takes keys as it does on Android:
 winit gives no key without its modifiers there, and names Enter, Tab and
-Space by their characters.
+Space by their characters. It also asks for no size, as winit makes a
+window of the size asked for in a corner of the screen.
