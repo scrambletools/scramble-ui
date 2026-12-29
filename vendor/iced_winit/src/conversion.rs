@@ -235,15 +235,16 @@ pub fn window_event(
             let key = {
                 #[cfg(not(any(
                     target_arch = "wasm32",
-                    target_os = "android"
+                    target_os = "android",
+                    target_os = "ios"
                 )))]
                 {
                     use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
                     event.key_without_modifiers()
                 }
 
-                // ANDROID: winit has no modifier supplement there either.
-                #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+                // ANDROID, iOS: winit has no modifier supplement there either.
+                #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
                 {
                     // TODO: Fix inconsistent API on Wasm
                     event.logical_key.clone()
@@ -251,7 +252,7 @@ pub fn window_event(
             };
 
             let text = {
-                #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
                 {
                     use crate::core::SmolStr;
                     use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
@@ -259,7 +260,7 @@ pub fn window_event(
                     event.text_with_all_modifiers().map(SmolStr::new)
                 }
 
-                #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+                #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
                 {
                     // TODO: Fix inconsistent API on Wasm
                     event.text
@@ -633,8 +634,8 @@ pub fn key(key: winit::keyboard::Key) -> keyboard::Key {
     use winit::keyboard::NamedKey;
 
     match key {
-        // ANDROID: winit reports every key with a character as that character, so Enter, Tab and Space from a hardware keyboard arrive as "\n", "\t" and " "; other platforms name them.
-        #[cfg(target_os = "android")]
+        // ANDROID, iOS: winit reports every key with a character as that character, so Enter, Tab and Space, from a hardware keyboard on Android and any on iOS, arrive as "\n", "\t" and " "; other platforms name them.
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         winit::keyboard::Key::Character(c)
             if matches!(c.as_str(), "\n" | "\r" | "\t" | " ") =>
         {

@@ -223,3 +223,7 @@ It names its author's fork of iced, so apps point that at these copies too,
 as this crate's `Cargo.toml` does, with their fork of `android-activity`,
 which lets an app outlive its activity. Its `emoji` feature, whose font asks
 for credit in the app, is off.
+
+On iOS, `iced_winit/src/conversion.rs` takes keys as it does on Android:
+winit gives no key without its modifiers there, and names Enter, Tab and
+Space by their characters.
