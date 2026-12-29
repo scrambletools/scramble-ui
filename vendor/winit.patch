@@ -1,7 +1,15 @@
 diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
 --- a/Cargo.toml	2026-12-29 00:19:46.721164093 +0000
 +++ b/Cargo.toml	2026-12-29 00:19:52.684743198 +0000
-@@ -509,6 +509,7 @@
+@@ -77,6 +77,7 @@
+     "wayland-dlopen",
+     "wayland-csd-adwaita",
+ ]
++macos-public-api = []
+ mint = ["dpi/mint"]
+ rwh_04 = [
+     "dep:rwh_04",
+@@ -509,6 +510,7 @@
      "NSRunLoop",
      "NSString",
      "NSThread",
@@ -366,6 +374,115 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/app_state.rs b/src/
              // The menubar initialization should be before the `NewEvents` event, to allow
              // overriding of the default menu even if it's created
              menu::initialize(&app);
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/cursor.rs b/src/platform_impl/macos/cursor.rs
+--- a/src/platform_impl/macos/cursor.rs	2006-07-24 01:21:28.000000000 +0000
++++ b/src/platform_impl/macos/cursor.rs	2026-12-29 23:51:33.618435150 +0000
+@@ -6,10 +6,9 @@
+ use objc2::runtime::Sel;
+ use objc2::{msg_send, msg_send_id, sel, ClassType};
+ use objc2_app_kit::{NSBitmapImageRep, NSCursor, NSDeviceRGBColorSpace, NSImage};
+-use objc2_foundation::{
+-    ns_string, NSData, NSDictionary, NSNumber, NSObject, NSObjectProtocol, NSPoint, NSSize,
+-    NSString,
+-};
++#[cfg(not(feature = "macos-public-api"))]
++use objc2_foundation::{ns_string, NSDictionary, NSNumber, NSObject, NSObjectProtocol, NSString};
++use objc2_foundation::{NSData, NSPoint, NSSize};
+ 
+ use crate::cursor::{CursorImage, OnlyCursorImageSource};
+ use crate::window::CursorIcon;
+@@ -75,6 +74,7 @@
+     }
+ }
+ 
++#[cfg(not(feature = "macos-public-api"))]
+ macro_rules! def_undocumented_cursor {
+     {$(
+         $(#[$($m:meta)*])*
+@@ -88,6 +88,7 @@
+     )*};
+ }
+ 
++#[cfg(not(feature = "macos-public-api"))]
+ def_undocumented_cursor!(
+     // Undocumented cursors: https://stackoverflow.com/a/46635398/5435443
+     fn _helpCursor();
+@@ -112,6 +113,7 @@
+ 
+ // Note that loading `busybutclickable` with this code won't animate
+ // the frames; instead you'll just get them all in a column.
++#[cfg(not(feature = "macos-public-api"))]
+ unsafe fn load_webkit_cursor(name: &NSString) -> Retained<NSCursor> {
+     // Snatch a cursor from WebKit; They fit the style of the native
+     // cursors, and will seem completely standard to macOS users.
+@@ -155,10 +157,12 @@
+     NSCursor::initWithImage_hotSpot(NSCursor::alloc(), &image, hotspot)
+ }
+ 
++#[cfg(not(feature = "macos-public-api"))]
+ fn webkit_move() -> Retained<NSCursor> {
+     unsafe { load_webkit_cursor(ns_string!("move")) }
+ }
+ 
++#[cfg(not(feature = "macos-public-api"))]
+ fn webkit_cell() -> Retained<NSCursor> {
+     unsafe { load_webkit_cursor(ns_string!("cell")) }
+ }
+@@ -206,6 +210,13 @@
+         CursorIcon::SResize => NSCursor::resizeDownCursor(),
+         CursorIcon::EwResize | CursorIcon::ColResize => NSCursor::resizeLeftRightCursor(),
+         CursorIcon::NsResize | CursorIcon::RowResize => NSCursor::resizeUpDownCursor(),
++        _ => other_cursor(icon),
++    }
++}
++
++#[cfg(not(feature = "macos-public-api"))]
++fn other_cursor(icon: CursorIcon) -> Retained<NSCursor> {
++    match icon {
+         CursorIcon::Help => _helpCursor(),
+         CursorIcon::ZoomIn => _zoomInCursor(),
+         CursorIcon::ZoomOut => _zoomOutCursor(),
+@@ -223,3 +234,40 @@
+         _ => default_cursor(),
+     }
+ }
++
++#[cfg(feature = "macos-public-api")]
++fn other_cursor(icon: CursorIcon) -> Retained<NSCursor> {
++    const TOP: usize = 1;
++    const LEFT: usize = 2;
++    const BOTTOM: usize = 4;
++    const RIGHT: usize = 8;
++    const OUTWARD: usize = 2;
++    const BOTH_WAYS: usize = 3;
++
++    let zoom = |sel| unsafe { try_cursor_from_selector(sel) }.unwrap_or_else(default_cursor);
++    match icon {
++        CursorIcon::ZoomIn => zoom(sel!(zoomInCursor)),
++        CursorIcon::ZoomOut => zoom(sel!(zoomOutCursor)),
++        CursorIcon::NeResize => frame_resize_cursor(TOP | RIGHT, OUTWARD),
++        CursorIcon::NwResize => frame_resize_cursor(TOP | LEFT, OUTWARD),
++        CursorIcon::SeResize => frame_resize_cursor(BOTTOM | RIGHT, OUTWARD),
++        CursorIcon::SwResize => frame_resize_cursor(BOTTOM | LEFT, OUTWARD),
++        CursorIcon::NeswResize => frame_resize_cursor(TOP | RIGHT, BOTH_WAYS),
++        CursorIcon::NwseResize => frame_resize_cursor(TOP | LEFT, BOTH_WAYS),
++        _ => default_cursor(),
++    }
++}
++
++// Since macOS 15.
++#[cfg(feature = "macos-public-api")]
++fn frame_resize_cursor(position: usize, directions: usize) -> Retained<NSCursor> {
++    let cls = NSCursor::class();
++    let sel = sel!(frameResizeCursorFromPosition:inDirections:);
++    unsafe {
++        if msg_send![cls, respondsToSelector: sel] {
++            msg_send_id![cls, frameResizeCursorFromPosition: position, inDirections: directions]
++        } else {
++            default_cursor()
++        }
++    }
++}
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/ffi.rs b/src/platform_impl/macos/ffi.rs
 --- a/src/platform_impl/macos/ffi.rs	2026-12-29 00:19:46.725469535 +0000
 +++ b/src/platform_impl/macos/ffi.rs	2026-12-29 00:19:52.692463538 +0000
@@ -426,7 +543,15 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/view.rs b/src/platf
          #[method(insertTab:)]
          fn insert_tab(&self, _sender: Option<&AnyObject>) {
              trace_scope!("insertTab:");
-@@ -784,6 +807,50 @@
+@@ -769,6 +792,7 @@
+         // Allows us to receive Ctrl-Tab and Ctrl-Esc.
+         // Note that this *doesn't* help with any missing Cmd inputs.
+         // https://github.com/chromium/chromium/blob/a86a8a6bcfa438fa3ac2eba6f02b3ad1f8e0756f/ui/views/cocoa/bridged_content_view.mm#L816
++        #[cfg(not(feature = "macos-public-api"))]
+         #[method(_wantsKeyDownForEvent:)]
+         fn wants_key_down_for_event(&self, _event: &NSEvent) -> bool {
+             trace_scope!("_wantsKeyDownForEvent:");
+@@ -784,6 +808,50 @@
  );
  
  impl WinitView {
@@ -477,7 +602,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/view.rs b/src/platf
      pub(super) fn new(
          app_delegate: &ApplicationDelegate,
          window: &WinitWindow,
-@@ -859,6 +926,10 @@
+@@ -859,6 +927,10 @@
          self.ivars().cursor_state.borrow().cursor.clone()
      }
  

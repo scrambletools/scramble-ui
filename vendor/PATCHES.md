@@ -199,6 +199,12 @@ the side an empty text field starts on.
   `CGSMainConnectionID`, private functions that Apple's guidelines (2.5.1)
   don't allow in the Mac App Store. An app that asks for a blurred
   window gets one without the blur.
+- `Cargo.toml`, `src/platform_impl/macos/view.rs` and `cursor.rs`: the
+  feature `macos-public-api`, off by default, leaves out undocumented
+  AppKit methods. Without `_wantsKeyDownForEvent:`, winit may not see
+  Ctrl-Tab and Ctrl-Esc. The zoom and diagonal resize cursors are macOS
+  15's public ones, and the arrow before it; the help, busy, move and
+  cell cursors are the arrow.
 
 The copy also has prev's macOS changes, described in prev's
 `vendor/PATCHES.md`. Files to open and drags act only when an app sets
