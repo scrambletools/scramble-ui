@@ -318,6 +318,7 @@ pub fn connected_with_tips<'a, Message: Clone + 'a>(
         }))
     .spacing(2)
     .align_y(Center)
+    .wrap()
     .into()
 }
 

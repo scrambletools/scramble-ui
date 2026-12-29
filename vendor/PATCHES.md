@@ -204,6 +204,9 @@ the side an empty text field starts on.
   only there in an app with `UIApplicationSceneManifest` in its
   Info.plist. iOS 27 does not launch an app built with its SDK without
   that life cycle.
+- `src/platform_impl/android/mod.rs`: what an app sends its event loop
+  reaches it while another app shows too, so a player that plays on there
+  hears its notification's buttons. winit kept it until the app was back.
 
 The copy also has prev's macOS changes, described in prev's
 `vendor/PATCHES.md`. Files to open and drags act only when an app sets
