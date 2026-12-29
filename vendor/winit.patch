@@ -674,6 +674,33 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/window_delegate.rs 
      }
  
      #[inline]
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
+--- a/src/platform_impl/android/mod.rs
++++ b/src/platform_impl/android/mod.rs
+@@ -549,7 +549,7 @@ impl<T: 'static> EventLoop<T> {
+         self.pending_redraw |= self.redraw_flag.get_and_reset();
+ 
+         timeout =
+-            if self.running && (self.pending_redraw || self.user_events_receiver.has_incoming()) {
++            if (self.running && self.pending_redraw) || self.user_events_receiver.has_incoming() {
+                 // If we already have work to do then we don't want to block on the next poll
+                 Some(Duration::ZERO)
+             } else {
+@@ -577,10 +577,11 @@ impl<T: 'static> EventLoop<T> {
+                     //
+                     // For now, user_events and redraw_requests are the only reasons to expect
+                     // a wake up here so we can ignore the wake up if there are no events/requests.
+-                    // We also ignore wake ups while suspended.
++                    // PATCHED: user events are handled while suspended too, as an app may play
++                    // on behind others; only redraws wait.
+                     self.pending_redraw |= self.redraw_flag.get_and_reset();
+-                    if !self.running
+-                        || (!self.pending_redraw && !self.user_events_receiver.has_incoming())
++                    if !(self.running && self.pending_redraw)
++                        && !self.user_events_receiver.has_incoming()
+                     {
+                         return;
+                     }
 diff -ruN '--exclude=hand_cursors' a/src/window.rs b/src/window.rs
 --- a/src/window.rs	2026-12-29 00:19:46.727678736 +0000
 +++ b/src/window.rs	2026-12-29 00:19:52.696522397 +0000
