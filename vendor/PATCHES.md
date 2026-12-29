@@ -204,3 +204,22 @@ The copy also has prev's macOS changes, described in prev's
 `vendor/PATCHES.md`. Files to open and drags act only when an app sets
 their hooks; the menu bar, cursor and appearance fixes apply to every
 iced app on macOS. The full diff is `winit.patch`.
+
+## Android: iced_winit 0.14.1 and iced_widget
+
+`iced_winit` is a copy of the crates.io release with its `src/` from
+[Santuzius/iced](https://github.com/Santuzius/iced/tree/android-0.14),
+branch `android-0.14`, commit e8c6543c, which runs iced's winit shell on
+Android: the window comes and goes with the app, touches and the soft
+keyboard work, and the default fonts load with the first compositor. The
+same branch's changes to `iced_widget` are applied to the copy here:
+swipes scroll on past the finger and over buttons, a long press selects a
+word or opens a tooltip, and a pick list opens as the finger lifts.
+Everything is MIT, as iced is.
+
+[iced_android](https://github.com/Santuzius/iced_android), MIT, brings what
+only Java reaches: the keyboard, clipboard, insets, system theme and fonts.
+It names its author's fork of iced, so apps point that at these copies too,
+as this crate's `Cargo.toml` does, with their fork of `android-activity`,
+which lets an app outlive its activity. Its `emoji` feature, whose font asks
+for credit in the app, is off.
