@@ -62,8 +62,7 @@ declare_class!(
             let _: () = unsafe { msg_send![super(self), drawRect: rect] };
         }
 
-        // The room for the status bar and the like changes after the size, or without it: laid out
-        // again, an app hears of its size once more and can ask for that room.
+        // The safe area can change after the size, so the app is sent its size again.
         #[method(safeAreaInsetsDidChange)]
         fn safe_area_insets_did_change(&self) {
             let _: () = unsafe { msg_send![super(self), safeAreaInsetsDidChange] };

@@ -1,8 +1,4 @@
-//! Windows in apps with UIKit's scene life cycle, which iOS 27 asks of apps built with its SDK.
-//!
-//! UIKit shows a window there only once it belongs to a scene. The scene connects after the app
-//! has finished launching, by when the event loop has often made its windows, so those are given
-//! to the scene as it connects, and later windows to the scene there is.
+//! UIKit shows a window only in a scene, which connects after winit has often made its windows.
 
 use std::cell::RefCell;
 
@@ -13,11 +9,10 @@ use objc2_ui_kit::{UIApplication, UICoordinateSpace, UISceneActivationState, UIW
 use super::window::WinitUIWindow;
 
 thread_local! {
-    /// Every window made, as `UIApplication` may leave out those without a scene.
+    /// `UIApplication` may leave out windows without a scene.
     static WINDOWS: RefCell<Vec<Weak<WinitUIWindow>>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Whether a window belongs to no scene, or to one that has disconnected.
 fn is_without_scene(window: &WinitUIWindow) -> bool {
     match unsafe { window.windowScene() } {
         Some(scene) => unsafe { scene.activationState() == UISceneActivationState::Unattached },
@@ -27,11 +22,9 @@ fn is_without_scene(window: &WinitUIWindow) -> bool {
 
 fn attach(window: &WinitUIWindow, scene: &UIWindowScene) {
     unsafe { window.setWindowScene(Some(scene)) };
-    // The scene can be smaller than the screen, as with windows on iPad.
     window.setFrame(unsafe { scene.coordinateSpace() }.bounds());
 }
 
-/// Remembers a new window, and gives it to the scene already connected, if any.
 pub(super) fn add_window(mtm: MainThreadMarker, window: &Retained<WinitUIWindow>) {
     WINDOWS.with(|windows| {
         let mut windows = windows.borrow_mut();
@@ -51,7 +44,6 @@ pub(super) fn add_window(mtm: MainThreadMarker, window: &Retained<WinitUIWindow>
     }
 }
 
-/// A scene has connected: `UISceneWillConnectNotification`, whose object is the scene.
 pub(super) fn did_connect(_mtm: MainThreadMarker, scene: &NSObject) {
     let Some(scene) = window_scene(scene) else { return };
     // Attaching sends events, on which the app can make windows, so nothing stays borrowed.
@@ -70,7 +62,6 @@ pub(super) fn did_connect(_mtm: MainThreadMarker, scene: &NSObject) {
     }
 }
 
-/// `scene` as a window scene, which others, such as CarPlay's, are not.
 fn window_scene(scene: &NSObject) -> Option<Retained<UIWindowScene>> {
     if !scene.is_kind_of::<UIWindowScene>() {
         return None;

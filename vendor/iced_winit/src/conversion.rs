@@ -55,7 +55,6 @@ pub fn window_attributes(
         .with_window_level(window_level(settings.level))
         .with_visible(settings.visible);
 
-    // A window there fills its screen, or its scene on iPad.
     #[cfg(target_os = "ios")]
     {
         attributes.inner_size = None;

@@ -47,8 +47,7 @@ declare_class!(
                 || unsafe { msg_send![super(self), prefersStatusBarHidden] }
         }
 
-        // For an app that reaches the view controller, but not winit's window: these come with
-        // no notice to UIKit, which the app gives.
+        // For an app that reaches the view controller, but not winit's window.
         #[method(setPrefersStatusBarHidden:)]
         fn objc_set_prefers_status_bar_hidden(&self, val: bool) {
             self.ivars().prefers_status_bar_hidden.set(val);

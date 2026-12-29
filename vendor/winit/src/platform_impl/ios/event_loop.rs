@@ -190,12 +190,10 @@ impl<T: 'static> EventLoop<T> {
         );
         let _scene_will_connect_observer = create_observer(
             &center,
-            // `scene:willConnectToSession:options:`
             unsafe { UISceneWillConnectNotification },
             move |notification| {
                 if let Some(connected) = unsafe { notification.object() } {
-                    // SAFETY: The `object` in `UISceneWillConnectNotification` is documented to
-                    // be a `UIScene`, which is an `NSObject`.
+                    // SAFETY: the `object` in `UISceneWillConnectNotification` is a `UIScene`, an `NSObject`.
                     let connected: Retained<NSObject> = unsafe { Retained::cast(connected) };
                     scene::did_connect(mtm, &connected);
                 }

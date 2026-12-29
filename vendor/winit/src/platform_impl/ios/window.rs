@@ -306,7 +306,6 @@ impl Inner {
                 uiscreen.clone()
             },
             Some(Fullscreen::Borderless(Some(monitor))) => monitor.ui_screen(mtm).clone(),
-            // A window fills its scene already, which on iPad can be smaller than the screen.
             Some(Fullscreen::Borderless(None)) => return,
             None => {
                 warn!("`Window::set_fullscreen(None)` ignored on iOS");

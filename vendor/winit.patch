@@ -741,7 +741,7 @@ index b8ff42a..d9e1f38 100644
  
  [target.'cfg(target_os = "macos")'.dependencies.core-graphics]
 diff --git a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
-index a093b7b..6afec85 100644
+index a093b7b..8bb2452 100644
 --- a/src/platform_impl/ios/event_loop.rs
 +++ b/src/platform_impl/ios/event_loop.rs
 @@ -19,7 +19,8 @@ use objc2_ui_kit::{
@@ -771,18 +771,16 @@ index a093b7b..6afec85 100644
      _did_become_active_observer: Retained<NSObject>,
      _will_resign_active_observer: Retained<NSObject>,
      _will_enter_foreground_observer: Retained<NSObject>,
-@@ -186,6 +188,19 @@ impl<T: 'static> EventLoop<T> {
+@@ -186,6 +188,17 @@ impl<T: 'static> EventLoop<T> {
                  app_state::did_finish_launching(mtm);
              },
          );
 +        let _scene_will_connect_observer = create_observer(
 +            &center,
-+            // `scene:willConnectToSession:options:`
 +            unsafe { UISceneWillConnectNotification },
 +            move |notification| {
 +                if let Some(connected) = unsafe { notification.object() } {
-+                    // SAFETY: The `object` in `UISceneWillConnectNotification` is documented to
-+                    // be a `UIScene`, which is an `NSObject`.
++                    // SAFETY: the `object` in `UISceneWillConnectNotification` is a `UIScene`, an `NSObject`.
 +                    let connected: Retained<NSObject> = unsafe { Retained::cast(connected) };
 +                    scene::did_connect(mtm, &connected);
 +                }
@@ -791,7 +789,7 @@ index a093b7b..6afec85 100644
          let _did_become_active_observer = create_observer(
              &center,
              // `applicationDidBecomeActive:`
-@@ -261,6 +276,7 @@ impl<T: 'static> EventLoop<T> {
+@@ -261,6 +274,7 @@ impl<T: 'static> EventLoop<T> {
              receiver,
              window_target: RootActiveEventLoop { p: ActiveEventLoop { mtm }, _marker: PhantomData },
              _did_finish_launching_observer,
@@ -813,15 +811,11 @@ index 69e79c9..294c0b3 100644
  mod window;
 diff --git a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
 new file mode 100644
-index 0000000..829fec1
+index 0000000..022df13
 --- /dev/null
 +++ b/src/platform_impl/ios/scene.rs
-@@ -0,0 +1,81 @@
-+//! Windows in apps with UIKit's scene life cycle, which iOS 27 asks of apps built with its SDK.
-+//!
-+//! UIKit shows a window there only once it belongs to a scene. The scene connects after the app
-+//! has finished launching, by when the event loop has often made its windows, so those are given
-+//! to the scene as it connects, and later windows to the scene there is.
+@@ -0,0 +1,72 @@
++//! UIKit shows a window only in a scene, which connects after winit has often made its windows.
 +
 +use std::cell::RefCell;
 +
@@ -832,11 +826,10 @@ index 0000000..829fec1
 +use super::window::WinitUIWindow;
 +
 +thread_local! {
-+    /// Every window made, as `UIApplication` may leave out those without a scene.
++    /// `UIApplication` may leave out windows without a scene.
 +    static WINDOWS: RefCell<Vec<Weak<WinitUIWindow>>> = const { RefCell::new(Vec::new()) };
 +}
 +
-+/// Whether a window belongs to no scene, or to one that has disconnected.
 +fn is_without_scene(window: &WinitUIWindow) -> bool {
 +    match unsafe { window.windowScene() } {
 +        Some(scene) => unsafe { scene.activationState() == UISceneActivationState::Unattached },
@@ -846,11 +839,9 @@ index 0000000..829fec1
 +
 +fn attach(window: &WinitUIWindow, scene: &UIWindowScene) {
 +    unsafe { window.setWindowScene(Some(scene)) };
-+    // The scene can be smaller than the screen, as with windows on iPad.
 +    window.setFrame(unsafe { scene.coordinateSpace() }.bounds());
 +}
 +
-+/// Remembers a new window, and gives it to the scene already connected, if any.
 +pub(super) fn add_window(mtm: MainThreadMarker, window: &Retained<WinitUIWindow>) {
 +    WINDOWS.with(|windows| {
 +        let mut windows = windows.borrow_mut();
@@ -870,7 +861,6 @@ index 0000000..829fec1
 +    }
 +}
 +
-+/// A scene has connected: `UISceneWillConnectNotification`, whose object is the scene.
 +pub(super) fn did_connect(_mtm: MainThreadMarker, scene: &NSObject) {
 +    let Some(scene) = window_scene(scene) else { return };
 +    // Attaching sends events, on which the app can make windows, so nothing stays borrowed.
@@ -889,7 +879,6 @@ index 0000000..829fec1
 +    }
 +}
 +
-+/// `scene` as a window scene, which others, such as CarPlay's, are not.
 +fn window_scene(scene: &NSObject) -> Option<Retained<UIWindowScene>> {
 +    if !scene.is_kind_of::<UIWindowScene>() {
 +        return None;
@@ -899,15 +888,14 @@ index 0000000..829fec1
 +    unsafe { Retained::retain(scene.cast::<UIWindowScene>().cast_mut()) }
 +}
 diff --git a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
-index 418968c..a744404 100644
+index 418968c..00b1a0a 100644
 --- a/src/platform_impl/ios/view.rs
 +++ b/src/platform_impl/ios/view.rs
-@@ -62,6 +62,16 @@ declare_class!(
+@@ -62,6 +62,15 @@ declare_class!(
              let _: () = unsafe { msg_send![super(self), drawRect: rect] };
          }
  
-+        // The room for the status bar and the like changes after the size, or without it: laid out
-+        // again, an app hears of its size once more and can ask for that room.
++        // The safe area can change after the size, so the app is sent its size again.
 +        #[method(safeAreaInsetsDidChange)]
 +        fn safe_area_insets_did_change(&self) {
 +            let _: () = unsafe { msg_send![super(self), safeAreaInsetsDidChange] };
@@ -920,7 +908,7 @@ index 418968c..a744404 100644
          fn layout_subviews(&self) {
              let mtm = MainThreadMarker::new().unwrap();
 diff --git a/src/platform_impl/ios/view_controller.rs b/src/platform_impl/ios/view_controller.rs
-index dd65868..794782f 100644
+index dd65868..2aeb87e 100644
 --- a/src/platform_impl/ios/view_controller.rs
 +++ b/src/platform_impl/ios/view_controller.rs
 @@ -1,7 +1,7 @@
@@ -932,7 +920,7 @@ index dd65868..794782f 100644
  use objc2_foundation::{MainThreadMarker, NSObject};
  use objc2_ui_kit::{
      UIDevice, UIInterfaceOrientationMask, UIRectEdge, UIResponder, UIStatusBarStyle,
-@@ -42,7 +42,31 @@ declare_class!(
+@@ -42,7 +42,30 @@ declare_class!(
  
          #[method(prefersStatusBarHidden)]
          fn prefers_status_bar_hidden(&self) -> bool {
@@ -941,8 +929,7 @@ index dd65868..794782f 100644
 +                || unsafe { msg_send![super(self), prefersStatusBarHidden] }
 +        }
 +
-+        // For an app that reaches the view controller, but not winit's window: these come with
-+        // no notice to UIKit, which the app gives.
++        // For an app that reaches the view controller, but not winit's window.
 +        #[method(setPrefersStatusBarHidden:)]
 +        fn objc_set_prefers_status_bar_hidden(&self, val: bool) {
 +            self.ivars().prefers_status_bar_hidden.set(val);
@@ -965,7 +952,7 @@ index dd65868..794782f 100644
  
          #[method(preferredStatusBarStyle)]
 diff --git a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
-index be02759..62a48ba 100644
+index be02759..436eb51 100644
 --- a/src/platform_impl/ios/window.rs
 +++ b/src/platform_impl/ios/window.rs
 @@ -24,7 +24,7 @@ use crate::event::{Event, WindowEvent};
@@ -977,19 +964,18 @@ index be02759..62a48ba 100644
  };
  use crate::window::{
      CursorGrabMode, ImePurpose, ResizeDirection, Theme, UserAttentionType, WindowAttributes,
-@@ -306,9 +306,8 @@ impl Inner {
+@@ -306,9 +306,7 @@ impl Inner {
                  uiscreen.clone()
              },
              Some(Fullscreen::Borderless(Some(monitor))) => monitor.ui_screen(mtm).clone(),
 -            Some(Fullscreen::Borderless(None)) => {
 -                self.current_monitor_inner().ui_screen(mtm).clone()
 -            },
-+            // A window fills its scene already, which on iPad can be smaller than the screen.
 +            Some(Fullscreen::Borderless(None)) => return,
              None => {
                  warn!("`Window::set_fullscreen(None)` ignored on iOS");
                  return;
-@@ -528,6 +527,7 @@ impl Window {
+@@ -528,6 +526,7 @@ impl Window {
          let view_controller = WinitViewController::new(mtm, &window_attributes, &view);
          let window = WinitUIWindow::new(mtm, &window_attributes, frame, &view_controller);
  
