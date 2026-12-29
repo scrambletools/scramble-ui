@@ -898,8 +898,74 @@ index 0000000..829fec1
 +    // SAFETY: We just checked its class.
 +    unsafe { Retained::retain(scene.cast::<UIWindowScene>().cast_mut()) }
 +}
+diff --git a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
+index 418968c..a744404 100644
+--- a/src/platform_impl/ios/view.rs
++++ b/src/platform_impl/ios/view.rs
+@@ -62,6 +62,16 @@ declare_class!(
+             let _: () = unsafe { msg_send![super(self), drawRect: rect] };
+         }
+ 
++        // The room for the status bar and the like changes after the size, or without it: laid out
++        // again, an app hears of its size once more and can ask for that room.
++        #[method(safeAreaInsetsDidChange)]
++        fn safe_area_insets_did_change(&self) {
++            let _: () = unsafe { msg_send![super(self), safeAreaInsetsDidChange] };
++            if self.window().is_some() {
++                unsafe { self.setNeedsLayout() };
++            }
++        }
++
+         #[method(layoutSubviews)]
+         fn layout_subviews(&self) {
+             let mtm = MainThreadMarker::new().unwrap();
+diff --git a/src/platform_impl/ios/view_controller.rs b/src/platform_impl/ios/view_controller.rs
+index dd65868..794782f 100644
+--- a/src/platform_impl/ios/view_controller.rs
++++ b/src/platform_impl/ios/view_controller.rs
+@@ -1,7 +1,7 @@
+ use std::cell::Cell;
+ 
+ use objc2::rc::Retained;
+-use objc2::{declare_class, msg_send_id, mutability, ClassType, DeclaredClass};
++use objc2::{declare_class, msg_send, msg_send_id, mutability, ClassType, DeclaredClass};
+ use objc2_foundation::{MainThreadMarker, NSObject};
+ use objc2_ui_kit::{
+     UIDevice, UIInterfaceOrientationMask, UIRectEdge, UIResponder, UIStatusBarStyle,
+@@ -42,7 +42,31 @@ declare_class!(
+ 
+         #[method(prefersStatusBarHidden)]
+         fn prefers_status_bar_hidden(&self) -> bool {
++            // UIKit's own answer hides it on an iPhone on its side.
+             self.ivars().prefers_status_bar_hidden.get()
++                || unsafe { msg_send![super(self), prefersStatusBarHidden] }
++        }
++
++        // For an app that reaches the view controller, but not winit's window: these come with
++        // no notice to UIKit, which the app gives.
++        #[method(setPrefersStatusBarHidden:)]
++        fn objc_set_prefers_status_bar_hidden(&self, val: bool) {
++            self.ivars().prefers_status_bar_hidden.set(val);
++        }
++
++        #[method(setPreferredStatusBarStyle:)]
++        fn objc_set_preferred_status_bar_style(&self, val: UIStatusBarStyle) {
++            self.ivars().preferred_status_bar_style.set(val);
++        }
++
++        #[method(setPrefersHomeIndicatorAutoHidden:)]
++        fn objc_set_prefers_home_indicator_auto_hidden(&self, val: bool) {
++            self.ivars().prefers_home_indicator_auto_hidden.set(val);
++        }
++
++        #[method(setSupportedInterfaceOrientations:)]
++        fn objc_set_supported_interface_orientations(&self, val: UIInterfaceOrientationMask) {
++            self.ivars().supported_orientations.set(val);
+         }
+ 
+         #[method(preferredStatusBarStyle)]
 diff --git a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
-index be02759..7f52fa9 100644
+index be02759..62a48ba 100644
 --- a/src/platform_impl/ios/window.rs
 +++ b/src/platform_impl/ios/window.rs
 @@ -24,7 +24,7 @@ use crate::event::{Event, WindowEvent};
@@ -911,7 +977,19 @@ index be02759..7f52fa9 100644
  };
  use crate::window::{
      CursorGrabMode, ImePurpose, ResizeDirection, Theme, UserAttentionType, WindowAttributes,
-@@ -528,6 +528,7 @@ impl Window {
+@@ -306,9 +306,8 @@ impl Inner {
+                 uiscreen.clone()
+             },
+             Some(Fullscreen::Borderless(Some(monitor))) => monitor.ui_screen(mtm).clone(),
+-            Some(Fullscreen::Borderless(None)) => {
+-                self.current_monitor_inner().ui_screen(mtm).clone()
+-            },
++            // A window fills its scene already, which on iPad can be smaller than the screen.
++            Some(Fullscreen::Borderless(None)) => return,
+             None => {
+                 warn!("`Window::set_fullscreen(None)` ignored on iOS");
+                 return;
+@@ -528,6 +527,7 @@ impl Window {
          let view_controller = WinitViewController::new(mtm, &window_attributes, &view);
          let window = WinitUIWindow::new(mtm, &window_attributes, frame, &view_controller);
  

@@ -62,6 +62,16 @@ declare_class!(
             let _: () = unsafe { msg_send![super(self), drawRect: rect] };
         }
 
+        // The room for the status bar and the like changes after the size, or without it: laid out
+        // again, an app hears of its size once more and can ask for that room.
+        #[method(safeAreaInsetsDidChange)]
+        fn safe_area_insets_did_change(&self) {
+            let _: () = unsafe { msg_send![super(self), safeAreaInsetsDidChange] };
+            if self.window().is_some() {
+                unsafe { self.setNeedsLayout() };
+            }
+        }
+
         #[method(layoutSubviews)]
         fn layout_subviews(&self) {
             let mtm = MainThreadMarker::new().unwrap();

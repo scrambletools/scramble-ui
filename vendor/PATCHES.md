@@ -204,6 +204,12 @@ the side an empty text field starts on.
   only there in an app with `UIApplicationSceneManifest` in its
   Info.plist. iOS 27 does not launch an app built with its SDK without
   that life cycle.
+- `src/platform_impl/ios/view.rs`: a window sends its size again when the
+  safe area changes, so an app lays itself out anew.
+- `src/platform_impl/ios/view_controller.rs`: the status bar goes on an
+  iPhone on its side, as UIKit has it, and an app can set the bars and the
+  ways up through the window's view controller, as iced keeps winit's
+  window to itself.
 - `src/platform_impl/android/mod.rs`: what an app sends its event loop
   reaches it while another app shows too, so a player that plays on there
   hears its notification's buttons. winit kept it until the app was back.
