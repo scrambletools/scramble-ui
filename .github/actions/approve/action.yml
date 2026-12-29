@@ -1,0 +1,47 @@
+name: Approve a release
+description: Lets a release through only with an unused code from an authenticator app, for one successful build.
+
+inputs:
+  key:
+    description: RELEASE_APPROVAL_KEY, the setup key entered in the authenticator app, 32 or more of A to Z and 2 to 7
+    required: true
+  code-input:
+    description: The name of the workflow's input that holds the code. The code is read from there, so that it stays out of the log.
+    default: code
+  build-run:
+    description: The number of the run that built the release, the last part of its address
+    required: true
+  build-workflow:
+    description: The file name of the workflow that run must be of, such as release.yml
+    required: true
+  build-branch:
+    description: The branch or tag that run must have built
+    required: true
+  build-repository:
+    description: OWNER/NAME of the app, if it is not this repository
+    default: ''
+  build-token:
+    description: A token that can read that repository's runs, if it is private
+    default: ''
+
+outputs:
+  commit:
+    description: The commit the approved build was made from
+    value: ${{ steps.approve.outputs.commit }}
+
+runs:
+  using: composite
+  steps:
+    - id: approve
+      shell: bash
+      env:
+        APPROVAL_KEY: ${{ inputs.key }}
+        CODE_INPUT: ${{ inputs.code-input }}
+        BUILD_RUN: ${{ inputs.build-run }}
+        BUILD_WORKFLOW: ${{ inputs.build-workflow }}
+        BUILD_BRANCH: ${{ inputs.build-branch }}
+        BUILD_REPOSITORY: ${{ inputs.build-repository }}
+        BUILD_TOKEN: ${{ inputs.build-token }}
+        GITHUB_TOKEN: ${{ github.token }}
+        ACTION: ${{ github.action_path }}
+      run: python3 "$ACTION/approve.py"

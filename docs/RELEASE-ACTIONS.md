@@ -6,6 +6,7 @@ these for what is the same everywhere:
 
 | Action | What it does | Runs on |
 |---|---|---|
+| `approve` | Lets a release through only with an unused code from an authenticator app | Any with Python |
 | `sign-windows` | Signs files with Azure Artifact Signing and checks them | Windows |
 | `winget` | Opens the winget pull request for a version | Windows |
 | `microsoft-store` | Points the Store listing at a release's MSIs and submits it | Any of GitHub's runners |
@@ -48,6 +49,51 @@ that is approved first.
 `mac-app-store` takes two jobs. `until: prepare` uploads the package and
 fills in the version in App Store Connect. `until: submit`, in a job that
 is approved first, sends that version to App Review as it stands there.
+
+## Approving a release
+
+`approve` goes in a workflow that is started by hand and does all the
+publishing. It takes a build's run number and the six digits an
+authenticator app shows, and refuses unless
+
+- the workflow runs from the default branch
+- the build is a successful run of the named workflow on the named branch
+- the code was current when the run was started, or up to two minutes before
+- the code was not used before; each one leaves a tag, `approval/NUMBER`
+- fewer than five runs of the workflow failed in the last hour
+
+Whoever can change that workflow can take the check out or read its key.
+So keep the workflow, the key and the store sign-ins in a repository that
+only the approver can write to, rather than beside each app's code.
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: The build's run number, required: true }
+      code: { description: The code from the authenticator app, required: true }
+concurrency: publish
+jobs:
+  approval:
+    runs-on: ubuntu-24.04
+    permissions: { actions: read, contents: write }
+    outputs:
+      commit: ${{ steps.approve.outputs.commit }}
+    steps:
+      - id: approve
+        uses: scrambletools/scramble-ui/.github/actions/approve@COMMIT
+        with:
+          key: ${{ secrets.RELEASE_APPROVAL_KEY }}
+          build-run: ${{ inputs.run }}
+          build-repository: OWNER/APP
+          build-workflow: release.yml
+          build-branch: v1.2.3
+```
+
+Every publishing job has `needs: approval` and no `always()`, `failure()`
+or `cancelled()` in its `if`. It takes the files of the approved run and
+builds nothing. "Re-run failed jobs" repeats a failed store for that same
+build without a new code.
 
 ## Using them
 
