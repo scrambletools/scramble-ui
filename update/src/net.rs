@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sha2::{Digest, Sha256};
 use ureq::tls::{RootCerts, TlsConfig};
 
 use super::Error;
@@ -56,7 +57,7 @@ pub(super) fn save(
     })?;
     let mut reader = response.body_mut().with_config().limit(u64::MAX).reader();
     let mut file = std::fs::File::create(path)?;
-    let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
+    let mut digest = Sha256::new();
     let mut buffer = vec![0; 64 * 1024];
     let mut received = 0;
     loop {
@@ -75,22 +76,5 @@ pub(super) fn save(
         progress(received);
     }
     file.sync_all()?;
-    Ok((received, hex_encode(digest.finish().as_ref())))
-}
-
-/// A saved file's size and SHA-256.
-pub(super) fn hash(path: &Path) -> Result<(u64, String), Error> {
-    let mut file = std::fs::File::open(path)?;
-    let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut buffer = vec![0; 64 * 1024];
-    let mut size = 0;
-    loop {
-        let count = file.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        digest.update(&buffer[..count]);
-        size += count as u64;
-    }
-    Ok((size, hex_encode(digest.finish().as_ref())))
+    Ok((received, hex_encode(&digest.finalize())))
 }

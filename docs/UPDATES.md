@@ -77,6 +77,11 @@ can have a folder and a manifest of its own. The manifest's `notes` is
 then the page for the Release Notes button, which isn't shown without
 one, and the row's text says the app's website instead of GitHub.
 
+An app's Android package can be listed as `android-aarch64-apk`, or with
+`arm`, `x86_64` or `x86`, or the list can have no files at all, with the
+script's `--no-files`. Either way the updater only tells of the new
+version, as Android installs apps itself.
+
 The signature is Ed25519 over the manifest, in hex, made by
 `scripts/update-manifest.py` with the app's own update key. Each app
 has its own key, so a key leaked from one repository can't sign
@@ -93,6 +98,22 @@ be swapped afterwards. dreem builds in its private repository and
 uploads to scrambletools/dreem-releases; that is the repository its
 updates come from. Workflows fetch the script from scramble-ui at the
 pinned commit.
+
+## Without encryption
+
+The check and the downloads use https, whose encryption is in rustls and
+aws-lc-rs. An app that must not have any turns off the `net` feature of
+`scramble-update` and downloads with the system's own https instead:
+
+1. Get the two files at `manifest_addresses`, and give their contents to
+   `read`, which answers as `check` does.
+2. Save each file of `downloads` at the path it names, and call `start`,
+   which refuses any that isn't what the manifest lists.
+
+What is left is Ed25519 to verify the signature (ed25519-dalek and
+curve25519-dalek) and SHA-2 to hash the files (sha2). Neither encrypts
+or decrypts anything. `crypto-common`, which they bring, has only
+definitions. scramble-ui's `update` feature always has `net`.
 
 ## How it works
 

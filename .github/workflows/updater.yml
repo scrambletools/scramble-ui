@@ -22,6 +22,7 @@ jobs:
       - name: Unit tests
         run: |
           cargo test -p scramble-update
+          cargo test -p scramble-update --no-default-features
       - name: Real Homebrew
         run: |
           test=$(cargo test -p scramble-update --lib --no-run --message-format=json 2>/dev/null \
@@ -64,6 +65,7 @@ jobs:
       - name: Unit tests
         run: |
           cargo test -p scramble-update
+          cargo test -p scramble-update --no-default-features
       - name: Real MSI for all users
         shell: pwsh
         run: |

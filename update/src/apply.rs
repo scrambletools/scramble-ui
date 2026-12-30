@@ -93,6 +93,9 @@ pub fn start(
     let exe = running()?;
     let folder = folder(app.name);
     make_private(&folder)?;
+    for file in &target.files {
+        file.check(&folder.join("files").join(&file.name))?;
+    }
     let plan = Plan {
         version: release.shown.clone(),
         install: install.clone(),
@@ -261,10 +264,7 @@ fn install(app: &App, plan: &Plan, folder: &Path) -> Result<(), Error> {
     let mut paths = Vec::new();
     for file in files {
         let path = folder.join("files").join(&file.name);
-        let (size, sha256) = super::net::hash(&path)?;
-        if size != file.size || !sha256.eq_ignore_ascii_case(&file.sha256) {
-            return Err(Error::Damaged);
-        }
+        file.check(&path)?;
         paths.push(path);
     }
     let first = paths.first().ok_or(Error::Malformed)?;

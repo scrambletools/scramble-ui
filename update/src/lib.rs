@@ -3,6 +3,7 @@
 mod apply;
 mod install;
 mod manifest;
+#[cfg(feature = "net")]
 mod net;
 mod text;
 mod windows;
@@ -156,6 +157,7 @@ impl From<std::io::Error> for Error {
 }
 
 /// Looks for a release newer than the running app; blocking, so run it off the UI thread.
+#[cfg(feature = "net")]
 pub fn check(app: &App, install: &Install) -> Result<Option<Release>, Error> {
     if !app.production {
         return Err(Error::DevBuild);
@@ -163,12 +165,34 @@ pub fn check(app: &App, install: &Install) -> Result<Option<Release>, Error> {
     if matches!(install, Install::Store) {
         return Ok(None);
     }
-    let manifest = net::get(&app.latest("update.json"), MANIFEST_LIMIT)?;
-    let signature = net::get(&app.latest("update.json.sig"), SIGNATURE_LIMIT)?;
-    let verified = Manifest::verified(&manifest, &signature, app.key)?;
+    let [manifest, signature] = manifest_addresses(app);
+    let manifest = net::get(&manifest, MANIFEST_LIMIT)?;
+    let signature = net::get(&signature, SIGNATURE_LIMIT)?;
+    read(app, install, &manifest, &signature)
+}
+
+/// Where `update.json` and its signature are, for an app that downloads them itself.
+pub fn manifest_addresses(app: &App) -> [String; 2] {
+    ["update.json", "update.json.sig"].map(|file| app.latest(file))
+}
+
+/// `check` for an app that downloaded `update.json` and its signature itself.
+pub fn read(
+    app: &App,
+    install: &Install,
+    manifest: &[u8],
+    signature: &[u8],
+) -> Result<Option<Release>, Error> {
+    if !app.production {
+        return Err(Error::DevBuild);
+    }
+    if matches!(install, Install::Store) {
+        return Ok(None);
+    }
+    let verified = Manifest::verified(manifest, signature, app.key)?;
     Ok(newer(app, install, &verified)?.map(|release| Release {
-        manifest: String::from_utf8_lossy(&manifest).into_owned(),
-        signature: String::from_utf8_lossy(&signature).into_owned(),
+        manifest: String::from_utf8_lossy(manifest).into_owned(),
+        signature: String::from_utf8_lossy(signature).into_owned(),
         ..release
     }))
 }
@@ -208,24 +232,43 @@ pub fn newer(app: &App, install: &Install, manifest: &Manifest) -> Result<Option
     }))
 }
 
-/// Downloads the release's files into a fresh folder, checking each against the manifest.
-pub fn download(
-    app: &App,
-    release: &Release,
-    mut progress: impl FnMut(u64, u64),
-) -> Result<Vec<PathBuf>, Error> {
+/// A file of a release, and where `start` looks for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Download {
+    pub url: String,
+    pub path: PathBuf,
+    pub size: u64,
+}
+
+/// Empties the folder for the release's files, and says what goes there. An app that downloads them itself saves each at
+/// its path, and `start` refuses a file that isn't what the manifest lists.
+pub fn downloads(app: &App, release: &Release) -> Result<Vec<Download>, Error> {
     let Some(target) = &release.target else {
         return Ok(Vec::new());
     };
     let folder = apply::downloads(app.name);
     let _ = std::fs::remove_dir_all(&folder);
     apply::make_private(&folder)?;
-    let total = target.files.iter().map(|file| file.size).sum();
+    let download = |file: &File| Download {
+        url: app.file(&release.tag, &file.name),
+        path: folder.join(&file.name),
+        size: file.size,
+    };
+    Ok(target.files.iter().map(download).collect())
+}
+
+/// Downloads the release's files into a fresh folder, checking each against the manifest.
+#[cfg(feature = "net")]
+pub fn download(
+    app: &App,
+    release: &Release,
+    mut progress: impl FnMut(u64, u64),
+) -> Result<Vec<PathBuf>, Error> {
+    let files = release.target.iter().flat_map(|target| &target.files);
+    let total = files.clone().map(|file| file.size).sum();
     let mut done = 0;
     let mut paths = Vec::new();
-    for file in &target.files {
-        let url = app.file(&release.tag, &file.name);
-        let path = folder.join(&file.name);
+    for (file, Download { url, path, .. }) in files.zip(downloads(app, release)?) {
         let (size, sha256) = net::save(&url, &path, file.size, |received| {
             progress(done + received, total)
         })?;
@@ -239,7 +282,9 @@ pub fn download(
     Ok(paths)
 }
 
+#[cfg(feature = "net")]
 const MANIFEST_LIMIT: u64 = 1 << 20;
+#[cfg(feature = "net")]
 const SIGNATURE_LIMIT: u64 = 1 << 10;
 
 #[cfg(test)]

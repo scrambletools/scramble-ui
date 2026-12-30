@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use ring::signature::{Ed25519KeyPair, KeyPair};
+use ed25519_dalek::{Signer, SigningKey};
 
 use super::apply::{replace_tree, zip_root, zip_target};
 use super::install::{Probe, classify, deb_flavor, pacman_name, rpm_flavor, without_verbatim};
@@ -10,16 +10,16 @@ use super::*;
 
 const HASH: &str = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba";
 
-fn key_pair() -> Ed25519KeyPair {
-    Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap()
+fn key_pair() -> SigningKey {
+    SigningKey::from_bytes(&[7; 32])
 }
 
 fn public_key() -> String {
-    hex_encode(key_pair().public_key().as_ref())
+    hex_encode(key_pair().verifying_key().as_bytes())
 }
 
 fn sign(bytes: &[u8]) -> Vec<u8> {
-    hex_encode(key_pair().sign(bytes).as_ref()).into_bytes()
+    hex_encode(&key_pair().sign(bytes).to_bytes()).into_bytes()
 }
 
 fn manifest_json(app: &str, version: &str, file: &str) -> Vec<u8> {
@@ -65,12 +65,7 @@ fn a_changed_manifest_or_another_key_is_refused() {
         Manifest::verified(&changed, &signature, &public_key()),
         Err(Error::Unsigned)
     );
-    let other = hex_encode(
-        Ed25519KeyPair::from_seed_unchecked(&[8; 32])
-            .unwrap()
-            .public_key()
-            .as_ref(),
-    );
+    let other = hex_encode(SigningKey::from_bytes(&[8; 32]).verifying_key().as_bytes());
     assert_eq!(
         Manifest::verified(&bytes, &signature, &other),
         Err(Error::Unsigned)
@@ -713,7 +708,7 @@ fn an_msix_copy_follows_where_it_came_from() {
     let store = system.classify(&viib);
     assert_eq!(store, Install::Store);
     assert!(!takes(&store));
-    assert_eq!(check(&viib, &store), Ok(None));
+    assert_eq!(read(&viib, &store, b"", b""), Ok(None));
 }
 
 #[test]
@@ -767,6 +762,51 @@ fn a_release_may_name_its_notes_and_a_short_version() {
 }
 
 #[test]
+fn an_app_may_download_everything_itself() {
+    let mut own = viib(&[Kind::Tarball]);
+    own.name = "scramble-update-own-downloads";
+    assert_eq!(
+        manifest_addresses(&own),
+        ["update.json", "update.json.sig"].map(|file| own.latest(file))
+    );
+    let key: &'static str = public_key().leak();
+    own.key = key;
+    let exe = PathBuf::from("/home/user/.local/bin/viib-app");
+    let install = Install::Tarball {
+        prefix: Some(PathBuf::from("/home/user/.local")),
+        exe,
+        writable: true,
+    };
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let list = manifest_json(own.name, "1.1", "viib.tar.gz");
+    assert_eq!(read(&own, &install, &list, b"00"), Err(Error::Unsigned));
+    let release = read(&own, &install, &list, &sign(&list)).unwrap().unwrap();
+    let wanted = downloads(&own, &release).unwrap();
+    assert_eq!(wanted.len(), 1);
+    assert_eq!(wanted[0].url, own.latest("viib.tar.gz"));
+    std::fs::write(&wanted[0].path, "0123456789").unwrap();
+    let started = start(&own, &install, &release, &Restart::default());
+    assert_eq!(started, Err(Error::Damaged));
+    let folder = wanted[0].path.ancestors().nth(3).unwrap();
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_android_list_tells_of_a_release_without_installing_it() {
+    let list = br#"{"app":"viib","version":"1.1","tag":"1.1","targets":{}}"#;
+    let list = Manifest::verified(list, &sign(list), &public_key()).unwrap();
+    let mut system = System::new("android", "/data/app/run.viib/lib/arm64/libviib.so");
+    system.exists.clear();
+    let viib = viib(&[Kind::Deb]);
+    let install = system.classify(&viib);
+    assert_eq!(install.notice(&viib), Notice::Elsewhere);
+    let release = newer(&viib, &install, &list).unwrap().unwrap();
+    assert_eq!((release.shown.as_str(), release.target), ("1.1", None));
+}
+
+#[test]
 fn versions_may_leave_out_zeros() {
     let full = |text| version(text).map(|version| version.to_string());
     for (text, meant) in [("1", "1.0.0"), ("1.2", "1.2.0"), ("1.2-rc.1", "1.2.0-rc.1")] {
@@ -784,7 +824,10 @@ fn dev_builds_never_update() {
     prev.production = false;
     let system = System::new("linux", "/home/user/Development/prev/target/debug/prev");
     assert_eq!(system.classify(&prev), Install::Unknown);
-    assert_eq!(check(&prev, &Install::Unknown), Err(Error::DevBuild));
+    assert_eq!(
+        read(&prev, &Install::Unknown, b"", b""),
+        Err(Error::DevBuild)
+    );
 }
 
 #[test]
@@ -1011,6 +1054,7 @@ fn an_unpacked_tree_is_found_at_its_top_in_usr_or_one_folder_down() {
     assert_eq!(super::apply::source_root(scratch.path(), "prev"), None);
 }
 
+#[cfg(feature = "net")]
 #[test]
 #[ignore = "needs the network"]
 fn fetches_over_tls_with_the_system_roots() {

@@ -6,7 +6,7 @@
       the app's source. Keep KEY offline and in the release secrets.
   update-manifest.py public KEY
       Prints KEY's public key in hex.
-  update-manifest.py write --app NAME --version X.Y.Z --tag TAG --key KEY [--notes URL] DIR TARGET=FILE[,FILE...]...
+  update-manifest.py write --app NAME --version X.Y.Z --tag TAG --key KEY [--notes URL] DIR [TARGET=FILE[,FILE...]...]
       Writes DIR/update.json, listing each target's files from DIR with
       their sizes and SHA-256, and its signature, DIR/update.json.sig.
       X.Y will do for X.Y.0. An app that isn't released on GitHub gives
@@ -16,7 +16,10 @@ Targets are SYSTEM-PROCESSOR-KIND[-FLAVOR], such as linux-x86_64-tarball,
 linux-aarch64-deb-ubuntu24.04 or macos-aarch64-pkg, with the processor
 named as Rust names it (x86_64, aarch64, riscv64). An Arch package's kind
 is pacman, such as linux-riscv64-pacman, with .pkg.tar.zst or .pkg.tar.xz
-files and no flavor. List the app's own package first, then its helpers.
+files and no flavor. Android's targets are android-PROCESSOR-apk, with
+aarch64, arm, x86_64 or x86; list an .apk for every processor under each.
+Apps only tell of an Android release, so its list can also have no files,
+with --no-files in place of the targets. List the app's own package first, then its helpers.
 Signing uses the openssl command, 3.0 or later.
 """
 
@@ -29,10 +32,12 @@ import subprocess
 import sys
 import tempfile
 
-SYSTEMS = ("linux", "windows", "macos")
+SYSTEMS = ("linux", "windows", "macos", "android")
 PROCESSORS = ("x86_64", "aarch64", "riscv64")
-KINDS = ("msi", "msix", "zip", "dmg", "pkg", "appimage", "tarball", "deb", "rpm", "pacman")
-ENDINGS = {"msix": (".msix", ".msixbundle"), "pacman": (".pkg.tar.zst", ".pkg.tar.xz")}
+ANDROID_PROCESSORS = ("aarch64", "arm", "x86_64", "x86")
+KINDS = ("msi", "msix", "zip", "dmg", "pkg", "appimage", "tarball", "deb", "rpm", "pacman", "apk")
+ONLY = {"msix": "windows", "pacman": "linux", "apk": "android"}
+ENDINGS = {"msix": (".msix", ".msixbundle"), "pacman": (".pkg.tar.zst", ".pkg.tar.xz"), "apk": (".apk",)}
 
 
 def openssl(*args, data=None):
@@ -57,9 +62,13 @@ def keygen(key):
 
 def check_target(name):
     parts = name.split("-", 3)
-    if len(parts) < 3 or parts[0] not in SYSTEMS or parts[1] not in PROCESSORS or parts[2] not in KINDS:
+    if len(parts) < 3 or parts[0] not in SYSTEMS or parts[2] not in KINDS:
         sys.exit(f"not a target: {name}")
-    if parts[2] in ENDINGS and (len(parts) == 4 or parts[0] != {"msix": "windows", "pacman": "linux"}[parts[2]]):
+    if parts[1] not in (ANDROID_PROCESSORS if parts[0] == "android" else PROCESSORS):
+        sys.exit(f"not a target: {name}")
+    if parts[2] in ONLY and (len(parts) == 4 or parts[0] != ONLY[parts[2]]):
+        sys.exit(f"not a target: {name}")
+    if parts[0] == "android" and parts[2] != "apk":
         sys.exit(f"not a target: {name}")
     if len(parts) == 4 and not re.fullmatch(r"[A-Za-z0-9.]+", parts[3]):
         sys.exit(f"not a flavor: {parts[3]}")
@@ -79,6 +88,10 @@ def describe(folder, name):
 
 def write(args):
     targets = {}
+    if not args.targets and not args.no_files:
+        sys.exit("no targets; give --no-files for a release the app only tells of")
+    if args.targets and args.no_files:
+        sys.exit("--no-files with targets")
     for pair in args.targets:
         name, _, files = pair.partition("=")
         kind = check_target(name)
@@ -124,8 +137,9 @@ def main():
     writer.add_argument("--tag", required=True)
     writer.add_argument("--key", required=True)
     writer.add_argument("--notes")
+    writer.add_argument("--no-files", action="store_true")
     writer.add_argument("folder")
-    writer.add_argument("targets", nargs="+")
+    writer.add_argument("targets", nargs="*")
     args = parser.parse_args()
     if args.command == "keygen":
         keygen(args.key)
