@@ -82,8 +82,12 @@ impl Updater {
 
     /// The row as `install` would find `version` newer, for pictures such as a website's; its buttons do nothing.
     pub fn example(app: App, version: &str, install: Install) -> Self {
+        let name = match &install {
+            Install::Pacman { package, .. } => format!("{package}-{version}-1-any.pkg.tar.zst"),
+            _ => format!("{}-{version}", app.name),
+        };
         let file = File {
-            name: format!("{}-{version}", app.name),
+            name,
             size: 0,
             sha256: String::new(),
         };
@@ -364,6 +368,9 @@ fn reason(error: &Error) -> String {
         Error::Unsigned => say("update-reason-unsigned", &[]),
         Error::Damaged => say("update-reason-damaged", &[]),
         Error::Canceled => say("update-reason-canceled", &[]),
+        Error::Refused => say("update-reason-refused", &[]),
+        Error::NoPrompt => say("update-reason-no-prompt", &[]),
+        Error::Busy => say("update-reason-busy", &[]),
         Error::Install(detail) | Error::Io(detail) => detail.clone(),
     }
 }
@@ -431,5 +438,18 @@ mod tests {
             panic!("the example shows no release");
         };
         assert_eq!(release.target, None);
+        let by_hand = Install::Pacman {
+            package: "prev".to_owned(),
+            repo: false,
+            omarchy: false,
+        };
+        let updating = App {
+            installs: &[Kind::Pacman],
+            ..PREV
+        };
+        let State::Available(release) = Updater::example(updating, "2.4.3", by_hand).state else {
+            panic!("the example shows no release");
+        };
+        assert!(release.target.is_some());
     }
 }

@@ -22,3 +22,6 @@ update-reason-no-manifest = Không thể cài đặt bản phát hành mới nh�
 update-reason-unsigned = Bản phát hành không được nhà phát triển ký, nên không được tin cậy.
 update-reason-damaged = Một tệp tải xuống không khớp với bản phát hành, nên đã bị loại bỏ.
 update-reason-canceled = Quá trình cài đặt đã bị hủy.
+update-reason-refused = Mật khẩu không được chấp nhận, hoặc tài khoản này không được phép cài đặt phần mềm.
+update-reason-no-prompt = Không có gì trên màn hình nền này có thể hỏi mật khẩu của bạn, nên không thể cài đặt bản cập nhật.
+update-reason-busy = Một chương trình khác đang cài đặt phần mềm. Hãy thử lại khi chương trình đó xong.

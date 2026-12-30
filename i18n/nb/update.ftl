@@ -22,3 +22,6 @@ update-reason-no-manifest = Den nyeste utgivelsen kan ikke installeres herfra.
 update-reason-unsigned = Utgivelsen er ikke signert av utvikleren, så den ble ikke klarert.
 update-reason-damaged = En nedlastet fil stemte ikke med utgivelsen, så den ble forkastet.
 update-reason-canceled = Installasjonen ble avbrutt.
+update-reason-refused = Passordet ble ikke godtatt, eller denne kontoen har ikke lov til å installere programvare.
+update-reason-no-prompt = Ingenting på dette skrivebordet kan be om passordet ditt, så oppdateringen kunne ikke installeres.
+update-reason-busy = Et annet program installerer programvare. Prøv igjen når det er ferdig.

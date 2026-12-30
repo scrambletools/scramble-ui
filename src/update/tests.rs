@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use ring::signature::{Ed25519KeyPair, KeyPair};
 
-use super::install::{Probe, classify, deb_flavor, rpm_flavor, without_verbatim};
+use super::install::{Probe, classify, deb_flavor, pacman_name, rpm_flavor, without_verbatim};
 use super::manifest::hex_encode;
 use super::*;
 
@@ -202,6 +202,8 @@ struct System {
     exe: &'static str,
     env: Vec<(&'static str, &'static str)>,
     exists: Vec<&'static str>,
+    /// Casks' folders and where a link in them leads.
+    linked: Vec<(&'static str, &'static str)>,
     writable: bool,
     /// Commands that succeed, as "program first-argument", with their output.
     commands: Vec<(&'static str, &'static str)>,
@@ -214,6 +216,7 @@ impl System {
             exe,
             env: Vec::new(),
             exists: Vec::new(),
+            linked: Vec::new(),
             writable: true,
             commands: Vec::new(),
         }
@@ -228,6 +231,13 @@ impl System {
         };
         let exists = |path: &Path| self.exists.iter().any(|known| Path::new(known) == path);
         let writable = |_: &Path| self.writable;
+        let linked = |cask: &Path| {
+            self.linked
+                .iter()
+                .filter(|(known, _)| Path::new(known) == cask)
+                .map(|(_, target)| PathBuf::from(target))
+                .collect()
+        };
         let run = |program: &str, args: &[&str]| {
             let call = format!("{program} {}", args.first().unwrap_or(&""));
             self.commands
@@ -243,6 +253,7 @@ impl System {
                 env: &env,
                 exists: &exists,
                 writable: &writable,
+                linked: &linked,
                 run: &run,
             },
         )
@@ -272,31 +283,6 @@ fn linux_installs_are_told_apart_by_who_owns_the_binary() {
         }
     );
 
-    system.commands = vec![("pacman -Qo", "/usr/bin/prev is owned by prev-bin 2.4.2-1")];
-    let aur = system.classify(&prev);
-    assert_eq!(
-        aur,
-        Install::Pacman {
-            package: "prev-bin".to_owned(),
-            repo: false,
-            omarchy: false
-        }
-    );
-    assert_eq!(
-        aur.notice(&prev),
-        Notice::Arch("yay -S prev-bin".to_owned())
-    );
-    system.commands.push(("pacman -Si", "Repository : omarchy"));
-    assert_eq!(
-        system.classify(&prev).notice(&prev),
-        Notice::Arch("sudo pacman -Syu".to_owned())
-    );
-    system.commands.push(("pacman -Q", "omarchy 4.0.0-1"));
-    assert_eq!(
-        system.classify(&prev).notice(&prev),
-        Notice::Arch("omarchy update".to_owned())
-    );
-
     system.commands = Vec::new();
     system.writable = false;
     assert_eq!(
@@ -307,6 +293,143 @@ fn linux_installs_are_told_apart_by_who_owns_the_binary() {
             writable: false,
         }
     );
+}
+
+/// What `pacman -Qi` prints, cut to the fields around the one that counts.
+fn pacman_details(validated: &str) -> &'static str {
+    let details = format!(
+        "Name            : prev\nVersion         : 2.4.2-1\nInstall Script  : No\nValidated By    : {validated}"
+    );
+    Box::leak(details.into_boxed_str())
+}
+
+#[test]
+fn an_arch_copy_is_the_repositorys_only_when_it_came_from_one() {
+    let prev = app(&[Kind::Pacman]);
+    let mut system = System::new("linux", "/usr/bin/prev");
+    let owner = ("pacman -Qqo", "prev");
+    let offered = ("pacman -Si", "Repository : omarchy");
+    let omarchy = ("pacman -Q", "omarchy 4.5.0-2");
+    let local = ("pacman -Qi", pacman_details("None"));
+    let signed = ("pacman -Qi", pacman_details("Signature"));
+    let hashed = ("pacman -Qi", pacman_details("SHA-256 Sum"));
+    let by_hand = |omarchy| Install::Pacman {
+        package: "prev".to_owned(),
+        repo: false,
+        omarchy,
+    };
+
+    system.commands = vec![owner, local];
+    let install = system.classify(&prev);
+    assert_eq!(install, by_hand(false));
+    assert!(install.updatable() && install.needs_password());
+    assert_eq!(install.notice(&prev), Notice::Arch("yay -S prev".into()));
+
+    // By hand, while a repository also has the name.
+    system.commands = vec![owner, offered, local, omarchy];
+    assert_eq!(system.classify(&prev), by_hand(true));
+
+    // From a repository that has since dropped it.
+    system.commands = vec![owner, signed];
+    assert_eq!(system.classify(&prev), by_hand(false));
+
+    for from_repository in [signed, hashed] {
+        system.commands = vec![owner, offered, from_repository];
+        let install = system.classify(&prev);
+        assert!(!install.updatable());
+        let command = Notice::Arch("sudo pacman -Syu".into());
+        assert_eq!(install.notice(&prev), command);
+        system.commands.push(omarchy);
+        let command = Notice::Arch("omarchy update".into());
+        assert_eq!(system.classify(&prev).notice(&prev), command);
+    }
+
+    // pacman is there but doesn't own this copy.
+    system.exe = "/home/user/.local/bin/prev";
+    system.commands = vec![offered, omarchy];
+    assert_eq!(system.classify(&prev).kind(), Kind::Tarball);
+}
+
+#[test]
+fn an_arch_copy_takes_only_its_own_package() {
+    let manifest = |file: &str| {
+        let arch = std::env::consts::ARCH;
+        let json = String::from_utf8(manifest_json("prev", "2.4.3", file)).unwrap();
+        let bytes = json.replace(
+            &format!("linux-{arch}-tarball"),
+            &format!("linux-{arch}-pacman"),
+        );
+        Manifest::verified(bytes.as_bytes(), &sign(bytes.as_bytes()), &public_key()).unwrap()
+    };
+    let target = |installs, repo, file| {
+        let install = Install::Pacman {
+            package: "prev".to_owned(),
+            repo,
+            omarchy: false,
+        };
+        let release = newer(&app(installs), &install, &manifest(file));
+        release.unwrap().unwrap().target
+    };
+    let own = "prev-2.4.3-1-x86_64.pkg.tar.zst";
+    let on: &[Kind] = &[Kind::Pacman];
+    assert!(target(on, false, own).is_some());
+    assert!(target(on, false, "prev-2.4.3-1-aarch64.pkg.tar.xz").is_some());
+    assert_eq!(target(on, true, own), None);
+    assert_eq!(target(&[], false, own), None);
+    for other in ["prev-bin-2.4.3-1-x86_64.pkg.tar.zst", "prev.tar.gz", "prev"] {
+        assert_eq!(target(on, false, other), None, "{other}");
+    }
+    assert_eq!(pacman_name(own), Some("prev"));
+    assert_eq!(
+        pacman_name("avb-endpointd-0.8.0-1-any.pkg.tar.xz"),
+        Some("avb-endpointd")
+    );
+}
+
+#[test]
+fn a_failed_pacman_says_what_went_wrong() {
+    let error = |output| super::apply::pacman_error(output);
+    let locked = "error: failed to init transaction (unable to lock database)\nerror: could not lock database: File exists\n  if you're sure a package manager is not already\n  running, you can remove /var/lib/pacman/db.lck\n";
+    assert_eq!(error(locked), Some(Error::Busy));
+    let conflict = "error: unresolvable package conflicts detected\nerror: failed to prepare transaction (conflicting dependencies)\n:: prev-bin-2.0-1 and prev-1.0-1 are in conflict\n";
+    assert_eq!(
+        error(conflict),
+        Some(Error::Install("unresolvable package conflicts detected: prev-bin-2.0-1 and prev-1.0-1 are in conflict".into()))
+    );
+    assert_eq!(error("loading packages...\n"), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn pkexec_tells_a_dismissed_prompt_from_a_missing_one() {
+    use std::os::unix::process::ExitStatusExt;
+    let ended = |code: i32, stderr: &str| {
+        super::apply::authorized(&std::process::Output {
+            status: std::process::ExitStatus::from_raw(code << 8),
+            stdout: Vec::new(),
+            stderr: stderr.into(),
+        })
+    };
+    let prefix = "Error executing command as another user: ";
+    let said = |code, reason: &str| ended(code, &format!("{prefix}{reason}\n"));
+    assert_eq!(said(126, "Request dismissed"), Err(Error::Canceled));
+    assert_eq!(said(127, "Not authorized"), Err(Error::Refused));
+    assert_eq!(
+        said(127, "No authentication agent found."),
+        Err(Error::NoPrompt)
+    );
+    assert_eq!(ended(0, ""), Ok(()));
+    assert_eq!(ended(1, "error: failed"), Ok(()));
+}
+
+#[test]
+fn relations_become_package_names() {
+    let names = |list| super::apply::names(list, [',', '|']);
+    assert_eq!(
+        names("libc6 (>= 2.39), polkitd | policykit-1, python3:any, gptpd=0.2"),
+        ["libc6", "polkitd", "policykit-1", "python3", "gptpd"]
+    );
+    assert!(names("").is_empty());
 }
 
 #[test]
@@ -379,7 +502,7 @@ fn a_verbatim_path_in_programs_is_still_an_msi_install() {
 }
 
 #[test]
-fn mac_installs_follow_what_the_app_ships_unless_homebrew_has_it() {
+fn mac_installs_follow_what_the_app_ships() {
     let mut prev = app(&[]);
     let system = System::new("macos", "/Applications/prev.app/Contents/MacOS/prev");
     assert_eq!(
@@ -391,11 +514,39 @@ fn mac_installs_follow_what_the_app_ships_unless_homebrew_has_it() {
     );
     prev.mac = MacFormat::Package;
     assert!(matches!(system.classify(&prev), Install::MacPackage { .. }));
-    let mut system = System::new("macos", "/Applications/prev.app/Contents/MacOS/prev");
-    system.exists = vec!["/opt/homebrew/Caskroom/prev"];
-    assert_eq!(system.classify(&prev), Install::Homebrew);
     let system = System::new("macos", "/Users/pat/prev/target/release/prev");
     assert_eq!(system.classify(&prev), Install::Unknown);
+}
+
+#[test]
+fn a_mac_copy_is_homebrews_only_when_brew_put_it_there() {
+    let mut prev = app(&[]);
+    let kind = |app: &App, exe, exists: &[&'static str], linked: &[_]| {
+        let mut system = System::new("macos", exe);
+        system.exists = exists.to_vec();
+        system.linked = linked.to_vec();
+        system.classify(app).kind()
+    };
+    let installed = "/Applications/prev.app/Contents/MacOS/prev";
+    let dragged = "/Users/pat/Applications/prev.app/Contents/MacOS/prev";
+    for cask in ["/opt/homebrew/Caskroom/prev", "/usr/local/Caskroom/prev"] {
+        let linked = [(cask, "/Applications/prev.app")];
+        assert_eq!(kind(&prev, installed, &[cask], &linked), Kind::Homebrew);
+        assert_eq!(kind(&prev, dragged, &[cask], &linked), Kind::MacDiskImage);
+        assert_eq!(kind(&prev, installed, &[cask], &[]), Kind::MacDiskImage);
+    }
+    let other = "/opt/homebrew/Caskroom/plaa";
+    let linked = [(other, "/Applications/plaa.app")];
+    assert_eq!(
+        kind(&prev, installed, &[other], &linked),
+        Kind::MacDiskImage
+    );
+
+    prev.mac = MacFormat::Package;
+    let cask = "/opt/homebrew/Caskroom/prev";
+    assert_eq!(kind(&prev, installed, &[cask], &[]), Kind::Homebrew);
+    assert_eq!(kind(&prev, dragged, &[cask], &[]), Kind::MacPackage);
+    assert_eq!(kind(&prev, installed, &[], &[]), Kind::MacPackage);
 }
 
 #[test]
@@ -650,6 +801,11 @@ fn an_update_keeps_a_newer_daemon() {
     files.sort();
     let install = match files[0].extension().and_then(|end| end.to_str()) {
         Some("deb") => Install::Deb { flavor: None },
+        Some("zst" | "xz") => Install::Pacman {
+            package: "app".to_owned(),
+            repo: false,
+            omarchy: false,
+        },
         _ => Install::Rpm { flavor: None },
     };
     super::apply::packages("app", &install, &files).unwrap();

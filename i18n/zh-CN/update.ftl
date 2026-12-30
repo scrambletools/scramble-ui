@@ -22,3 +22,6 @@ update-reason-no-manifest = 最新版本无法从这里安装。
 update-reason-unsigned = 该版本未经开发者签名，因此未被信任。
 update-reason-damaged = 下载的文件与该版本不符，因此已被丢弃。
 update-reason-canceled = 安装已取消。
+update-reason-refused = 密码未被接受，或者此帐户无权安装软件。
+update-reason-no-prompt = 此桌面上没有可以询问密码的程序，因此无法安装更新。
+update-reason-busy = 另一个程序正在安装软件。请等它完成后再试。

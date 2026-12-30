@@ -22,3 +22,6 @@ update-reason-no-manifest = A legújabb kiadás innen nem telepíthető.
 update-reason-unsigned = A kiadást nem írta alá a fejlesztője, ezért nem tekinthető megbízhatónak.
 update-reason-damaged = Egy letöltött fájl nem egyezett a kiadással, ezért törlődött.
 update-reason-canceled = A telepítés megszakítva.
+update-reason-refused = A rendszer nem fogadta el a jelszót, vagy ez a fiók nem telepíthet szoftvert.
+update-reason-no-prompt = Ezen az asztalon semmi sem tudja bekérni a jelszavát, ezért a frissítést nem lehetett telepíteni.
+update-reason-busy = Egy másik program éppen szoftvert telepít. Próbálja újra, ha befejezte.

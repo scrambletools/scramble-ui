@@ -3,7 +3,7 @@ use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
 
-use super::{App, MacFormat};
+use super::{App, MacFormat, Target};
 
 /// How the running app was installed, which decides how it updates.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,7 +39,7 @@ pub enum Install {
     Homebrew,
     Pacman {
         package: String,
-        /// Whether a pacman repository has it, or else the AUR.
+        /// Whether this copy came from a pacman repository that still offers it, or else was installed by hand.
         repo: bool,
         /// Omarchy refuses `pacman -Syu` in favor of its own command.
         omarchy: bool,
@@ -99,7 +99,7 @@ impl Install {
             } | Install::MacDiskImage {
                 writable: false,
                 ..
-            }
+            } | Install::Pacman { repo: true, .. }
         )
     }
 
@@ -107,7 +107,10 @@ impl Install {
     pub fn needs_password(&self) -> bool {
         matches!(
             self,
-            Install::Deb { .. } | Install::Rpm { .. } | Install::MacPackage { .. }
+            Install::Deb { .. }
+                | Install::Rpm { .. }
+                | Install::Pacman { .. }
+                | Install::MacPackage { .. }
         )
     }
 
@@ -146,10 +149,19 @@ impl Install {
             Install::Tarball { .. } => vec![format!("linux-{arch}-tarball")],
             Install::Deb { flavor } => vec![flavored("deb", flavor)],
             Install::Rpm { flavor } => vec![flavored("rpm", flavor)],
-            Install::Homebrew
-            | Install::Pacman { .. }
-            | Install::Flatpak { .. }
-            | Install::Unknown => Vec::new(),
+            Install::Pacman { .. } => vec![format!("linux-{arch}-pacman")],
+            Install::Homebrew | Install::Flatpak { .. } | Install::Unknown => Vec::new(),
+        }
+    }
+
+    /// Whether `target` updates this copy rather than putting a package of another name beside or over it.
+    pub(super) fn takes(&self, target: &Target) -> bool {
+        match self {
+            Install::Pacman { package, .. } => target
+                .files
+                .iter()
+                .any(|file| pacman_name(&file.name) == Some(package)),
+            _ => true,
         }
     }
 }
@@ -170,6 +182,8 @@ pub(super) struct Probe<'a> {
     pub env: &'a dyn Fn(&str) -> Option<String>,
     pub exists: &'a dyn Fn(&Path) -> bool,
     pub writable: &'a dyn Fn(&Path) -> bool,
+    /// Where the links in the version folders of a Homebrew cask's folder lead.
+    pub linked: &'a dyn Fn(&Path) -> Vec<PathBuf>,
     /// The trimmed output of a command that succeeded.
     pub run: &'a dyn Fn(&str, &[&str]) -> Option<String>,
 }
@@ -187,12 +201,44 @@ pub(super) fn without_verbatim(path: PathBuf) -> PathBuf {
     plain.unwrap_or(path)
 }
 
+/// The running binary, also when an update has replaced it since it started, which Linux marks on its path.
+pub(super) fn running() -> std::io::Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    let exe = match exe
+        .to_str()
+        .and_then(|path| path.strip_suffix(" (deleted)"))
+    {
+        Some(path) if cfg!(target_os = "linux") && !exe.exists() => PathBuf::from(path),
+        _ => exe,
+    };
+    Ok(without_verbatim(exe.canonicalize().unwrap_or(exe)))
+}
+
+/// Has a package tool answer in English, which reading its answer relies on.
+pub(super) fn in_english(command: &mut Command) -> &mut Command {
+    command.env("LC_ALL", "C.UTF-8").env_remove("LANGUAGE")
+}
+
+fn cask_links(cask: &Path) -> Vec<PathBuf> {
+    let entries = |folder: &Path| {
+        std::fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+    };
+    entries(cask)
+        .flat_map(|version| entries(&version))
+        .filter(|path| path.is_symlink())
+        .filter_map(|path| path.canonicalize().ok())
+        .collect()
+}
+
 /// Finds how the running app was installed; it may run package tools, so keep it off the UI thread.
 pub fn detect(app: &App) -> Install {
-    let Ok(exe) = std::env::current_exe() else {
+    let Ok(exe) = running() else {
         return Install::Unknown;
     };
-    let exe = without_verbatim(exe.canonicalize().unwrap_or(exe));
     let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
     let exists = |path: &Path| path.exists();
     let writable = |folder: &Path| {
@@ -202,7 +248,7 @@ pub fn detect(app: &App) -> Install {
         made
     };
     let run = |program: &str, args: &[&str]| {
-        let output = Command::new(program)
+        let output = in_english(&mut Command::new(program))
             .args(args)
             .stdin(Stdio::null())
             .stderr(Stdio::null())
@@ -221,6 +267,7 @@ pub fn detect(app: &App) -> Install {
             env: &env,
             exists: &exists,
             writable: &writable,
+            linked: &cask_links,
             run: &run,
         },
     )
@@ -255,10 +302,17 @@ pub(super) fn classify(app: &App, probe: &Probe) -> Install {
             else {
                 return Install::Unknown;
             };
-            let cask = ["/opt/homebrew/Caskroom", "/usr/local/Caskroom"]
+            let homebrew = ["/opt/homebrew/Caskroom", "/usr/local/Caskroom"]
                 .iter()
-                .any(|caskroom| (probe.exists)(&Path::new(caskroom).join(app.name)));
-            if cask {
+                .map(|caskroom| Path::new(caskroom).join(app.name))
+                .any(|cask| match app.mac {
+                    MacFormat::DiskImage => (probe.linked)(&cask).contains(&bundle),
+                    // brew leaves no link to what a .pkg installs, which is always in /Applications.
+                    MacFormat::Package => {
+                        bundle.parent() == Some(Path::new("/Applications")) && (probe.exists)(&cask)
+                    }
+                });
+            if homebrew {
                 Install::Homebrew
             } else {
                 match app.mac {
@@ -294,13 +348,12 @@ pub(super) fn classify(app: &App, probe: &Probe) -> Install {
                     flavor: rpm_flavor(&release),
                 };
             }
-            if let Some(owner) = (probe.run)("pacman", &["-Qo", &path]) {
-                let package = owner
-                    .rsplit_once(" is owned by ")
-                    .and_then(|(_, rest)| rest.split_whitespace().next())
-                    .unwrap_or(app.name)
-                    .to_owned();
-                let repo = (probe.run)("pacman", &["-Si", &package]).is_some();
+            if let Some(owner) = (probe.run)("pacman", &["-Qqo", &path]) {
+                let package = owner.lines().next().unwrap_or(app.name).to_owned();
+                let offered = (probe.run)("pacman", &["-Si", &package]).is_some();
+                let repo = offered
+                    && (probe.run)("pacman", &["-Qi", &package])
+                        .is_some_and(|details| from_repository(&details));
                 let omarchy = (probe.run)("pacman", &["-Q", "omarchy"]).is_some();
                 return Install::Pacman {
                     package,
@@ -325,6 +378,25 @@ pub(super) fn classify(app: &App, probe: &Probe) -> Install {
         }
         _ => Install::Unknown,
     }
+}
+
+/// Whether `pacman -Qi` says the package was checked when installed, as a repository's always is and a local file isn't.
+fn from_repository(details: &str) -> bool {
+    pacman_field(details, "Validated By").is_some_and(|value| value != "None")
+}
+
+/// A field's value in what `pacman -Qi` prints.
+pub(super) fn pacman_field<'a>(details: &'a str, name: &str) -> Option<&'a str> {
+    details.lines().find_map(|line| {
+        let (field, value) = line.split_once(':')?;
+        (field.trim() == name).then(|| value.trim())
+    })
+}
+
+/// The package an Arch package file holds, from a name such as `prev-2.4.3-1-x86_64.pkg.tar.zst`.
+pub(super) fn pacman_name(file: &str) -> Option<&str> {
+    let (stem, _) = file.split_once(".pkg.tar.")?;
+    stem.rsplitn(4, '-').nth(3)
 }
 
 /// The distribution a .deb was built for, from a version such as `0.7.1-1~ubuntu24.04`.

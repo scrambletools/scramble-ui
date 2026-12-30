@@ -22,3 +22,6 @@ update-reason-no-manifest = 最新のリリースはここからインストー�
 update-reason-unsigned = このリリースには開発元の署名がないため、信頼されませんでした。
 update-reason-damaged = ダウンロードしたファイルがリリースと一致しなかったため、破棄されました。
 update-reason-canceled = インストールはキャンセルされました。
+update-reason-refused = パスワードが受け付けられなかったか、このアカウントにはソフトウェアをインストールする権限がありません。
+update-reason-no-prompt = このデスクトップにはパスワードを求める仕組みがないため、アップデートをインストールできませんでした。
+update-reason-busy = 別のプログラムがソフトウェアをインストールしています。終わってからもう一度お試しください。

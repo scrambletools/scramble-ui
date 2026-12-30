@@ -22,3 +22,6 @@ update-reason-no-manifest = Toleo jipya zaidi haliwezi kusakinishwa kutoka hapa.
 update-reason-unsigned = Toleo hili halijatiwa sahihi na msanidi wake, kwa hivyo halikuaminiwa.
 update-reason-damaged = Faili iliyopakuliwa haikulingana na toleo, kwa hivyo imetupwa.
 update-reason-canceled = Usakinishaji umeghairiwa.
+update-reason-refused = Nenosiri halikukubaliwa, au akaunti hii hairuhusiwi kusakinisha programu.
+update-reason-no-prompt = Hakuna kitu kwenye eneo-kazi hili kinachoweza kuomba nenosiri lako, kwa hivyo sasisho halikuweza kusakinishwa.
+update-reason-busy = Programu nyingine inasakinisha programu. Jaribu tena itakapomaliza.

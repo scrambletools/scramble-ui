@@ -22,3 +22,6 @@ update-reason-no-manifest = En son sürüm buradan yüklenemez.
 update-reason-unsigned = Sürüm, geliştiricisi tarafından imzalanmamış, bu nedenle güvenilir kabul edilmedi.
 update-reason-damaged = İndirilen bir dosya sürümle eşleşmedi, bu nedenle silindi.
 update-reason-canceled = Yükleme iptal edildi.
+update-reason-refused = Parola kabul edilmedi veya bu hesabın yazılım yükleme izni yok.
+update-reason-no-prompt = Bu masaüstünde parolanızı sorabilecek bir şey yok, bu yüzden güncelleme yüklenemedi.
+update-reason-busy = Başka bir program yazılım yüklüyor. Bittiğinde yeniden deneyin.

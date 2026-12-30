@@ -72,6 +72,12 @@ pub enum Error {
     Damaged,
     /// The user dismissed the password prompt or the installer.
     Canceled,
+    /// The password was wrong, or the account may not install software.
+    Refused,
+    /// Nothing on this desktop can ask for the password.
+    NoPrompt,
+    /// Another program is installing software.
+    Busy,
     /// An installer or tool failed, with its last words.
     Install(String),
     Io(String),
@@ -90,6 +96,9 @@ impl fmt::Display for Error {
             Error::Malformed => write!(formatter, "the update manifest doesn't fit this app"),
             Error::Damaged => write!(formatter, "a download doesn't match the manifest"),
             Error::Canceled => write!(formatter, "the installation was canceled"),
+            Error::Refused => write!(formatter, "the installation wasn't authorized"),
+            Error::NoPrompt => write!(formatter, "no polkit agent is running"),
+            Error::Busy => write!(formatter, "the package database is locked"),
             Error::Install(error) | Error::Io(error) => write!(formatter, "{error}"),
         }
     }
@@ -129,7 +138,9 @@ fn newer(app: &App, install: &Install, manifest: &Manifest) -> Result<Option<Rel
         return Ok(None);
     }
     let target = if app.installs.contains(&install.kind()) && install.updatable() {
-        manifest.pick(&install.targets())
+        manifest
+            .pick(&install.targets())
+            .filter(|target| install.takes(target))
     } else {
         None
     };

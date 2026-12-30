@@ -22,3 +22,6 @@ update-reason-no-manifest = Keluaran terkini tidak dapat dipasang dari sini.
 update-reason-unsigned = Keluaran ini tidak ditandatangani oleh pembangunnya, jadi ia tidak dipercayai.
 update-reason-damaged = Satu fail muat turun tidak sepadan dengan keluaran, jadi ia dibuang.
 update-reason-canceled = Pemasangan dibatalkan.
+update-reason-refused = Kata laluan tidak diterima, atau akaun ini tidak dibenarkan memasang perisian.
+update-reason-no-prompt = Tiada apa-apa pada desktop ini yang boleh meminta kata laluan anda, jadi kemas kini tidak dapat dipasang.
+update-reason-busy = Program lain sedang memasang perisian. Cuba lagi apabila selesai.

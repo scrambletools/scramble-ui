@@ -22,3 +22,6 @@ update-reason-no-manifest = 최신 릴리스는 여기에서 설치할 수 없�
 update-reason-unsigned = 릴리스에 개발자의 서명이 없어 신뢰하지 않았습니다.
 update-reason-damaged = 다운로드한 파일이 릴리스와 일치하지 않아 삭제했습니다.
 update-reason-canceled = 설치가 취소되었습니다.
+update-reason-refused = 암호가 맞지 않거나 이 계정에 소프트웨어를 설치할 권한이 없습니다.
+update-reason-no-prompt = 이 데스크톱에는 암호를 요청할 수 있는 프로그램이 없어 업데이트를 설치하지 못했습니다.
+update-reason-busy = 다른 프로그램이 소프트웨어를 설치하고 있습니다. 끝난 후 다시 시도하세요.

@@ -29,3 +29,6 @@ update-reason-no-manifest = The latest release can't be installed from here.
 update-reason-unsigned = The release isn't signed by its developer, so it wasn't trusted.
 update-reason-damaged = A download didn't match the release, so it was thrown away.
 update-reason-canceled = The installation was canceled.
+update-reason-refused = The password wasn't accepted, or this account isn't allowed to install software.
+update-reason-no-prompt = Nothing on this desktop can ask for your password, so the update couldn't be installed.
+update-reason-busy = Another program is installing software. Try again when it's done.

@@ -22,3 +22,6 @@ update-reason-no-manifest = אי אפשר להתקין מכאן את הגרסה 
 update-reason-unsigned = הגרסה לא נחתמה על ידי המפתחים שלה, ולכן לא נחשבה מהימנה.
 update-reason-damaged = קובץ שהורד לא תאם את הגרסה, ולכן נמחק.
 update-reason-canceled = ההתקנה בוטלה.
+update-reason-refused = הסיסמה לא התקבלה, או שלחשבון הזה אסור להתקין תוכנה.
+update-reason-no-prompt = אין בשולחן העבודה הזה דבר שיכול לבקש את הסיסמה שלך, ולכן לא ניתן היה להתקין את העדכון.
+update-reason-busy = תוכנית אחרת מתקינה תוכנה. אפשר לנסות שוב כשהיא תסיים.

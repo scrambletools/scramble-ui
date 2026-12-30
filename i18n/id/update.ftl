@@ -22,3 +22,6 @@ update-reason-no-manifest = Rilis terbaru tidak dapat dipasang dari sini.
 update-reason-unsigned = Rilis ini tidak ditandatangani oleh pengembangnya, sehingga tidak dipercaya.
 update-reason-damaged = Sebuah berkas unduhan tidak cocok dengan rilisnya, sehingga dibuang.
 update-reason-canceled = Pemasangan dibatalkan.
+update-reason-refused = Kata sandi tidak diterima, atau akun ini tidak diizinkan memasang perangkat lunak.
+update-reason-no-prompt = Tidak ada yang dapat meminta kata sandi Anda di desktop ini, jadi pembaruan tidak dapat dipasang.
+update-reason-busy = Program lain sedang memasang perangkat lunak. Coba lagi setelah selesai.

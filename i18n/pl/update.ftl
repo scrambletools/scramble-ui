@@ -22,3 +22,6 @@ update-reason-no-manifest = Najnowszego wydania nie można zainstalować stąd.
 update-reason-unsigned = Wydanie nie jest podpisane przez jego twórcę, więc nie zostało uznane za zaufane.
 update-reason-damaged = Pobrany plik nie zgadzał się z wydaniem, więc został usunięty.
 update-reason-canceled = Instalacja została anulowana.
+update-reason-refused = Hasło nie zostało przyjęte albo to konto nie może instalować oprogramowania.
+update-reason-no-prompt = Na tym pulpicie nic nie może poprosić o hasło, więc nie udało się zainstalować aktualizacji.
+update-reason-busy = Inny program instaluje oprogramowanie. Spróbuj ponownie, gdy skończy.

@@ -43,7 +43,7 @@ pub(super) fn get(url: &str, limit: u64) -> Result<Vec<u8>, Error> {
         .map_err(network)
 }
 
-/// Saves `url` to `path`, reading at most one byte past `expected`, and gives its size and SHA-256.
+/// Saves `url` to `path`, stopping once it is longer than `expected`, and gives its size and SHA-256.
 pub(super) fn save(
     url: &str,
     path: &Path,
@@ -54,11 +54,7 @@ pub(super) fn save(
         ureq::Error::StatusCode(code) => Error::Network(format!("http status: {code}")),
         error => Error::Network(error.to_string()),
     })?;
-    let mut reader = response
-        .body_mut()
-        .with_config()
-        .limit(expected + 1)
-        .reader();
+    let mut reader = response.body_mut().with_config().limit(u64::MAX).reader();
     let mut file = std::fs::File::create(path)?;
     let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
     let mut buffer = vec![0; 64 * 1024];
@@ -73,6 +69,9 @@ pub(super) fn save(
         file.write_all(&buffer[..count])?;
         digest.update(&buffer[..count]);
         received += count as u64;
+        if received > expected {
+            break;
+        }
         progress(received);
     }
     file.sync_all()?;

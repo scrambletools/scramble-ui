@@ -22,3 +22,6 @@ update-reason-no-manifest = Nejnovější vydání odsud nelze nainstalovat.
 update-reason-unsigned = Vydání není podepsáno svým vývojářem, proto mu nebylo důvěřováno.
 update-reason-damaged = Stažený soubor neodpovídal vydání, proto byl zahozen.
 update-reason-canceled = Instalace byla zrušena.
+update-reason-refused = Heslo nebylo přijato, nebo tento účet nesmí instalovat software.
+update-reason-no-prompt = Na této ploše neběží nic, co by se mohlo zeptat na heslo, takže aktualizaci nebylo možné nainstalovat.
+update-reason-busy = Jiný program právě instaluje software. Zkuste to znovu, až skončí.

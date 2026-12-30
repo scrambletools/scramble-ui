@@ -22,3 +22,6 @@ update-reason-no-manifest = A versão mais recente não pode ser instalada daqui
 update-reason-unsigned = A versão não foi assinada pelo desenvolvedor, por isso não foi considerada confiável.
 update-reason-damaged = Um download não correspondia à versão, por isso foi descartado.
 update-reason-canceled = A instalação foi cancelada.
+update-reason-refused = A senha não foi aceita ou esta conta não tem permissão para instalar programas.
+update-reason-no-prompt = Nada nesta área de trabalho pode pedir sua senha, então não foi possível instalar a atualização.
+update-reason-busy = Outro programa está instalando software. Tente de novo quando ele terminar.

@@ -22,3 +22,6 @@ update-reason-no-manifest = De nieuwste release kan niet vanaf hier worden geïn
 update-reason-unsigned = De release is niet ondertekend door de ontwikkelaar en werd daarom niet vertrouwd.
 update-reason-damaged = Een download kwam niet overeen met de release en is daarom weggegooid.
 update-reason-canceled = De installatie is geannuleerd.
+update-reason-refused = Het wachtwoord werd niet geaccepteerd, of dit account mag geen software installeren.
+update-reason-no-prompt = Niets op dit bureaublad kan om je wachtwoord vragen, dus de update kon niet worden geïnstalleerd.
+update-reason-busy = Een ander programma is software aan het installeren. Probeer het opnieuw als het klaar is.

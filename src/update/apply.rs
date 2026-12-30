@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::install::{in_english, pacman_field, running};
 use super::{App, Error, Install, Manifest, Release};
 
 const FLAG: &str = "--scramble-ui-update";
@@ -79,8 +80,7 @@ pub fn start(
     restart: &Restart,
 ) -> Result<(), Error> {
     let target = release.target.as_ref().ok_or(Error::Malformed)?;
-    let exe = std::env::current_exe()?;
-    let exe = super::install::without_verbatim(exe.canonicalize().unwrap_or(exe));
+    let exe = running()?;
     let folder = folder(app.name);
     make_private(&folder)?;
     let plan = Plan {
@@ -257,7 +257,9 @@ fn install(app: &App, plan: &Plan, folder: &Path) -> Result<(), Error> {
     }
     let first = paths.first().ok_or(Error::Malformed)?;
     match &plan.install {
-        Install::Deb { .. } | Install::Rpm { .. } => packages(app.name, &plan.install, &paths),
+        Install::Deb { .. } | Install::Rpm { .. } | Install::Pacman { repo: false, .. } => {
+            packages(app.name, &plan.install, &paths)
+        }
         Install::AppImage { file } => replace_file(file, first),
         Install::Tarball { exe, prefix, .. } => {
             tarball(app.name, first, folder, exe, prefix.as_deref())
@@ -356,60 +358,203 @@ fn on_path(name: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// `files` without the daemons already installed at their version or a newer one: apt refuses to go back, and dnf does.
-fn needed<'a>(app: &str, install: &Install, files: &'a [PathBuf]) -> Vec<&'a Path> {
-    let current = match install {
-        Install::Deb { .. } => deb_current,
-        _ => rpm_current,
-    };
-    files
+/// What a package file says of itself.
+#[derive(Debug, Default)]
+struct Package {
+    name: String,
+    version: String,
+    depends: Vec<String>,
+    provides: Vec<String>,
+}
+
+/// The files of an update to `own` that this computer takes: nothing older than what it has, and no helper it doesn't already have or need.
+fn needed<'a>(own: &str, install: &Install, files: &'a [PathBuf]) -> Vec<&'a Path> {
+    let packages: Vec<_> = files
         .iter()
-        .map(PathBuf::as_path)
-        .filter(|file| current(app, file) != Some(true))
+        .map(|file| (file, read(install, file)))
+        .collect();
+    let carried = packages
+        .iter()
+        .filter_map(|(_, package)| package.as_ref())
+        .find(|package| package.name == own)
+        .map_or(&[][..], |package| &package.provides);
+    let mut taken = Vec::new();
+    let mut absent = Vec::new();
+    for (index, (_, package)) in packages.iter().enumerate() {
+        let Some(package) = package else {
+            taken.push(index);
+            continue;
+        };
+        if let Some(installed) = installed(install, &package.name) {
+            if at_least(install, &installed, &package.version) != Some(true) {
+                taken.push(index);
+            }
+            continue;
+        }
+        let providers = providers(install, &package.name);
+        if package.name == own {
+            taken.push(index);
+        } else if providers.is_empty() {
+            absent.push(index);
+        } else if providers.iter().any(|name| name == own) && !carried.contains(&package.name) {
+            // The app's package held this helper until now.
+            taken.push(index);
+        }
+    }
+    let mut next = 0;
+    while let Some(&index) = taken.get(next) {
+        if let Some(package) = &packages[index].1 {
+            let (required, rest) = absent.into_iter().partition(|&index: &usize| {
+                let helper = packages[index].1.as_ref();
+                helper.is_some_and(|helper| package.depends.contains(&helper.name))
+            });
+            taken.extend::<Vec<usize>>(required);
+            absent = rest;
+        }
+        next += 1;
+    }
+    taken.sort_unstable();
+    taken
+        .into_iter()
+        .map(|index| packages[index].0.as_path())
         .collect()
 }
 
-/// Whether `file`'s package, unless it is `app`'s own, is installed at its version or a newer one.
-fn deb_current(app: &str, file: &Path) -> Option<bool> {
-    let field = |name| {
+fn read(install: &Install, file: &Path) -> Option<Package> {
+    let ask = |program: &str, args: &[&str]| {
         query(
-            "dpkg-deb",
-            [OsStr::new("-f"), file.as_os_str(), OsStr::new(name)],
+            program,
+            args.iter().map(OsStr::new).chain([file.as_os_str()]),
         )
     };
-    let (name, version) = (field("Package")?, field("Version")?);
-    if name == app {
-        return Some(false);
+    match install {
+        Install::Deb { .. } => {
+            let field = |name: &str| {
+                query(
+                    "dpkg-deb",
+                    [OsStr::new("-f"), file.as_os_str(), OsStr::new(name)],
+                )
+            };
+            Some(Package {
+                name: field("Package")?,
+                version: field("Version")?,
+                depends: names(&field("Depends")?, [',', '|']),
+                provides: names(&field("Provides")?, [',', '|']),
+            })
+        }
+        Install::Pacman { .. } => {
+            let details = ask("pacman", &["-Qip"])?;
+            let field = |name| pacman_field(&details, name);
+            let list = |name| field(name).map_or_else(Vec::new, |list| names(list, [' ', ' ']));
+            Some(Package {
+                name: field("Name")?.to_owned(),
+                version: field("Version")?.to_owned(),
+                depends: list("Depends On"),
+                provides: list("Provides"),
+            })
+        }
+        _ => {
+            let identity = ask("rpm", &["-qp", "--nosignature", "--qf", RPM])?;
+            let (name, version) = identity.split_once(' ')?;
+            let list = |what| {
+                ask("rpm", &["-qp", "--nosignature", what])
+                    .map_or_else(Vec::new, |list| names(&list, ['\n', '\n']))
+            };
+            Some(Package {
+                name: name.to_owned(),
+                version: version.to_owned(),
+                depends: list("--requires"),
+                provides: list("--provides"),
+            })
+        }
     }
-    let installed = query(
-        "dpkg-query",
-        ["-W", "-f", "${db:Status-Status} ${Version}\n", &name],
-    )?;
-    let installed = installed.lines().next()?.strip_prefix("installed ")?;
-    let compared = tool("dpkg", ["--compare-versions", installed, "ge", &version]).ok()?;
-    Some(compared.status.success())
 }
 
-fn rpm_current(app: &str, file: &Path) -> Option<bool> {
-    let format = "%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}\n";
-    let arguments = ["-qp", "--nosignature", "--qf", format].map(OsStr::new);
-    let new = query("rpm", arguments.into_iter().chain([file.as_os_str()]))?;
-    let (name, version) = new.split_once(' ')?;
-    if name == app {
-        return Some(false);
+const RPM: &str = "%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}\n";
+
+/// The packages a list of relations names, without versions or architectures.
+pub(super) fn names(list: &str, separators: [char; 2]) -> Vec<String> {
+    list.split(separators)
+        .filter_map(|entry| {
+            entry
+                .trim()
+                .split([' ', '(', '<', '>', '=', ':'])
+                .next()
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+/// The version of the package `name` itself, not of one that provides it.
+fn installed(install: &Install, name: &str) -> Option<String> {
+    match install {
+        Install::Deb { .. } => {
+            let format = "${db:Status-Status} ${Version}\n";
+            let answer = query("dpkg-query", ["-W", "-f", format, name])?;
+            let version = answer.lines().next()?.strip_prefix("installed ")?;
+            Some(version.to_owned())
+        }
+        Install::Pacman { .. } => {
+            let answer = query("pacman", ["-Q", name])?;
+            let (found, version) = answer.split_once(' ')?;
+            (found == name).then(|| version.to_owned())
+        }
+        _ => {
+            let answer = query("rpm", ["-q", "--qf", RPM, name])?;
+            Some(answer.lines().last()?.split_once(' ')?.1.to_owned())
+        }
     }
-    let installed = query("rpm", ["-q", "--qf", format, name])?;
-    let installed = installed.lines().last()?.split_once(' ')?.1;
-    let plain = |text: &str| {
-        text.chars()
-            .all(|c| c.is_ascii_alphanumeric() || ":-._+~^".contains(c))
+}
+
+/// The installed packages of other names that stand in for `name`.
+fn providers(install: &Install, name: &str) -> Vec<String> {
+    let answer = match install {
+        Install::Deb { .. } => {
+            let format = "${db:Status-Status}\t${Package}\t${Provides}\n";
+            let answer = query("dpkg-query", ["-W", "-f", format]).unwrap_or_default();
+            return answer
+                .lines()
+                .filter_map(|line| {
+                    let mut fields = line.split('\t');
+                    let (status, package) = (fields.next()?, fields.next()?);
+                    let provided = names(fields.next()?, [',', '|']);
+                    (status == "installed" && provided.iter().any(|other| other == name))
+                        .then(|| package.to_owned())
+                })
+                .collect();
+        }
+        Install::Pacman { .. } => query("pacman", ["-Q", name]),
+        _ => query("rpm", ["-q", "--whatprovides", "--qf", RPM, name]),
     };
-    if !plain(installed) || !plain(version) {
-        return None;
-    }
-    let script = format!("%{{lua:print(rpm.vercmp('{installed}', '{version}'))}}");
-    let order: i32 = query("rpm", ["--eval", &script])?.parse().ok()?;
-    Some(order >= 0)
+    answer
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.split(' ').next().map(str::to_owned))
+        .collect()
+}
+
+/// Whether the version `installed` is `new` or later, as the package tool orders them.
+fn at_least(install: &Install, installed: &str, new: &str) -> Option<bool> {
+    let order = match install {
+        Install::Deb { .. } => {
+            let compared = tool("dpkg", ["--compare-versions", installed, "ge", new]).ok()?;
+            return Some(compared.status.success());
+        }
+        Install::Pacman { .. } => query("vercmp", [installed, new])?,
+        _ => {
+            let plain = |text: &str| {
+                text.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ":-._+~^".contains(c))
+            };
+            if !plain(installed) || !plain(new) {
+                return None;
+            }
+            let script = format!("%{{lua:print(rpm.vercmp('{installed}', '{new}'))}}");
+            query("rpm", ["--eval", &script])?
+        }
+    };
+    order.parse::<i32>().ok().map(|order| order >= 0)
 }
 
 /// What a successful command printed.
@@ -418,14 +563,36 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let output = succeed(tool(program, args).ok()?).ok()?;
+    let output = in_english(&mut Command::new(program))
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
     Some(String::from_utf8(output.stdout).ok()?.trim().to_owned())
 }
 
-/// Installs .deb or .rpm files with the system's package tool, which asks for the password.
+/// Installs an update's packages with the system's package tool, which asks for the password once.
 pub(super) fn packages(app: &str, install: &Install, files: &[PathBuf]) -> Result<(), Error> {
+    let own = match install {
+        Install::Pacman { package, .. } => package,
+        _ => app,
+    };
+    let arch = matches!(install, Install::Pacman { .. });
+    if arch
+        && !files
+            .iter()
+            .any(|file| read(install, file).is_some_and(|new| new.name == own))
+    {
+        return Err(Error::Malformed);
+    }
+    let files = needed(own, install, files);
+    if files.is_empty() {
+        return Ok(());
+    }
     let tools: &[&[&str]] = match install {
         Install::Deb { .. } => &[&["apt-get", "install", "-y", "-o", "DPkg::Lock::Timeout=120"]],
+        Install::Pacman { .. } => &[&["pacman", "-U", "--noconfirm"]],
         _ => &[
             &["dnf", "install", "-y"],
             &[
@@ -442,16 +609,69 @@ pub(super) fn packages(app: &str, install: &Install, files: &[PathBuf]) -> Resul
         .ok_or_else(|| Error::Install("no package tool found".to_owned()))?;
     let pkexec =
         on_path("pkexec").ok_or_else(|| Error::Install("pkexec isn't installed".to_owned()))?;
-    let mut words = vec![path.into_os_string()];
-    words.extend(args.iter().map(Into::into));
-    words.extend(needed(app, install, files).into_iter().map(Into::into));
-    let output = tool(pkexec, words)?;
-    // pkexec exits 126 when the password dialog is dismissed and 127 when it's refused.
-    match output.status.code() {
-        Some(0) => Ok(()),
-        Some(126 | 127) => Err(Error::Canceled),
-        _ => Err(Error::Install(last_line(&output))),
+    if arch {
+        wait_for_pacman()?;
     }
+    let mut command = Command::new(pkexec);
+    // Its own agent would ask in a terminal that nobody may be looking at.
+    command.arg("--disable-internal-agent").arg(path).args(args);
+    command.args(files).stdin(Stdio::null());
+    if arch {
+        in_english(&mut command);
+    }
+    let output = command
+        .output()
+        .map_err(|error| Error::Install(format!("pkexec: {error}")))?;
+    authorized(&output)?;
+    match output.status.success() {
+        true => Ok(()),
+        false if arch => {
+            let said = [output.stderr.as_slice(), &output.stdout].concat();
+            Err(pacman_error(&String::from_utf8_lossy(&said))
+                .unwrap_or_else(|| Error::Install(last_line(&output))))
+        }
+        false => Err(Error::Install(last_line(&output))),
+    }
+}
+
+/// Why pkexec ran nothing: it exits 126 when the password prompt is dismissed, and 127 otherwise.
+pub(super) fn authorized(output: &Output) -> Result<(), Error> {
+    let reason = String::from_utf8_lossy(&output.stderr);
+    match output.status.code() {
+        Some(126) => Err(Error::Canceled),
+        Some(127) if reason.contains("No authentication agent found") => Err(Error::NoPrompt),
+        Some(127) if reason.contains("Not authorized") => Err(Error::Refused),
+        _ => Ok(()),
+    }
+}
+
+/// Gives another pacman a while to finish, before asking for a password that would be wasted.
+fn wait_for_pacman() -> Result<(), Error> {
+    for _ in 0..30 {
+        if !Path::new("/var/lib/pacman/db.lck").exists() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    Err(Error::Busy)
+}
+
+/// What stopped pacman, from its error line and the detail under it, as its last line may only be advice.
+pub(super) fn pacman_error(output: &str) -> Option<Error> {
+    if output.contains("unable to lock database") {
+        return Some(Error::Busy);
+    }
+    let error = output
+        .lines()
+        .find_map(|line| line.strip_prefix("error: "))?;
+    let detail = output
+        .lines()
+        .filter_map(|line| line.strip_prefix(":: "))
+        .rfind(|line| !line.contains("[y/N]") && !line.contains("[Y/n]"));
+    Some(Error::Install(match detail {
+        Some(detail) => format!("{error}: {detail}"),
+        None => error.to_owned(),
+    }))
 }
 
 /// Replaces `target` with a copy of `new` by a rename in its own folder, keeping its permissions.

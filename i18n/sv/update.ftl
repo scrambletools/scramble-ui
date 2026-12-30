@@ -22,3 +22,6 @@ update-reason-no-manifest = Den senaste utgåvan kan inte installeras härifrån
 update-reason-unsigned = Utgåvan är inte signerad av utvecklaren, så den betraktades inte som betrodd.
 update-reason-damaged = En hämtad fil stämde inte med utgåvan, så den togs bort.
 update-reason-canceled = Installationen avbröts.
+update-reason-refused = Lösenordet godtogs inte, eller så får det här kontot inte installera program.
+update-reason-no-prompt = Inget på det här skrivbordet kan fråga efter ditt lösenord, så uppdateringen kunde inte installeras.
+update-reason-busy = Ett annat program installerar programvara. Försök igen när det är klart.
