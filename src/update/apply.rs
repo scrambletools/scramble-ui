@@ -257,7 +257,7 @@ fn install(app: &App, plan: &Plan, folder: &Path) -> Result<(), Error> {
     }
     let first = paths.first().ok_or(Error::Malformed)?;
     match &plan.install {
-        Install::Deb { .. } | Install::Rpm { .. } => packages(&plan.install, &paths),
+        Install::Deb { .. } | Install::Rpm { .. } => packages(app.name, &plan.install, &paths),
         Install::AppImage { file } => replace_file(file, first),
         Install::Tarball { exe, prefix, .. } => {
             tarball(app.name, first, folder, exe, prefix.as_deref())
@@ -356,8 +356,74 @@ fn on_path(name: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+/// `files` without the daemons already installed at their version or a newer one: apt refuses to go back, and dnf does.
+fn needed<'a>(app: &str, install: &Install, files: &'a [PathBuf]) -> Vec<&'a Path> {
+    let current = match install {
+        Install::Deb { .. } => deb_current,
+        _ => rpm_current,
+    };
+    files
+        .iter()
+        .map(PathBuf::as_path)
+        .filter(|file| current(app, file) != Some(true))
+        .collect()
+}
+
+/// Whether `file`'s package, unless it is `app`'s own, is installed at its version or a newer one.
+fn deb_current(app: &str, file: &Path) -> Option<bool> {
+    let field = |name| {
+        query(
+            "dpkg-deb",
+            [OsStr::new("-f"), file.as_os_str(), OsStr::new(name)],
+        )
+    };
+    let (name, version) = (field("Package")?, field("Version")?);
+    if name == app {
+        return Some(false);
+    }
+    let installed = query(
+        "dpkg-query",
+        ["-W", "-f", "${db:Status-Status} ${Version}\n", &name],
+    )?;
+    let installed = installed.lines().next()?.strip_prefix("installed ")?;
+    let compared = tool("dpkg", ["--compare-versions", installed, "ge", &version]).ok()?;
+    Some(compared.status.success())
+}
+
+fn rpm_current(app: &str, file: &Path) -> Option<bool> {
+    let format = "%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}\n";
+    let arguments = ["-qp", "--nosignature", "--qf", format].map(OsStr::new);
+    let new = query("rpm", arguments.into_iter().chain([file.as_os_str()]))?;
+    let (name, version) = new.split_once(' ')?;
+    if name == app {
+        return Some(false);
+    }
+    let installed = query("rpm", ["-q", "--qf", format, name])?;
+    let installed = installed.lines().last()?.split_once(' ')?.1;
+    let plain = |text: &str| {
+        text.chars()
+            .all(|c| c.is_ascii_alphanumeric() || ":-._+~^".contains(c))
+    };
+    if !plain(installed) || !plain(version) {
+        return None;
+    }
+    let script = format!("%{{lua:print(rpm.vercmp('{installed}', '{version}'))}}");
+    let order: i32 = query("rpm", ["--eval", &script])?.parse().ok()?;
+    Some(order >= 0)
+}
+
+/// What a successful command printed.
+fn query<I, S>(program: &str, args: I) -> Option<String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    let output = succeed(tool(program, args).ok()?).ok()?;
+    Some(String::from_utf8(output.stdout).ok()?.trim().to_owned())
+}
+
 /// Installs .deb or .rpm files with the system's package tool, which asks for the password.
-fn packages(install: &Install, files: &[PathBuf]) -> Result<(), Error> {
+pub(super) fn packages(app: &str, install: &Install, files: &[PathBuf]) -> Result<(), Error> {
     let tools: &[&[&str]] = match install {
         Install::Deb { .. } => &[&["apt-get", "install", "-y", "-o", "DPkg::Lock::Timeout=120"]],
         _ => &[
@@ -378,7 +444,7 @@ fn packages(install: &Install, files: &[PathBuf]) -> Result<(), Error> {
         on_path("pkexec").ok_or_else(|| Error::Install("pkexec isn't installed".to_owned()))?;
     let mut words = vec![path.into_os_string()];
     words.extend(args.iter().map(Into::into));
-    words.extend(files.iter().map(|file| file.clone().into_os_string()));
+    words.extend(needed(app, install, files).into_iter().map(Into::into));
     let output = tool(pkexec, words)?;
     // pkexec exits 126 when the password dialog is dismissed and 127 when it's refused.
     match output.status.code() {

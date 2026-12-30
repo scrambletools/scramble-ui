@@ -623,3 +623,20 @@ fn fetches_over_tls_with_the_system_roots() {
     let page = super::net::get("https://github.com/scrambletools/scramble-ui", 4 << 20).unwrap();
     assert!(!page.is_empty());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "installs the packages in the folder PACKAGES, as root in a container"]
+fn an_update_keeps_a_newer_daemon() {
+    let folder = PathBuf::from(std::env::var_os("PACKAGES").unwrap());
+    let mut files: Vec<PathBuf> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    files.sort();
+    let install = match files[0].extension().and_then(|end| end.to_str()) {
+        Some("deb") => Install::Deb { flavor: None },
+        _ => Install::Rpm { flavor: None },
+    };
+    super::apply::packages("app", &install, &files).unwrap();
+}

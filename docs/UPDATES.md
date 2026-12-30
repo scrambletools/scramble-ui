@@ -121,7 +121,7 @@ pinned commit.
 | AppImage | Replace the file at `APPIMAGE` with a rename. |
 | Lone binary | A tarball's binary outside any `bin` folder: replace just that file, for the apps that list it (prev). The others give a notice. |
 | Tarball | Replace `bin/APP` and the files under `share/` with renames, keeping a desktop entry's full path to the binary. Files the new release dropped stay. Only when the user can write the prefix; otherwise, and for an app that says so, a notice. triib's tarball is unpacked into `/` as root and needs `setcap`, so it always gets the notice with its README's commands. |
-| `.deb` or `.rpm` | Install all of the target's files with one `apt-get install`, or `dnf install` (`zypper` on openSUSE), through `pkexec`, which asks for the password. Both take unsigned local packages. Without `pkexec`, the update fails and says so. |
+| `.deb` or `.rpm` | Install all of the target's files with one `apt-get install`, or `dnf install` (`zypper` on openSUSE), through `pkexec`, which asks for the password. A package other than the app's own, such as a daemon, is left out where the same or a newer version is installed. Both take unsigned local packages. Without `pkexec`, the update fails and says so. |
 | Arch | Notice with the app's own steps; triib's are `makepkg -si` with the PKGBUILD and triib.install from the release. |
 | Flatpak | Notice. |
 
