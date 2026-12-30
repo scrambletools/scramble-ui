@@ -1,0 +1,20 @@
+# Maintainer: Scramble Tools <https://github.com/scrambletools>
+pkgname=prev-bin
+pkgver=2.6.0
+pkgrel=1
+pkgdesc='View, mark up and sign PDFs and images'
+arch=('x86_64' 'aarch64')
+url='https://github.com/scrambletools/prev'
+license=('MIT')
+depends=('fontconfig' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libxkbcommon' 'vulkan-icd-loader' 'wayland')
+provides=("prev=$pkgver")
+conflicts=('prev')
+options=('!strip' '!debug')
+source_x86_64=("$url/releases/download/v$pkgver/prev-$pkgver-x86_64-linux.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/prev-$pkgver-aarch64-linux.tar.gz")
+sha256sums_x86_64=('8d5446251df9a626b04ece74e6b688de9fdb8459197c886aff3e09618959666f')
+sha256sums_aarch64=('4c9ba342a5cb7d7d36c3b6dfe6c0e776e5e53b9158f0e38192721264e475e58e')
+
+package() {
+    bsdtar -xf "prev-$pkgver-$CARCH-linux.tar.gz" --no-same-owner -C "$pkgdir"
+}

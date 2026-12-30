@@ -1,0 +1,30 @@
+on: { push: { branches: [aur-trial] } }
+permissions: { contents: read }
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { package: prev-bin, version: 2.6.0 }
+          - { package: triib-bin, version: 1.8.0 }
+          - { package: avb-endpointd, version: 0.8.0 }
+    steps:
+      - uses: actions/checkout@v5
+      - if: matrix.package == 'avb-endpointd'
+        run: |
+          mkdir -p .trial/avb-endpointd files
+          gh release download avb-endpointd-v0.8.0 -R scrambletools/Linux-AVB-Endpoint -p PKGBUILD -p avb-endpointd.install -D .trial/avb-endpointd
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - if: matrix.package == 'prev-bin'
+        run: mkdir files && gh release download v2.6.0 -R scrambletools/prev -p '*-linux.tar.gz' -D files
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - uses: ./.github/actions/aur
+        with:
+          package: ${{ matrix.package }}
+          version: ${{ matrix.version }}
+          recipe: .trial/${{ matrix.package }}
+          files: ${{ matrix.package == 'prev-bin' && 'files' || '' }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.package }}", path: ".trial/${{ matrix.package }}", include-hidden-files: true }

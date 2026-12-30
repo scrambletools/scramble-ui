@@ -1,0 +1,29 @@
+# Maintainer: Scramble Tools <https://github.com/scrambletools>
+pkgname=triib-bin
+pkgver=1.8.0
+pkgrel=1
+pkgdesc='Discover, connect and set up AVB and Milan devices'
+arch=('x86_64' 'aarch64')
+url='https://github.com/scrambletools/triib'
+license=('MIT OR Apache-2.0')
+depends=('alsa-lib' 'avb-endpointd>=0.8.0' 'gcc-libs' 'glibc' 'libpipewire' 'libxkbcommon' 'vulkan-icd-loader' 'wayland')
+optdepends=('libx11: running under X11'
+            'libxcursor: running under X11'
+            'libxi: running under X11')
+provides=("triib=$pkgver")
+conflicts=('triib')
+options=('!strip' '!debug')
+source_x86_64=("$url/releases/download/v$pkgver/triib-$pkgver-x86_64-linux.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/triib-$pkgver-aarch64-linux.tar.gz")
+noextract=("triib-$pkgver-x86_64-linux.tar.gz" "triib-$pkgver-aarch64-linux.tar.gz")
+sha256sums_x86_64=('9051115fb7823301671d1edd2adf6736eed86b012c98524812eb664636c94915')
+sha256sums_aarch64=('6d190dfa0afb7d6acaaf8047c55fb37eec87b9cc76486c8c6d54bc6337e54ca1')
+
+package() {
+    bsdtar -xf "triib-$pkgver-$CARCH-linux.tar.gz" --no-same-owner -C "$pkgdir" \
+        --exclude '*gptpd*' --exclude '*/avb-link*' --exclude '*50-avb-link.rules' \
+        --exclude '*avb-endpointd.toml' --exclude '*scramble-vendor.png' \
+        --exclude 'usr/bin/avb-endpointd' --exclude 'usr/lib/avb-endpointd' \
+        --exclude '*avb-endpointd@.service' --exclude 'usr/share/doc/avb-endpointd' \
+        --exclude 'usr/share/licenses/avb-endpointd'
+}
