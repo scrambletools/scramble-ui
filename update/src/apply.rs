@@ -604,11 +604,12 @@ pub(super) fn packages(app: &str, install: &Install, files: &[PathBuf]) -> Resul
     {
         return Err(Error::Malformed);
     }
-    let files = needed(own, install, files);
+    let all = files;
+    let files = needed(own, install, all);
     if files.is_empty() {
         return Ok(());
     }
-    let replaces = clash(own, install, &files)?;
+    let replaces = clash(own, install, all, &files)?;
     let tools: &[&[&str]] = match install {
         Install::Deb { .. } if replaces => &[APT],
         Install::Deb { .. } => &[&[APT, &["--no-remove"]].concat()],
@@ -643,10 +644,16 @@ pub(super) fn packages(app: &str, install: &Install, files: &[PathBuf]) -> Resul
         .output()
         .map_err(|error| Error::Install(format!("pkexec: {error}")))?;
     authorized(&output)?;
+    let said = [output.stderr.as_slice(), &output.stdout].concat();
     match output.status.success() {
         true => Ok(()),
+        false
+            if let Some(other) =
+                outdated(own, install, all, &files, &String::from_utf8_lossy(&said)) =>
+        {
+            Err(Error::Conflict(other))
+        }
         false if arch => {
-            let said = [output.stderr.as_slice(), &output.stdout].concat();
             let new: Vec<_> = files
                 .iter()
                 .filter_map(|file| Some(read(install, file)?.name))
@@ -662,7 +669,7 @@ const APT: &[&str] = &["apt-get", "install", "-y", "-o", "DPkg::Lock::Timeout=12
 
 /// Fails when installing `files` would remove another package or conflict with it, before asking for a password.
 /// Otherwise it gives whether they remove one that the app's own new package replaces.
-fn clash(own: &str, install: &Install, files: &[&Path]) -> Result<bool, Error> {
+fn clash(own: &str, install: &Install, all: &[PathBuf], files: &[&Path]) -> Result<bool, Error> {
     let tried = |words: &[&str]| {
         let output = in_english(&mut Command::new(words[0]))
             .args(&words[1..])
@@ -671,7 +678,8 @@ fn clash(own: &str, install: &Install, files: &[&Path]) -> Result<bool, Error> {
             .output()
             .ok()?;
         let said = [output.stdout.as_slice(), &output.stderr].concat();
-        Some(String::from_utf8_lossy(&said).into_owned())
+        let said = String::from_utf8_lossy(&said).into_owned();
+        Some((output.status.success(), said))
     };
     let mut replaces = false;
     let other = match install {
@@ -685,7 +693,10 @@ fn clash(own: &str, install: &Install, files: &[&Path]) -> Result<bool, Error> {
                 })
                 .flat_map(|list| names(&list, [',', '|']))
                 .collect::<Vec<_>>();
-            let said = tried(&["apt-get", "-s", "install", "-y"]).unwrap_or_default();
+            let (possible, said) = tried(&["apt-get", "-s", "install", "-y"]).unwrap_or_default();
+            if !possible && let Some(other) = outdated(own, install, all, files, &said) {
+                return Err(Error::Conflict(other));
+            }
             let mut removed = apt_removes(&said);
             removed.retain(|name| {
                 !files
@@ -695,15 +706,52 @@ fn clash(own: &str, install: &Install, files: &[&Path]) -> Result<bool, Error> {
             replaces = !removed.is_empty();
             removed.into_iter().find(|name| !replaced.contains(name))
         }
-        Install::Rpm { .. } => tried(&["rpm", "-U", "--test", "--nosignature"])
-            .as_deref()
-            .and_then(rpm_conflict),
+        Install::Rpm { .. } => {
+            tried(&["rpm", "-U", "--test", "--nosignature"]).and_then(|(_, said)| {
+                rpm_conflict(&said).or_else(|| {
+                    let missing: Vec<_> = said
+                        .lines()
+                        .filter(|line| line.contains(" is needed by "))
+                        .collect();
+                    outdated(own, install, all, files, &missing.join("\n"))
+                })
+            })
+        }
+        Install::Pacman { .. } => tried(&["pacman", "-U", "--print", "--noconfirm"])
+            .filter(|(possible, _)| !possible)
+            .and_then(|(_, said)| outdated(own, install, all, files, &said)),
         _ => None,
     };
     match other {
         Some(other) => Err(Error::Conflict(other)),
         None => Ok(replaces),
     }
+}
+
+/// The installed package that stands in for a helper left out of `files`, when the tool's failure names that helper: its
+/// own copy is too old for the update.
+fn outdated(
+    own: &str,
+    install: &Install,
+    all: &[PathBuf],
+    files: &[&Path],
+    said: &str,
+) -> Option<String> {
+    all.iter()
+        .filter(|file| !files.contains(&file.as_path()))
+        .filter_map(|file| Some(read(install, file)?.name))
+        .filter(|helper| mentions(said, helper) && installed(install, helper).is_none())
+        .find_map(|helper| {
+            providers(install, &helper)
+                .into_iter()
+                .find(|name| name != own)
+        })
+}
+
+/// Whether `text` has `name` as a whole package name.
+pub(super) fn mentions(text: &str, name: &str) -> bool {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || "-_.+".contains(c)))
+        .any(|word| word == name)
 }
 
 /// The packages that a simulated `apt-get install` removes, or both sides of a conflict that stops it.

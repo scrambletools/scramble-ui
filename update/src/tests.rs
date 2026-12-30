@@ -425,6 +425,16 @@ fn an_update_names_the_app_it_would_remove() {
     assert_eq!(rpm_conflict(new), Some("avb-endpointd".to_owned()));
     let missing = "error: Failed dependencies:\n\tlibx.so.1 is needed by prev-2.0.0-1.x86_64\n";
     assert_eq!(rpm_conflict(missing), None);
+    let mentions = super::apply::mentions;
+    assert!(mentions(
+        " plaa : Depends: avb-endpointd (>= 0.8.0)",
+        "avb-endpointd"
+    ));
+    assert!(mentions(
+        "unable to satisfy dependency 'gptpd>=1' required by plaa",
+        "gptpd"
+    ));
+    assert!(!mentions("gptpd-tools is needed by plaa", "gptpd"));
     let prev = app(&[]);
     assert_eq!(
         reason(&prev, &Error::Conflict("triib".into())),

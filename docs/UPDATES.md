@@ -206,9 +206,11 @@ Of the packages in a .deb, .rpm or Arch target, the updater leaves out:
 An update never removes another package, such as another of these apps.
 When the packages in it conflict with one that stays installed, the
 update stops with nothing changed, and the row names the app to update
-first. `apt-get -s` and `rpm --test` find that before the password
-prompt, and apt-get then runs with `--no-remove`; pacman refuses by
-itself, after the prompt. The one exception is a package that the app's
+first. So it does when the update needs a newer helper than the one
+another app's package provides. `apt-get -s`, `rpm --test` and
+`pacman --print` find this before the password prompt, except for a
+conflict on Arch, which pacman only looks for after it. apt-get then
+runs with `--no-remove`. The one exception is a package that the app's
 own new package replaces, by `Replaces` in a .deb or `Obsoletes` in an
 .rpm, such as its own under an old name.
 
