@@ -1,0 +1,41 @@
+name: Send a package to the AUR
+description: Builds an AUR recipe on a clean Arch system, and in a run of its own sends it to the AUR, where it is public at once.
+inputs:
+  package:
+    description: Its name in the AUR, such as prev-bin
+    required: true
+  version:
+    description: The recipe's pkgver
+    required: true
+  recipe:
+    description: Folder with the PKGBUILD, any .install file, and, to submit, the .SRCINFO that prepare wrote there
+    required: true
+  files:
+    description: Folder with source files that are not public yet, to prepare from. The rest are downloaded.
+    default: ''
+  until:
+    description: prepare (checks it, builds it in Docker and writes .SRCINFO, sending nothing). In a later, approved job, submit sends that recipe.
+    default: prepare
+  key:
+    description: AUR_SSH_KEY, the private half of a key without a passphrase. Only submit needs it.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare or send the AUR package
+      shell: bash
+      env:
+        PACKAGE: ${{ inputs.package }}
+        VERSION: ${{ inputs.version }}
+        RECIPE: ${{ inputs.recipe }}
+        FILES: ${{ inputs.files }}
+        UNTIL: ${{ inputs.until }}
+        AUR_SSH_KEY: ${{ inputs.key }}
+        ACTION: ${{ github.action_path }}
+      run: |
+        case $UNTIL in
+          prepare) "$ACTION/prepare.sh" ;;
+          submit) "$ACTION/submit.sh" ;;
+          *) echo "until is $UNTIL" >&2; exit 1 ;;
+        esac

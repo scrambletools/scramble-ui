@@ -13,6 +13,7 @@ these for what is the same everywhere:
 | `microsoft-store-msix` | Sends a release's MSIX packages and holds them for Publish now | Any of GitHub's runners |
 | `apple-keychain` | Puts the Apple certificates in a keychain for the run | macOS |
 | `mac-app-store` | Validates, uploads and prepares an App Store package, and submits it in a later job | macOS |
+| `aur` | Builds an AUR recipe on a clean Arch system, and sends it in a later job | Linux with Docker to prepare, any Linux to submit |
 
 `microsoft-store` updates MSI and EXE listings only. Microsoft takes no
 payment for those, so an app sold in the Store goes in as MSIX.
@@ -49,6 +50,14 @@ that is approved first.
 `mac-app-store` takes two jobs. `until: prepare` uploads the package and
 fills in the version in App Store Connect. `until: submit`, in a job that
 is approved first, sends that version to App Review as it stands there.
+
+`aur` also takes two jobs, as the AUR has no hold either. `until: prepare`
+runs in the app's own build. It builds the recipe, checks every
+processor's files against their checksums and writes `.SRCINFO`. The build
+keeps that folder as its artifact `aur`, uploaded with
+`include-hidden-files: true`. `until: submit`, in the approved job, checks
+that the files at their public addresses still match, then sends the
+folder. The recipe needs a sha256 checksum for every file, never `SKIP`.
 
 ## Approving a release
 
