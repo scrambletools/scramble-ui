@@ -191,7 +191,7 @@ definitions. scramble-ui's `update` feature always has `net`.
 | Tarball | Replace the running program in `bin/` and the rest of the archive's tree, such as other programs and `share/`, with renames, keeping a desktop entry's full path to the binary. Files the new release dropped stay. Only when the user can write the prefix; otherwise, and for an app that says so, a notice. triib's tarball is unpacked into `/` as root and needs `setcap`, so it always gets the notice with its README's commands. |
 | `.deb` or `.rpm` | Install the target's files with one `apt-get install`, or `dnf install` (`zypper` on openSUSE), through `pkexec`, which asks for the password. Both take unsigned local packages. |
 | Arch, by hand | The same with `pacman -U --noconfirm`, which keeps pacman's records right. Only for a package of the same name as the installed one; otherwise a notice with the app's own steps. Omarchy's guard on `pacman -Syu` lets it through. |
-| Arch, from a repository | Notice: `sudo pacman -Syu`, or `omarchy update` on Omarchy, which blocks the first. |
+| Arch, from a repository | Notice: `sudo pacman -Syu`, or `omarchy update` on Omarchy, which blocks the first. It says that the repository may get the version a little later, as the winget notice does. |
 | Flatpak | Notice. |
 
 Of the packages in a .deb, .rpm or Arch target, the updater leaves out:

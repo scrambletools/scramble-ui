@@ -151,12 +151,12 @@ impl Install {
                 package,
                 repo,
                 omarchy,
-            } => Notice::Arch(match (repo, app.arch) {
-                (true, _) if *omarchy => "omarchy update".to_owned(),
-                (true, _) => "sudo pacman -Syu".to_owned(),
-                (false, Some(steps)) => steps.to_owned(),
-                (false, None) => format!("yay -S {package}"),
-            }),
+            } => match (repo, app.arch) {
+                (true, _) if *omarchy => Notice::ArchRepository("omarchy update".to_owned()),
+                (true, _) => Notice::ArchRepository("sudo pacman -Syu".to_owned()),
+                (false, Some(steps)) => Notice::Arch(steps.to_owned()),
+                (false, None) => Notice::Arch(format!("yay -S {package}")),
+            },
             _ => Notice::Elsewhere,
         }
     }
@@ -204,6 +204,8 @@ pub enum Notice {
     Winget(String),
     Flatpak(String),
     Arch(String),
+    /// A pacman repository's copy, which may get a release later than the app hears of it.
+    ArchRepository(String),
     Elsewhere,
 }
 
@@ -215,6 +217,7 @@ impl Notice {
             Notice::Winget(_) => "update-winget",
             Notice::Flatpak(_) => "update-flatpak",
             Notice::Arch(_) => "update-arch",
+            Notice::ArchRepository(_) => "update-arch-repository",
             Notice::Elsewhere => "update-elsewhere",
         };
         text(key, &[("app", app.name.into())])
@@ -225,7 +228,8 @@ impl Notice {
             Notice::Homebrew(command)
             | Notice::Winget(command)
             | Notice::Flatpak(command)
-            | Notice::Arch(command) => Some(command),
+            | Notice::Arch(command)
+            | Notice::ArchRepository(command) => Some(command),
             Notice::Elsewhere => None,
         }
     }

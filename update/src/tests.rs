@@ -350,10 +350,10 @@ fn an_arch_copy_is_the_repositorys_only_when_it_came_from_one() {
         system.commands = vec![owner, offered, from_repository];
         let install = system.classify(&prev);
         assert!(!install.updatable());
-        let command = Notice::Arch("sudo pacman -Syu".into());
+        let command = Notice::ArchRepository("sudo pacman -Syu".into());
         assert_eq!(install.notice(&prev), command);
         system.commands.push(omarchy);
-        let command = Notice::Arch("omarchy update".into());
+        let command = Notice::ArchRepository("omarchy update".into());
         assert_eq!(system.classify(&prev).notice(&prev), command);
     }
 
@@ -361,6 +361,17 @@ fn an_arch_copy_is_the_repositorys_only_when_it_came_from_one() {
     system.exe = "/home/user/.local/bin/prev";
     system.commands = vec![offered, omarchy];
     assert_eq!(system.classify(&prev).kind(), Kind::Tarball);
+}
+
+#[test]
+fn only_a_repositorys_copy_hears_that_it_may_wait() {
+    let prev = app(&[]);
+    let command = || "x".to_owned();
+    let waits = |notice: Notice| notice.text(&prev).contains("a little later");
+    assert!(waits(Notice::ArchRepository(command())));
+    assert!(waits(Notice::Winget(command())));
+    assert!(!waits(Notice::Arch(command())));
+    assert!(!waits(Notice::Homebrew(command())));
 }
 
 #[test]

@@ -17,11 +17,12 @@ update-downloading = Downloading { $app } { $version }… { $percent }%
 update-restarting = Restarting to install the update…
 # Shown under "is available" when installing asks for an administrator's password.
 update-password = Installing asks for your password.
-# Each of these four is followed by a command on its own line.
+# Each of these five is followed by a command on its own line.
 update-homebrew = This copy of { $app } came from Homebrew. To update it, run:
-update-winget = This copy of { $app } came from winget. To update it, run:
+update-winget = This copy of { $app } came from winget. The package repository may get the new version a little later. To update it, run:
 update-flatpak = This copy of { $app } is a Flatpak. Update it in your software center, or run:
 update-arch = This copy of { $app } came from an Arch package. To update it, run:
+update-arch-repository = This copy of { $app } came from an Arch package. The package repository may get the new version a little later. To update it, run:
 update-elsewhere = This copy of { $app } can't update itself. Update it the way you installed it.
 # The tooltip of the button that copies a command.
 update-copy = Copy
