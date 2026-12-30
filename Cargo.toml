@@ -36,6 +36,9 @@ ashpd = { version = "0.13", default-features = false, features = ["async-io", "o
 # The keyboard layout in use, from the copy in vendor/winit.
 winit = "0.30"
 
+[target.'cfg(target_os = "android")'.dependencies]
+iced_android = { git = "https://github.com/Santuzius/iced_android", tag = "v0.1.2" }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSColor", "NSColorSpace", "NSWorkspace", "objc2-core-foundation"] }
 
@@ -54,4 +57,14 @@ tempfile = "3"
 iced_graphics = { path = "vendor/iced_graphics" }
 iced_wgpu = { path = "vendor/iced_wgpu" }
 iced_widget = { path = "vendor/iced_widget" }
+iced_winit = { path = "vendor/iced_winit" }
 winit = { path = "vendor/winit" }
+android-activity = { git = "https://github.com/Santuzius/android-activity", tag = "iced_android-v0.1.2" }
+
+# iced_android names its own fork of iced, whose changes are in the copies above.
+[patch."https://github.com/Santuzius/iced"]
+iced_core = "0.14"
+iced_futures = "0.14"
+iced_runtime = "0.14"
+iced_widget = { path = "vendor/iced_widget" }
+iced_winit = { path = "vendor/iced_winit" }

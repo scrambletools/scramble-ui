@@ -1,7 +1,7 @@
 use std::cell::Cell;
 
 use objc2::rc::Retained;
-use objc2::{declare_class, msg_send_id, mutability, ClassType, DeclaredClass};
+use objc2::{declare_class, msg_send, msg_send_id, mutability, ClassType, DeclaredClass};
 use objc2_foundation::{MainThreadMarker, NSObject};
 use objc2_ui_kit::{
     UIDevice, UIInterfaceOrientationMask, UIRectEdge, UIResponder, UIStatusBarStyle,
@@ -42,7 +42,30 @@ declare_class!(
 
         #[method(prefersStatusBarHidden)]
         fn prefers_status_bar_hidden(&self) -> bool {
+            // UIKit's own answer hides it on an iPhone on its side.
             self.ivars().prefers_status_bar_hidden.get()
+                || unsafe { msg_send![super(self), prefersStatusBarHidden] }
+        }
+
+        // For an app that reaches the view controller, but not winit's window.
+        #[method(setPrefersStatusBarHidden:)]
+        fn objc_set_prefers_status_bar_hidden(&self, val: bool) {
+            self.ivars().prefers_status_bar_hidden.set(val);
+        }
+
+        #[method(setPreferredStatusBarStyle:)]
+        fn objc_set_preferred_status_bar_style(&self, val: UIStatusBarStyle) {
+            self.ivars().preferred_status_bar_style.set(val);
+        }
+
+        #[method(setPrefersHomeIndicatorAutoHidden:)]
+        fn objc_set_prefers_home_indicator_auto_hidden(&self, val: bool) {
+            self.ivars().prefers_home_indicator_auto_hidden.set(val);
+        }
+
+        #[method(setSupportedInterfaceOrientations:)]
+        fn objc_set_supported_interface_orientations(&self, val: UIInterfaceOrientationMask) {
+            self.ivars().supported_orientations.set(val);
         }
 
         #[method(preferredStatusBarStyle)]

@@ -199,8 +199,52 @@ the side an empty text field starts on.
   `CGSMainConnectionID`, private functions that Apple's guidelines (2.5.1)
   don't allow in the Mac App Store. An app that asks for a blurred
   window gets one without the blur.
+- `src/platform_impl/ios/scene.rs` (new), called from `event_loop.rs` and
+  `window.rs`: windows go to UIKit's scene as it connects, as they show
+  only there in an app with `UIApplicationSceneManifest` in its
+  Info.plist. iOS 27 does not launch an app built with its SDK without
+  that life cycle.
+- `src/platform_impl/ios/view.rs`: a window sends its size again when the
+  safe area changes, so an app lays itself out anew.
+- `src/platform_impl/ios/view_controller.rs`: the status bar goes on an
+  iPhone on its side, as UIKit has it, and an app can set the bars and the
+  ways up through the window's view controller, as iced keeps winit's
+  window to itself.
+- `src/platform_impl/android/mod.rs`: what an app sends its event loop
+  reaches it while another app shows too, so a player that plays on there
+  hears its notification's buttons. winit kept it until the app was back.
+- `Cargo.toml`, `src/platform_impl/macos/view.rs` and `cursor.rs`: the
+  feature `macos-public-api`, off by default, leaves out undocumented
+  AppKit methods. Without `_wantsKeyDownForEvent:`, winit may not see
+  Ctrl-Tab and Ctrl-Esc. The zoom and diagonal resize cursors are macOS
+  15's public ones, and the arrow before it; the help, busy, move and
+  cell cursors are the arrow.
 
 The copy also has prev's macOS changes, described in prev's
 `vendor/PATCHES.md`. Files to open and drags act only when an app sets
 their hooks; the menu bar, cursor and appearance fixes apply to every
 iced app on macOS. The full diff is `winit.patch`.
+
+## Android: iced_winit 0.14.1 and iced_widget
+
+`iced_winit` is a copy of the crates.io release with its `src/` from
+[Santuzius/iced](https://github.com/Santuzius/iced/tree/android-0.14),
+branch `android-0.14`, commit e8c6543c, which runs iced's winit shell on
+Android: the window comes and goes with the app, touches and the soft
+keyboard work, and the default fonts load with the first compositor. The
+same branch's changes to `iced_widget` are applied to the copy here:
+swipes scroll on past the finger and over buttons, a long press selects a
+word or opens a tooltip, and a pick list opens as the finger lifts.
+Everything is MIT, as iced is.
+
+[iced_android](https://github.com/Santuzius/iced_android), MIT, brings what
+only Java reaches: the keyboard, clipboard, insets, system theme and fonts.
+It names its author's fork of iced, so apps point that at these copies too,
+as this crate's `Cargo.toml` does, with their fork of `android-activity`,
+which lets an app outlive its activity. Its `emoji` feature, whose font asks
+for credit in the app, is off.
+
+On iOS, `iced_winit/src/conversion.rs` takes keys as it does on Android:
+winit gives no key without its modifiers there, and names Enter, Tab and
+Space by their characters. It also asks for no size, as winit makes a
+window of the size asked for in a corner of the screen.

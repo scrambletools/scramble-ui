@@ -62,6 +62,15 @@ declare_class!(
             let _: () = unsafe { msg_send![super(self), drawRect: rect] };
         }
 
+        // The safe area can change after the size, so the app is sent its size again.
+        #[method(safeAreaInsetsDidChange)]
+        fn safe_area_insets_did_change(&self) {
+            let _: () = unsafe { msg_send![super(self), safeAreaInsetsDidChange] };
+            if self.window().is_some() {
+                unsafe { self.setNeedsLayout() };
+            }
+        }
+
         #[method(layoutSubviews)]
         fn layout_subviews(&self) {
             let mtm = MainThreadMarker::new().unwrap();
