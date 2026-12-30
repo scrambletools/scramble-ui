@@ -27,7 +27,10 @@ def digest(stream):
 
 
 def main(recipe, package, version, files=None):
-    info = fields((Path(recipe) / ".SRCINFO").read_text())
+    summary = Path(recipe) / ".SRCINFO"
+    if not summary.is_file():
+        fail("the recipe has no .SRCINFO, so it was not prepared")
+    info = fields(summary.read_text())
     if info.get("pkgbase") != [package]:
         fail(f"the recipe is for {info.get('pkgbase')}, not {package}")
     if info.get("pkgver") != [version]:

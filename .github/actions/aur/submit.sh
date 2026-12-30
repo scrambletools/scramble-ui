@@ -6,6 +6,8 @@ action=$(cd "$(dirname "$0")" && pwd)
 [[ $PACKAGE =~ ^[a-z0-9][a-z0-9@._+-]*$ ]] || { echo "Refused: $PACKAGE is not a package name" >&2; exit 1; }
 python3 "$action/check.py" "$RECIPE" "$PACKAGE" "$VERSION"
 
+command -v ssh >/dev/null || { sudo apt-get update -q && sudo apt-get install -qy openssh-client; } >&2
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 (umask 077 && printf '%s\n' "$AUR_SSH_KEY" >"$work/key")
