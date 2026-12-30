@@ -6,9 +6,11 @@
       the app's source. Keep KEY offline and in the release secrets.
   update-manifest.py public KEY
       Prints KEY's public key in hex.
-  update-manifest.py write --app NAME --version X.Y.Z --tag TAG --key KEY DIR TARGET=FILE[,FILE...]...
+  update-manifest.py write --app NAME --version X.Y.Z --tag TAG --key KEY [--notes URL] DIR TARGET=FILE[,FILE...]...
       Writes DIR/update.json, listing each target's files from DIR with
       their sizes and SHA-256, and its signature, DIR/update.json.sig.
+      X.Y will do for X.Y.0. An app that isn't released on GitHub gives
+      the page with the release's notes, if it has one, as URL.
 
 Targets are SYSTEM-PROCESSOR-KIND[-FLAVOR], such as linux-x86_64-tarball,
 linux-aarch64-deb-ubuntu24.04 or macos-aarch64-pkg, with the processor
@@ -87,9 +89,13 @@ def write(args):
             if not file.endswith(ENDINGS.get(kind, "")):
                 sys.exit(f"not a {kind} file: {file}")
         targets[name] = [describe(args.folder, file) for file in files]
-    if not re.fullmatch(r"\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?", args.version):
+    if not re.fullmatch(r"(0|[1-9]\d*)(\.(0|[1-9]\d*)){1,2}([-+][0-9A-Za-z.-]+)?", args.version):
         sys.exit(f"not a version: {args.version}")
     manifest = {"app": args.app, "version": args.version, "tag": args.tag, "targets": targets}
+    if args.notes:
+        if not args.notes.startswith("https://"):
+            sys.exit(f"not an https address: {args.notes}")
+        manifest["notes"] = args.notes
     data = (json.dumps(manifest, indent=1) + "\n").encode()
     with tempfile.TemporaryDirectory() as scratch:
         unsigned = os.path.join(scratch, "update.json")
@@ -117,6 +123,7 @@ def main():
     writer.add_argument("--version", required=True)
     writer.add_argument("--tag", required=True)
     writer.add_argument("--key", required=True)
+    writer.add_argument("--notes")
     writer.add_argument("folder")
     writer.add_argument("targets", nargs="+")
     args = parser.parse_args()

@@ -3,7 +3,7 @@ name: Updater
 on:
   push:
     branches: [update-by-install-method]
-    paths: ["src/update/**", ".github/workflows/updater.yml", "Cargo.toml", ".gitattributes"]
+    paths: ["src/update/**", "update/**", ".github/windows/**", ".github/workflows/updater.yml", "Cargo.toml", ".gitattributes"]
   workflow_dispatch:
 
 permissions:
@@ -21,10 +21,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Unit tests
         run: |
-          cargo test --features update --lib update::
+          cargo test -p scramble-update
       - name: Real Homebrew
         run: |
-          test=$(cargo test --features update --lib --no-run --message-format=json 2>/dev/null \
+          test=$(cargo test -p scramble-update --lib --no-run --message-format=json 2>/dev/null \
             | jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable) | .executable' | tail -1)
           sw_vers; brew --version | head -1
           work=$(mktemp -d); mkdir -p "$work/prev.app/Contents/MacOS"; cp "$test" "$work/prev.app/Contents/MacOS/prev"
@@ -34,7 +34,7 @@ jobs:
           cask() { printf 'cask "prev" do\n  version "1"\n  sha256 :no_check\n  url "file://%s"\n  name "prev"\n  desc "Test"\n  homepage "https://example.com/"\n  %s\nend\n' "$1" "$2" > "$casks/prev.rb"; }
           expect() {
             xattr -dr com.apple.quarantine "$2" 2>/dev/null || true
-            MAC=$3 COPY=$1 "$2/Contents/MacOS/prev" --ignored --exact update::tests::this_copy_is_of_the_kind --nocapture
+            MAC=$3 COPY=$1 "$2/Contents/MacOS/prev" --ignored --exact tests::this_copy_is_of_the_kind --nocapture
           }
           echo "== dragged, no cask"
           cp -R "$work/prev.app" /Applications/; expect MacDiskImage /Applications/prev.app dmg; rm -rf /Applications/prev.app
@@ -63,15 +63,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Unit tests
         run: |
-          cargo test --features update --lib update::
+          cargo test -p scramble-update
       - name: Real MSI for all users
         shell: pwsh
         run: |
-          $test = cargo test --features update --lib --no-run --message-format=json 2>$null | ConvertFrom-Json |
+          $test = cargo test -p scramble-update --lib --no-run --message-format=json 2>$null | ConvertFrom-Json |
             Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable } | Select-Object -Last 1 -ExpandProperty executable
           function Expect($kind, $exe) {
             $env:COPY = $kind
-            & $exe --ignored --exact update::tests::this_copy_is_of_the_kind --nocapture
+            & $exe --ignored --exact tests::this_copy_is_of_the_kind --nocapture
             if ($LASTEXITCODE) { throw "$exe isn't $kind" }
           }
           $folder = "$env:ProgramFiles\prev"
@@ -95,3 +95,6 @@ jobs:
           Write-Host '== a copy elsewhere, while the MSI is installed'
           New-Item -ItemType Directory C:\tools\prev -Force | Out-Null; Copy-Item $test C:\tools\prev\prev.exe
           Expect WindowsZip C:\tools\prev\prev.exe
+      - name: Real updates of an MSIX, a zip and an MSI
+        shell: pwsh
+        run: .github/windows/updates.ps1

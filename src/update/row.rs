@@ -5,17 +5,20 @@ use iced::futures::channel::mpsc;
 use iced::widget::{container, progress_bar, text};
 use iced::{Alignment, Element, Fill, Font, Task};
 
-use super::text::text as say;
-use super::{App, Error, File, Finished, Install, Manifest, Notice, Release, Restart};
 use crate::button::{Kind, button, icon_button};
 use crate::component::tip;
 use crate::font::{Type, aligned, styled};
 use crate::{Icon, dir, style};
+use scramble_update::{
+    App, Error, File, Finished, Install, Manifest, Notice, Release, Restart, reason, text as say,
+};
 
 /// What the row shows and does, kept by the app beside its settings.
 pub struct Updater {
     app: App,
     state: State,
+    /// Whether a store installed this copy and updates it.
+    store: bool,
     install: Option<Install>,
     restart: Restart,
     held: Option<String>,
@@ -59,7 +62,11 @@ pub enum Effect {
 impl Updater {
     /// The row for `app`, saying how an update before this start went.
     pub fn new(app: App) -> Self {
-        let state = match app.production.then(|| super::finished(&app)).flatten() {
+        let state = match app
+            .production
+            .then(|| scramble_update::finished(&app))
+            .flatten()
+        {
             Some(Finished {
                 version,
                 result: Ok(()),
@@ -72,6 +79,7 @@ impl Updater {
         Self {
             app,
             state,
+            store: scramble_update::from_store(&app),
             install: None,
             restart: Restart::default(),
             held: None,
@@ -95,6 +103,7 @@ impl Updater {
             app: app.name.to_owned(),
             version: version.to_owned(),
             tag: format!("v{version}"),
+            notes: None,
             targets: install
                 .targets()
                 .into_iter()
@@ -105,13 +114,14 @@ impl Updater {
             version: "0.0.0",
             ..app
         };
-        let release = super::newer(&oldest, &install, &manifest)
+        let release = scramble_update::newer(&oldest, &install, &manifest)
             .ok()
             .flatten()
             .expect("a release number such as 1.2.3");
         Self {
             app,
             state: State::Available(release),
+            store: false,
             install: Some(install),
             restart: Restart::default(),
             held: None,
@@ -120,9 +130,9 @@ impl Updater {
         }
     }
 
-    /// Whether Settings shows the row; dev builds don't update.
+    /// Whether Settings shows the row; dev builds don't update, and a store updates its own copies.
     pub fn shown(&self) -> bool {
-        self.app.production || self.example
+        self.example || self.app.production && !self.store
     }
 
     /// The heading of the row's section.
@@ -159,8 +169,9 @@ impl Updater {
                 self.state = State::Checking;
                 let app = self.app;
                 background(move |send| {
-                    let install = super::detect(&app);
-                    let checked = super::check(&app, &install).map(|release| (install, release));
+                    let install = scramble_update::detect(&app);
+                    let checked =
+                        scramble_update::check(&app, &install).map(|release| (install, release));
                     send(Event::Checked(Box::new(checked)));
                 })
             }
@@ -204,8 +215,8 @@ impl Updater {
                             send(Event::Progress(done, total));
                         }
                     };
-                    let ready = super::download(&app, &release, progress)
-                        .and_then(|_| super::start(&app, &install, &release, &restart));
+                    let ready = scramble_update::download(&app, &release, progress)
+                        .and_then(|_| scramble_update::start(&app, &install, &release, &restart));
                     send(Event::Ready(ready));
                 })
             }
@@ -251,7 +262,11 @@ impl Updater {
         let mut below = None;
         let title = match &self.state {
             State::Idle => {
-                notes.push(say("update-idle", &[]));
+                let idle = match self.app.on_github() {
+                    true => "update-idle",
+                    false => "update-idle-site",
+                };
+                notes.push(say(idle, &[]));
                 buttons.push(check(true));
                 format!("{name} {}", self.app.version)
             }
@@ -269,21 +284,23 @@ impl Updater {
                 named("update-installed", version.clone())
             }
             State::CheckFailed(error) => {
-                notes.push(reason(error));
+                notes.push(reason(&self.app, error));
                 buttons.push(check(true));
                 say("update-check-failed", &[])
             }
             State::Failed(error) => {
-                notes.push(reason(error));
+                notes.push(reason(&self.app, error));
                 buttons.push(check(true));
                 say("update-failed", &[])
             }
             State::Available(release) => {
-                buttons.push(
-                    button(Kind::Text, say("update-notes", &[]))
-                        .on_press(on(Event::Notes))
-                        .into(),
-                );
+                if !release.notes.is_empty() {
+                    buttons.push(
+                        button(Kind::Text, say("update-notes", &[]))
+                            .on_press(on(Event::Notes))
+                            .into(),
+                    );
+                }
                 match (&release.target, &self.install) {
                     (Some(_), Some(install)) => {
                         if let Some(held) = &self.held {
@@ -302,20 +319,14 @@ impl Updater {
                         let notice = install
                             .as_ref()
                             .map_or(Notice::Elsewhere, |install| install.notice(&self.app));
-                        let (key, command) = match notice {
-                            Notice::Homebrew(command) => ("update-homebrew", Some(command)),
-                            Notice::Flatpak(command) => ("update-flatpak", Some(command)),
-                            Notice::Arch(command) => ("update-arch", Some(command)),
-                            Notice::Elsewhere => ("update-elsewhere", None),
-                        };
-                        notes.push(say(key, &[("app", name.into())]));
-                        below = command.map(|command| {
-                            let copy = on(Event::Copy(command.clone()));
-                            command_view(command, copy)
+                        notes.push(notice.text(&self.app));
+                        below = notice.command().map(|command| {
+                            let copy = on(Event::Copy(command.to_owned()));
+                            command_view(command.to_owned(), copy)
                         });
                     }
                 }
-                named("update-available", release.version.to_string())
+                named("update-available", release.shown.clone())
             }
             State::Downloading { release, percent } => {
                 below = Some(
@@ -327,7 +338,7 @@ impl Updater {
                     "update-downloading",
                     &[
                         ("app", name.into()),
-                        ("version", release.version.to_string().into()),
+                        ("version", release.shown.clone().into()),
                         ("percent", (*percent).into()),
                     ],
                 )
@@ -357,22 +368,6 @@ impl Updater {
 
 fn percent(done: u64, total: u64) -> u8 {
     (done.saturating_mul(100) / total.max(1)).min(100) as u8
-}
-
-fn reason(error: &Error) -> String {
-    match error {
-        Error::Network(_) => say("update-reason-network", &[]),
-        Error::NoManifest | Error::Malformed | Error::DevBuild => {
-            say("update-reason-no-manifest", &[])
-        }
-        Error::Unsigned => say("update-reason-unsigned", &[]),
-        Error::Damaged => say("update-reason-damaged", &[]),
-        Error::Canceled => say("update-reason-canceled", &[]),
-        Error::Refused => say("update-reason-refused", &[]),
-        Error::NoPrompt => say("update-reason-no-prompt", &[]),
-        Error::Busy => say("update-reason-busy", &[]),
-        Error::Install(detail) | Error::Io(detail) => detail.clone(),
-    }
 }
 
 /// A command to run by hand, with a button that copies it.
@@ -425,7 +420,7 @@ mod tests {
         let State::Available(release) = &deb.state else {
             panic!("the example shows no release");
         };
-        assert_eq!(release.version, semver::Version::new(2, 4, 3));
+        assert_eq!(release.version.to_string(), "2.4.3");
         assert!(release.target.is_some());
         assert!(matches!(deb.update(Event::Install), Effect::Task(_)));
         assert!(matches!(deb.state, State::Available(_)));
