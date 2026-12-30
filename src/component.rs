@@ -445,7 +445,8 @@ pub fn side_sheet<'a, Message: Clone + 'a>(
     side_sheet_sized(title, on_close, content, SIDE_SHEET_WIDTH)
 }
 
-/// A side sheet of the given width, such as the whole window's on a phone.
+/// A side sheet of the given width. One that fills the width, as on a
+/// phone, slides in from below.
 pub fn side_sheet_sized<'a, Message: Clone + 'a>(
     title: impl text::IntoFragment<'a>,
     on_close: Message,
@@ -529,6 +530,7 @@ fn sheet<'a, Message: Clone + 'a>(
     .style(style::chrome);
     match on_resize {
         Some(on_resize) => enter::from_right(super::resize::on_left_edge(sheet, on_resize)),
+        None if width == Length::Fill => enter::from_below(sheet),
         None => enter::from_right(sheet),
     }
 }
