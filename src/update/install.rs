@@ -41,6 +41,8 @@ pub enum Install {
         package: String,
         /// Whether a pacman repository has it, or else the AUR.
         repo: bool,
+        /// Omarchy refuses `pacman -Syu` in favor of its own command.
+        omarchy: bool,
     },
     Flatpak {
         id: String,
@@ -114,7 +116,12 @@ impl Install {
         match self {
             Install::Homebrew => Notice::Homebrew(format!("brew upgrade --cask {}", app.name)),
             Install::Flatpak { id } => Notice::Flatpak(format!("flatpak update {id}")),
-            Install::Pacman { package, repo } => Notice::Arch(match (repo, app.arch) {
+            Install::Pacman {
+                package,
+                repo,
+                omarchy,
+            } => Notice::Arch(match (repo, app.arch) {
+                (true, _) if *omarchy => "omarchy update".to_owned(),
                 (true, _) => "sudo pacman -Syu".to_owned(),
                 (false, Some(steps)) => steps.to_owned(),
                 (false, None) => format!("yay -S {package}"),
@@ -294,7 +301,12 @@ pub(super) fn classify(app: &App, probe: &Probe) -> Install {
                     .unwrap_or(app.name)
                     .to_owned();
                 let repo = (probe.run)("pacman", &["-Si", &package]).is_some();
-                return Install::Pacman { package, repo };
+                let omarchy = (probe.run)("pacman", &["-Q", "omarchy"]).is_some();
+                return Install::Pacman {
+                    package,
+                    repo,
+                    omarchy,
+                };
             }
             let folder = exe.parent().map(Path::to_path_buf);
             let prefix = folder

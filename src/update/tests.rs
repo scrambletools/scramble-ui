@@ -278,7 +278,8 @@ fn linux_installs_are_told_apart_by_who_owns_the_binary() {
         aur,
         Install::Pacman {
             package: "prev-bin".to_owned(),
-            repo: false
+            repo: false,
+            omarchy: false
         }
     );
     assert_eq!(
@@ -289,6 +290,11 @@ fn linux_installs_are_told_apart_by_who_owns_the_binary() {
     assert_eq!(
         system.classify(&prev).notice(&prev),
         Notice::Arch("sudo pacman -Syu".to_owned())
+    );
+    system.commands.push(("pacman -Q", "omarchy 4.0.0-1"));
+    assert_eq!(
+        system.classify(&prev).notice(&prev),
+        Notice::Arch("omarchy update".to_owned())
     );
 
     system.commands = Vec::new();
