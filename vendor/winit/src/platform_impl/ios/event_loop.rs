@@ -20,7 +20,7 @@ use objc2_ui_kit::{
     UIApplicationDidReceiveMemoryWarningNotification, UIApplicationMain,
     UIApplicationWillEnterForegroundNotification, UIApplicationWillResignActiveNotification,
     UIApplicationWillTerminateNotification, UIDevice, UISceneWillConnectNotification,
-    UIScreen, UIUserInterfaceIdiom,
+    UIScreen, UITraitEnvironment, UIUserInterfaceIdiom,
 };
 
 use crate::error::EventLoopError;
@@ -34,7 +34,7 @@ use crate::window::{CustomCursor, CustomCursorSource, Theme};
 
 use super::app_state::{send_occluded_event_for_all_windows, AppState, EventWrapper};
 use super::notification_center::create_observer;
-use super::{app_state, monitor, scene, MonitorHandle};
+use super::{app_state, monitor, scene, window, MonitorHandle};
 
 #[derive(Debug)]
 pub struct ActiveEventLoop {
@@ -67,7 +67,8 @@ impl ActiveEventLoop {
 
     #[inline]
     pub fn system_theme(&self) -> Option<Theme> {
-        None
+        #[allow(deprecated)]
+        window::theme(&UIScreen::mainScreen(self.mtm).traitCollection())
     }
 
     #[cfg(feature = "rwh_06")]

@@ -206,6 +206,9 @@ the side an empty text field starts on.
   that life cycle.
 - `src/platform_impl/ios/view.rs`: a window sends its size again when the
   safe area changes, so an app lays itself out anew.
+- `src/platform_impl/ios/window.rs`, `event_loop.rs` and `view.rs`: apps
+  learn whether iOS is light or dark, also as it changes. winit gave no
+  theme there.
 - `src/platform_impl/ios/view_controller.rs`: the status bar goes on an
   iPhone on its side, as UIKit has it, and an app can set the bars and the
   ways up through the window's view controller, as iced keeps winit's

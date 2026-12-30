@@ -10,7 +10,7 @@ use objc2_foundation::{
 };
 use objc2_ui_kit::{
     UIApplication, UICoordinateSpace, UIResponder, UIScreen, UIScreenOverscanCompensation,
-    UIViewController, UIWindow,
+    UITraitCollection, UITraitEnvironment, UIUserInterfaceStyle, UIViewController, UIWindow,
 };
 use tracing::{debug, warn};
 
@@ -103,6 +103,14 @@ impl WinitUIWindow {
 
     pub(crate) fn id(&self) -> WindowId {
         (self as *const Self as usize as u64).into()
+    }
+}
+
+pub(super) fn theme(traits: &UITraitCollection) -> Option<Theme> {
+    match unsafe { traits.userInterfaceStyle() } {
+        UIUserInterfaceStyle::Light => Some(Theme::Light),
+        UIUserInterfaceStyle::Dark => Some(Theme::Dark),
+        _ => None,
     }
 }
 
@@ -450,8 +458,7 @@ impl Inner {
     }
 
     pub fn theme(&self) -> Option<Theme> {
-        warn!("`Window::theme` is ignored on iOS");
-        None
+        theme(&self.view.traitCollection()).or_else(|| theme(&self.window.traitCollection()))
     }
 
     pub fn set_content_protected(&self, _protected: bool) {}
