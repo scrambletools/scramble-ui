@@ -1,7 +1,7 @@
 # Updates a real MSIX, zip and all-users MSI copy with the real updater, from a local https server.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$work = 'C:\updates'; $served = "$work\served"; $log = "$work\log.txt"
+$failed = 0; $work = 'C:\updates'; $served = "$work\served"; $log = "$work\log.txt"
 New-Item -ItemType Directory $work, $served -Force | Out-Null
 $kit = (Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\makeappx.exe' | Select-Object -Last 1).DirectoryName
 $openssl = (Get-Command openssl).Source; "openssl: $(& $openssl version)"
@@ -56,7 +56,7 @@ function New-Msix($version, $publisher, $thumb, $out) {
 <uap:VisualElements DisplayName="viib" Description="Test" BackgroundColor="transparent" Square150x150Logo="logo.png" Square44x44Logo="logo.png" />
 </Application></Applications><Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities></Package>
 "@ | Set-Content -Encoding utf8 "$tree\AppxManifest.xml"
-  & "$kit\makeappx.exe" pack /o /q /d $tree /p $out
+  & "$kit\makeappx.exe" pack /o /d $tree /p $out | Select-Object -Last 1
   Sign $out $thumb
 }
 function Publish($target, $file) {
@@ -69,7 +69,7 @@ function Wait-Log($pattern, $what) {
   }
   Get-Content $log -ErrorAction Ignore
   Get-ChildItem "$env:LOCALAPPDATA\Packages\ScrambleTools.viib_*\LocalState\update", "$env:TEMP\viib-update" -Recurse -File -ErrorAction Ignore | ForEach-Object { "-- $_"; if ($_.Extension -in '.log', '.json') { Get-Content $_ } }
-  throw "failed: $what"
+  "failed: $what"; $script:failed += 1; Remove-Item $log -ErrorAction Ignore
 }
 $open = { Start-Process explorer.exe "shell:AppsFolder\$((Get-AppxPackage ScrambleTools.viib).PackageFamilyName)!App" }
 
@@ -119,3 +119,4 @@ Get-AppxPackage Microsoft.WindowsTerminalPreview | Select-Object Name, Version, 
 $env:WINGET = 'Microsoft.WindowsTerminal.Preview'
 cargo test -q -p scramble-update winget_knows -- --ignored
 'passed: winget lists it'
+if ($failed) { throw "$failed failed" }

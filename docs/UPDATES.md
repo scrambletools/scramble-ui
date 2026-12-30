@@ -2,9 +2,12 @@
 
 The apps built on scramble-ui (prev, plaa, triib, dreem and foon) can
 update themselves from their GitHub releases when the user asks. The
-code is the `update` feature of scramble-ui: the check, the signed
-manifest, the download, the install for each kind of install, and the
-row in Settings that shows it all.
+check, the signed manifest, the download, the install for each kind of
+install and all the text are the `scramble-update` crate, in `update/`,
+which doesn't need iced. scramble-ui's `update` feature passes it on and
+adds the row in Settings that shows it all. An app with a window of its
+own, such as viib, uses the crate alone;
+`update/examples/own_window.rs` shows all of it.
 
 ## What the user sees
 
@@ -33,12 +36,15 @@ a newer version as a given kind of install would find it, whether that
 install updates itself or gets a notice. It is shown in any build, and
 its buttons do nothing.
 
+A copy from the Microsoft Store or the Mac App Store has no row, and
+never checks, as the store updates it.
+
 Nothing goes online until the user clicks. A later "Check
 automatically" switch would start off. Each app's privacy statement
 names the check.
 
 The row's text comes from scramble-ui, translated once into the 38
-languages the apps share, in `i18n/LANG/update.ftl`. The app tells it
+languages the apps share, in `update/i18n/LANG/update.ftl`. The app tells it
 the language in use. Text that only one app needs, such as triib's AVB
 line or its Arch steps, comes from that app.
 
@@ -59,6 +65,17 @@ or `linux-riscv64-pacman`, with a `.pkg.tar.zst` or `.pkg.tar.xz` and no
 flavor. A file name can't contain a colon, which every version of the
 updater refuses along with the whole manifest, so these packages can't
 have an epoch. Updaters from before a kind of target was added ignore it.
+
+A version is `1.2.3`, or `1.2` for the same as `1.2.0`. The row shows it
+as the manifest writes it.
+
+An app that isn't released on GitHub gives an https address in place of
+its repository, for a folder that holds `update.json`, its signature and
+the files it lists. Files have to stay there under their own names, with
+the version in them, for as long as the manifest lists them. Each system
+can have a folder and a manifest of its own. The manifest's `notes` is
+then the page for the Release Notes button, which isn't shown without
+one, and the row's text says the app's website instead of GitHub.
 
 The signature is Ed25519 over the manifest, in hex, made by
 `scripts/update-manifest.py` with the app's own update key. Each app
@@ -81,7 +98,8 @@ pinned commit.
 
 1. Check: two requests, with no token and nothing about the user, for
    `https://github.com/OWNER/REPO/releases/latest/download/update.json`
-   and its signature. GitHub's "latest" leaves out drafts and
+   and its signature, or for the same two files at the app's own
+   address. GitHub's "latest" leaves out drafts and
    prereleases. The app refuses a manifest that is unsigned or wrongly
    signed, made for another app, or not newer than the running
    version.
@@ -93,7 +111,11 @@ pinned commit.
      The program is at the top of the folder, or in `bin` as dreem's is.
      A zip can be unpacked in Program Files too, so there the registry
      has to list the MSI.
-   - macOS: Homebrew if brew installed this copy. brew moves an app into
+   - Windows, in an MSIX package: Windows says where the package came
+     from. The Store's gets no row, and one its developer signed updates
+     itself, unless winget lists it as `ScrambleTools.APP` among the
+     packages it installed. Any other origin gets the notice.
+   - macOS: the App Store if the bundle has its receipt. Homebrew if brew installed this copy. brew moves an app into
      place and leaves a link to it in `Caskroom/APP/VERSION`, so the link
      has to lead to the running app. A `.pkg` leaves no link, so there
      it is the copy in /Applications while the cask is installed.
@@ -117,13 +139,14 @@ pinned commit.
      of guessing from os-release.
 3. Download: the target's files go to a fresh folder only the user can
    write, `~/.cache/APP/update` on Linux and the user's own temporary
-   folder elsewhere, through ureq on a background thread. A file whose
+   folder elsewhere, or the package's own data folder for an MSIX, as
+   Windows redirects the rest, through ureq on a background thread. A file whose
    size or hash doesn't match the manifest stops the update.
 4. Install: the app saves its state and quits. A helper, the app's
    binary started with an update flag, waits for it to exit, checks the
    manifest's signature and the files' hashes again, installs as the
    table below says, then starts the app again. On Windows and macOS
-   the helper runs from a copy, so nothing it replaces is in use; an
+   the helper runs from a copy, outside an MSIX's package too, so nothing it replaces is in use; an
    AppImage runs it from the AppImage file; elsewhere every install
    replaces files by renaming, so the helper runs in place. The app can
    give its own way to start (foon goes through D-Bus, and in the
@@ -136,12 +159,15 @@ pinned commit.
 |---|---|
 | Windows MSI | Check that Windows finds the MSI signed by Scramble Tools LLC, then run it with `/passive`. Each has a fixed upgrade code, so the old version is replaced. All but dreem's are per-user, with no password; Windows asks for an administrator's for dreem's. |
 | Windows zip | Replace the files in the app's folder. |
+| MSIX from a website | Check the signature as for the MSI, then `Add-AppxPackage` with the app's running copies closed, and open the app again. No password. The new package needs the same name and publisher, or Windows would add it beside the old one. |
+| MSIX from winget | Notice: `winget upgrade --id ScrambleTools.APP`. |
+| Microsoft Store, Mac App Store | Nothing is shown. |
 | macOS app bundle (prev, foon) | Mount the disk image and check the new bundle: its Developer ID must be Scramble Tools LLC with the app's team ID, and Apple must have notarized it. A file the app downloads has no quarantine flag, so Gatekeeper wouldn't check it. Then swap the bundle in with a rename, which keeps foon's login item and its camera and microphone permissions. |
 | macOS `.pkg` (plaa, triib) | Check `pkgutil --check-signature`: "Developer ID Installer: Scramble Tools LLC" with the team ID, and "trusted by the Apple notary service". Then open it in Apple's Installer, which asks for the password itself, and wait for Installer to quit; the package's postinstall runs as with a fresh install. The update is done when the app's Info.plist shows the new version, read from `/Applications/APP.app` when that exists and from the copy that ran otherwise, and the app reopens from the same place. |
 | Homebrew | Notice: `brew upgrade --cask APP`. |
 | AppImage | Replace the file at `APPIMAGE` with a rename. |
 | Lone binary | A tarball's binary outside any `bin` folder: replace just that file, for the apps that list it (prev). The others give a notice. |
-| Tarball | Replace `bin/APP` and the files under `share/` with renames, keeping a desktop entry's full path to the binary. Files the new release dropped stay. Only when the user can write the prefix; otherwise, and for an app that says so, a notice. triib's tarball is unpacked into `/` as root and needs `setcap`, so it always gets the notice with its README's commands. |
+| Tarball | Replace the running program in `bin/` and the rest of the archive's tree, such as other programs and `share/`, with renames, keeping a desktop entry's full path to the binary. Files the new release dropped stay. Only when the user can write the prefix; otherwise, and for an app that says so, a notice. triib's tarball is unpacked into `/` as root and needs `setcap`, so it always gets the notice with its README's commands. |
 | `.deb` or `.rpm` | Install the target's files with one `apt-get install`, or `dnf install` (`zypper` on openSUSE), through `pkexec`, which asks for the password. Both take unsigned local packages. |
 | Arch, by hand | The same with `pacman -U --noconfirm`, which keeps pacman's records right. Only for a package of the same name as the installed one; otherwise a notice with the app's own steps. Omarchy's guard on `pacman -Syu` lets it through. |
 | Arch, from a repository | Notice: `sudo pacman -Syu`, or `omarchy update` on Omarchy, which blocks the first. |

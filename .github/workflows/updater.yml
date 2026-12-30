@@ -95,6 +95,13 @@ jobs:
           Write-Host '== a copy elsewhere, while the MSI is installed'
           New-Item -ItemType Directory C:\tools\prev -Force | Out-Null; Copy-Item $test C:\tools\prev\prev.exe
           Expect WindowsZip C:\tools\prev\prev.exe
+
+  windows-updates:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
       - name: Real updates of an MSIX, a zip and an MSI
         shell: pwsh
         run: .github/windows/updates.ps1
