@@ -425,6 +425,7 @@ mod tests {
         let arch = Install::Pacman {
             package: "prev".to_owned(),
             repo: false,
+            omarchy: false,
         };
         let State::Available(release) = Updater::example(PREV, "1.0.0", arch).state else {
             panic!("the example shows no release");
