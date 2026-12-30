@@ -415,7 +415,6 @@ fn a_failed_pacman_says_what_went_wrong() {
     assert_eq!(error("loading packages...\n"), None);
 }
 
-#[cfg(unix)]
 #[test]
 fn an_update_names_the_app_it_would_remove() {
     use super::apply::{apt_removes, rpm_conflict};
@@ -438,6 +437,7 @@ fn an_update_names_the_app_it_would_remove() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn pkexec_tells_a_dismissed_prompt_from_a_missing_one() {
     use std::os::unix::process::ExitStatusExt;
