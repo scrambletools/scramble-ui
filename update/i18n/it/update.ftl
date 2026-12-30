@@ -1,6 +1,6 @@
 update-section = Aggiornamenti
-update-idle = Cerca una versione più recente su GitHub. Non viene inviato nulla su di te o su questo computer.
-update-idle-site = Cerca una versione più recente sul sito web dell'app. Non viene inviato nulla su di te o su questo computer.
+update-idle = Cerca una versione più recente su GitHub. Non viene inviato nulla su di te o su questo dispositivo.
+update-idle-site = Cerca una versione più recente sul sito web dell'app. Non viene inviato nulla su di te o su questo dispositivo.
 update-check = Controlla aggiornamenti
 update-checking = Ricerca di aggiornamenti…
 update-up-to-date = { $app } { $version } è la versione più recente.
@@ -22,7 +22,7 @@ update-check-failed = Impossibile controllare gli aggiornamenti.
 update-failed = L'aggiornamento non è stato installato.
 update-reason-network = Impossibile raggiungere GitHub.
 update-reason-network-site = Impossibile raggiungere il sito web dell'app.
-update-reason-no-manifest = La versione più recente non può essere installata da qui.
+update-reason-no-manifest = La versione più recente non contiene informazioni di aggiornamento utilizzabili dall'app.
 update-reason-unsigned = La versione non è firmata dal suo sviluppatore, quindi non è stata considerata attendibile.
 update-reason-damaged = Un file scaricato non corrispondeva alla versione, quindi è stato scartato.
 update-reason-canceled = L'installazione è stata annullata.

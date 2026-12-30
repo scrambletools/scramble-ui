@@ -1,6 +1,6 @@
 update-section = Pembaruan
-update-idle = Mencari rilis yang lebih baru di GitHub. Tidak ada data tentang Anda atau komputer ini yang dikirim.
-update-idle-site = Mencari rilis yang lebih baru di situs web aplikasi. Tidak ada data tentang Anda atau komputer ini yang dikirim.
+update-idle = Mencari rilis yang lebih baru di GitHub. Tidak ada data tentang Anda atau perangkat ini yang dikirim.
+update-idle-site = Mencari rilis yang lebih baru di situs web aplikasi. Tidak ada data tentang Anda atau perangkat ini yang dikirim.
 update-check = Periksa Pembaruan
 update-checking = Memeriksa pembaruan…
 update-up-to-date = { $app } { $version } adalah versi terbaru.
@@ -22,7 +22,7 @@ update-check-failed = Tidak dapat memeriksa pembaruan.
 update-failed = Pembaruan tidak dipasang.
 update-reason-network = GitHub tidak dapat dihubungi.
 update-reason-network-site = Situs web aplikasi tidak dapat dihubungi.
-update-reason-no-manifest = Rilis terbaru tidak dapat dipasang dari sini.
+update-reason-no-manifest = Rilis terbaru tidak memiliki informasi pembaruan yang dapat digunakan aplikasi ini.
 update-reason-unsigned = Rilis ini tidak ditandatangani oleh pengembangnya, sehingga tidak dipercaya.
 update-reason-damaged = Sebuah berkas unduhan tidak cocok dengan rilisnya, sehingga dibuang.
 update-reason-canceled = Pemasangan dibatalkan.

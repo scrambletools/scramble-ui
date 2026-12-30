@@ -1,6 +1,6 @@
 update-section = Kemas kini
-update-idle = Mencari keluaran yang lebih baharu di GitHub. Tiada maklumat tentang anda atau komputer ini dihantar.
-update-idle-site = Mencari keluaran yang lebih baharu di laman web aplikasi. Tiada maklumat tentang anda atau komputer ini dihantar.
+update-idle = Mencari keluaran yang lebih baharu di GitHub. Tiada maklumat tentang anda atau peranti ini dihantar.
+update-idle-site = Mencari keluaran yang lebih baharu di laman web aplikasi. Tiada maklumat tentang anda atau peranti ini dihantar.
 update-check = Semak Kemas Kini
 update-checking = Menyemak kemas kini…
 update-up-to-date = { $app } { $version } ialah versi terkini.
@@ -22,7 +22,7 @@ update-check-failed = Tidak dapat menyemak kemas kini.
 update-failed = Kemas kini tidak dipasang.
 update-reason-network = GitHub tidak dapat dihubungi.
 update-reason-network-site = Laman web aplikasi tidak dapat dihubungi.
-update-reason-no-manifest = Keluaran terkini tidak dapat dipasang dari sini.
+update-reason-no-manifest = Keluaran terkini tidak mempunyai maklumat kemas kini yang boleh digunakan oleh aplikasi ini.
 update-reason-unsigned = Keluaran ini tidak ditandatangani oleh pembangunnya, jadi ia tidak dipercayai.
 update-reason-damaged = Satu fail muat turun tidak sepadan dengan keluaran, jadi ia dibuang.
 update-reason-canceled = Pemasangan dibatalkan.

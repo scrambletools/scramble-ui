@@ -1,6 +1,6 @@
 update-section = 更新
-update-idle = 在 GitHub 上查找较新的版本。不会发送任何关于你或这台电脑的信息。
-update-idle-site = 在应用的网站上查找较新的版本。不会发送任何关于你或这台电脑的信息。
+update-idle = 在 GitHub 上查找较新的版本。不会发送任何关于你或这台设备的信息。
+update-idle-site = 在应用的网站上查找较新的版本。不会发送任何关于你或这台设备的信息。
 update-check = 检查更新
 update-checking = 正在检查更新…
 update-up-to-date = { $app } { $version } 是最新版本。
@@ -22,7 +22,7 @@ update-check-failed = 无法检查更新。
 update-failed = 更新未安装。
 update-reason-network = 无法连接到 GitHub。
 update-reason-network-site = 无法连接到应用的网站。
-update-reason-no-manifest = 最新版本无法从这里安装。
+update-reason-no-manifest = 最新版本没有此应用可以使用的更新信息。
 update-reason-unsigned = 该版本未经开发者签名，因此未被信任。
 update-reason-damaged = 下载的文件与该版本不符，因此已被丢弃。
 update-reason-canceled = 安装已取消。

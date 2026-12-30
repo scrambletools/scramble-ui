@@ -1,6 +1,6 @@
 update-section = Güncellemeler
-update-idle = GitHub'da daha yeni bir sürüm arar. Sizinle veya bu bilgisayarla ilgili hiçbir bilgi gönderilmez.
-update-idle-site = Uygulamanın web sitesinde daha yeni bir sürüm arar. Sizinle veya bu bilgisayarla ilgili hiçbir bilgi gönderilmez.
+update-idle = GitHub'da daha yeni bir sürüm arar. Sizinle veya bu cihazla ilgili hiçbir bilgi gönderilmez.
+update-idle-site = Uygulamanın web sitesinde daha yeni bir sürüm arar. Sizinle veya bu cihazla ilgili hiçbir bilgi gönderilmez.
 update-check = Güncellemeleri Denetle
 update-checking = Güncellemeler denetleniyor…
 update-up-to-date = { $app } { $version } en son sürüm.
@@ -22,7 +22,7 @@ update-check-failed = Güncellemeler denetlenemedi.
 update-failed = Güncelleme yüklenmedi.
 update-reason-network = GitHub'a ulaşılamadı.
 update-reason-network-site = Uygulamanın web sitesine ulaşılamadı.
-update-reason-no-manifest = En son sürüm buradan yüklenemez.
+update-reason-no-manifest = En son sürümde uygulamanın kullanabileceği güncelleme bilgisi yok.
 update-reason-unsigned = Sürüm, geliştiricisi tarafından imzalanmamış, bu nedenle güvenilir kabul edilmedi.
 update-reason-damaged = İndirilen bir dosya sürümle eşleşmedi, bu nedenle silindi.
 update-reason-canceled = Yükleme iptal edildi.

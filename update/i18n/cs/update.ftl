@@ -1,6 +1,6 @@
 update-section = Aktualizace
-update-idle = Vyhledá novější vydání na GitHubu. Nic o vás ani o tomto počítači se neodesílá.
-update-idle-site = Vyhledá novější vydání na webu aplikace. Nic o vás ani o tomto počítači se neodesílá.
+update-idle = Vyhledá novější vydání na GitHubu. Nic o vás ani o tomto zařízení se neodesílá.
+update-idle-site = Vyhledá novější vydání na webu aplikace. Nic o vás ani o tomto zařízení se neodesílá.
 update-check = Vyhledat aktualizace
 update-checking = Vyhledávání aktualizací…
 update-up-to-date = { $app } { $version } je nejnovější verze.
@@ -22,7 +22,7 @@ update-check-failed = Aktualizace se nepodařilo vyhledat.
 update-failed = Aktualizace nebyla nainstalována.
 update-reason-network = Nepodařilo se spojit s GitHubem.
 update-reason-network-site = Nepodařilo se spojit s webem aplikace.
-update-reason-no-manifest = Nejnovější vydání odsud nelze nainstalovat.
+update-reason-no-manifest = Nejnovější vydání nemá informace o aktualizaci, které by aplikace mohla použít.
 update-reason-unsigned = Vydání není podepsáno svým vývojářem, proto mu nebylo důvěřováno.
 update-reason-damaged = Stažený soubor neodpovídal vydání, proto byl zahozen.
 update-reason-canceled = Instalace byla zrušena.

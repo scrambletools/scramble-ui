@@ -1,6 +1,6 @@
 update-section = עדכונים
-update-idle = מחפש גרסה חדשה יותר ב-GitHub. לא נשלח שום מידע עליך או על המחשב הזה.
-update-idle-site = מחפש גרסה חדשה יותר באתר של היישום. לא נשלח שום מידע עליך או על המחשב הזה.
+update-idle = מחפש גרסה חדשה יותר ב-GitHub. לא נשלח שום מידע עליך או על המכשיר הזה.
+update-idle-site = מחפש גרסה חדשה יותר באתר של היישום. לא נשלח שום מידע עליך או על המכשיר הזה.
 update-check = בדיקת עדכונים
 update-checking = בודק אם יש עדכונים…
 update-up-to-date = גרסה { $version } של { $app } היא העדכנית ביותר.
@@ -22,7 +22,7 @@ update-check-failed = לא ניתן לבדוק אם יש עדכונים.
 update-failed = העדכון לא הותקן.
 update-reason-network = לא ניתן להתחבר ל-GitHub.
 update-reason-network-site = לא ניתן להתחבר לאתר של היישום.
-update-reason-no-manifest = אי אפשר להתקין מכאן את הגרסה האחרונה.
+update-reason-no-manifest = בגרסה האחרונה אין פרטי עדכון שהיישום יכול להשתמש בהם.
 update-reason-unsigned = הגרסה לא נחתמה על ידי המפתחים שלה, ולכן לא נחשבה מהימנה.
 update-reason-damaged = קובץ שהורד לא תאם את הגרסה, ולכן נמחק.
 update-reason-canceled = ההתקנה בוטלה.

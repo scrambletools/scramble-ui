@@ -1,6 +1,6 @@
 update-section = Oppdateringer
-update-idle = Ser etter en nyere utgivelse på GitHub. Ingenting om deg eller denne datamaskinen sendes.
-update-idle-site = Ser etter en nyere utgivelse på appens nettsted. Ingenting om deg eller denne datamaskinen sendes.
+update-idle = Ser etter en nyere utgivelse på GitHub. Ingenting om deg eller denne enheten sendes.
+update-idle-site = Ser etter en nyere utgivelse på appens nettsted. Ingenting om deg eller denne enheten sendes.
 update-check = Se etter oppdateringer
 update-checking = Ser etter oppdateringer…
 update-up-to-date = { $app } { $version } er den nyeste versjonen.
@@ -22,7 +22,7 @@ update-check-failed = Kunne ikke se etter oppdateringer.
 update-failed = Oppdateringen ble ikke installert.
 update-reason-network = Fikk ikke kontakt med GitHub.
 update-reason-network-site = Fikk ikke kontakt med appens nettsted.
-update-reason-no-manifest = Den nyeste utgivelsen kan ikke installeres herfra.
+update-reason-no-manifest = Den nyeste utgivelsen har ingen oppdateringsinformasjon som appen kan bruke.
 update-reason-unsigned = Utgivelsen er ikke signert av utvikleren, så den ble ikke klarert.
 update-reason-damaged = En nedlastet fil stemte ikke med utgivelsen, så den ble forkastet.
 update-reason-canceled = Installasjonen ble avbrutt.

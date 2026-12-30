@@ -1,6 +1,6 @@
 update-section = Masasisho
-update-idle = Hutafuta toleo jipya zaidi kwenye GitHub. Hakuna chochote kukuhusu wewe au kompyuta hii kinachotumwa.
-update-idle-site = Hutafuta toleo jipya zaidi kwenye tovuti ya programu. Hakuna chochote kukuhusu wewe au kompyuta hii kinachotumwa.
+update-idle = Hutafuta toleo jipya zaidi kwenye GitHub. Hakuna chochote kukuhusu wewe au kifaa hiki kinachotumwa.
+update-idle-site = Hutafuta toleo jipya zaidi kwenye tovuti ya programu. Hakuna chochote kukuhusu wewe au kifaa hiki kinachotumwa.
 update-check = Angalia Masasisho
 update-checking = Inaangalia masasisho…
 update-up-to-date = { $app } { $version } ndilo toleo jipya zaidi.
@@ -22,7 +22,7 @@ update-check-failed = Imeshindwa kuangalia masasisho.
 update-failed = Sasisho halikusakinishwa.
 update-reason-network = Imeshindwa kufikia GitHub.
 update-reason-network-site = Imeshindwa kufikia tovuti ya programu.
-update-reason-no-manifest = Toleo jipya zaidi haliwezi kusakinishwa kutoka hapa.
+update-reason-no-manifest = Toleo jipya zaidi halina maelezo ya sasisho ambayo programu hii inaweza kutumia.
 update-reason-unsigned = Toleo hili halijatiwa sahihi na msanidi wake, kwa hivyo halikuaminiwa.
 update-reason-damaged = Faili iliyopakuliwa haikulingana na toleo, kwa hivyo imetupwa.
 update-reason-canceled = Usakinishaji umeghairiwa.

@@ -1,6 +1,6 @@
 update-section = Cập nhật
-update-idle = Tìm bản phát hành mới hơn trên GitHub. Không có thông tin nào về bạn hay máy tính này được gửi đi.
-update-idle-site = Tìm bản phát hành mới hơn trên trang web của ứng dụng. Không có thông tin nào về bạn hay máy tính này được gửi đi.
+update-idle = Tìm bản phát hành mới hơn trên GitHub. Không có thông tin nào về bạn hay thiết bị này được gửi đi.
+update-idle-site = Tìm bản phát hành mới hơn trên trang web của ứng dụng. Không có thông tin nào về bạn hay thiết bị này được gửi đi.
 update-check = Kiểm tra bản cập nhật
 update-checking = Đang kiểm tra bản cập nhật…
 update-up-to-date = { $app } { $version } là phiên bản mới nhất.
@@ -22,7 +22,7 @@ update-check-failed = Không thể kiểm tra bản cập nhật.
 update-failed = Không cài đặt được bản cập nhật.
 update-reason-network = Không thể kết nối tới GitHub.
 update-reason-network-site = Không thể kết nối tới trang web của ứng dụng.
-update-reason-no-manifest = Không thể cài đặt bản phát hành mới nhất từ đây.
+update-reason-no-manifest = Bản phát hành mới nhất không có thông tin cập nhật mà ứng dụng này dùng được.
 update-reason-unsigned = Bản phát hành không được nhà phát triển ký, nên không được tin cậy.
 update-reason-damaged = Một tệp tải xuống không khớp với bản phát hành, nên đã bị loại bỏ.
 update-reason-canceled = Quá trình cài đặt đã bị hủy.

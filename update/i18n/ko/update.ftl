@@ -1,6 +1,6 @@
 update-section = 업데이트
-update-idle = GitHub에서 새 릴리스가 있는지 확인합니다. 사용자나 이 컴퓨터에 관한 정보는 보내지 않습니다.
-update-idle-site = 앱 웹사이트에서 새 릴리스가 있는지 확인합니다. 사용자나 이 컴퓨터에 관한 정보는 보내지 않습니다.
+update-idle = GitHub에서 새 릴리스가 있는지 확인합니다. 사용자나 이 기기에 관한 정보는 보내지 않습니다.
+update-idle-site = 앱 웹사이트에서 새 릴리스가 있는지 확인합니다. 사용자나 이 기기에 관한 정보는 보내지 않습니다.
 update-check = 업데이트 확인
 update-checking = 업데이트 확인 중…
 update-up-to-date = { $app } { $version }은(는) 최신 버전입니다.
@@ -22,7 +22,7 @@ update-check-failed = 업데이트를 확인할 수 없습니다.
 update-failed = 업데이트를 설치하지 못했습니다.
 update-reason-network = GitHub에 연결할 수 없습니다.
 update-reason-network-site = 앱 웹사이트에 연결할 수 없습니다.
-update-reason-no-manifest = 최신 릴리스는 여기에서 설치할 수 없습니다.
+update-reason-no-manifest = 최신 릴리스에 이 앱이 사용할 수 있는 업데이트 정보가 없습니다.
 update-reason-unsigned = 릴리스에 개발자의 서명이 없어 신뢰하지 않았습니다.
 update-reason-damaged = 다운로드한 파일이 릴리스와 일치하지 않아 삭제했습니다.
 update-reason-canceled = 설치가 취소되었습니다.

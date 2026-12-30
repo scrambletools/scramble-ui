@@ -1,6 +1,6 @@
 update-section = Päivitykset
-update-idle = Etsii GitHubista uudempaa julkaisua. Sinusta tai tästä tietokoneesta ei lähetetä mitään.
-update-idle-site = Etsii sovelluksen verkkosivustolta uudempaa julkaisua. Sinusta tai tästä tietokoneesta ei lähetetä mitään.
+update-idle = Etsii GitHubista uudempaa julkaisua. Sinusta tai tästä laitteesta ei lähetetä mitään.
+update-idle-site = Etsii sovelluksen verkkosivustolta uudempaa julkaisua. Sinusta tai tästä laitteesta ei lähetetä mitään.
 update-check = Tarkista päivitykset
 update-checking = Tarkistetaan päivityksiä…
 update-up-to-date = { $app } { $version } on uusin versio.
@@ -22,7 +22,7 @@ update-check-failed = Päivitysten tarkistaminen epäonnistui.
 update-failed = Päivitystä ei asennettu.
 update-reason-network = GitHubiin ei saatu yhteyttä.
 update-reason-network-site = Sovelluksen verkkosivustoon ei saatu yhteyttä.
-update-reason-no-manifest = Uusinta julkaisua ei voi asentaa täältä.
+update-reason-no-manifest = Uusimmassa julkaisussa ei ole päivitystietoja, joita sovellus voisi käyttää.
 update-reason-unsigned = Julkaisu ei ole kehittäjänsä allekirjoittama, joten siihen ei luotettu.
 update-reason-damaged = Ladattu tiedosto ei vastannut julkaisua, joten se hylättiin.
 update-reason-canceled = Asennus peruutettiin.

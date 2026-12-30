@@ -1,6 +1,6 @@
 update-section = Frissítések
-update-idle = Újabb kiadást keres a GitHubon. Önről és erről a számítógépről semmit sem küld el.
-update-idle-site = Újabb kiadást keres az alkalmazás webhelyén. Önről és erről a számítógépről semmit sem küld el.
+update-idle = Újabb kiadást keres a GitHubon. Önről és erről az eszközről semmit sem küld el.
+update-idle-site = Újabb kiadást keres az alkalmazás webhelyén. Önről és erről az eszközről semmit sem küld el.
 update-check = Frissítések keresése
 update-checking = Frissítések keresése…
 update-up-to-date = A { $app } { $version } a legújabb verzió.
@@ -22,7 +22,7 @@ update-check-failed = Nem sikerült frissítéseket keresni.
 update-failed = A frissítés nem települt.
 update-reason-network = A GitHub nem érhető el.
 update-reason-network-site = Az alkalmazás webhelye nem érhető el.
-update-reason-no-manifest = A legújabb kiadás innen nem telepíthető.
+update-reason-no-manifest = A legújabb kiadás nem tartalmaz az alkalmazás által használható frissítési adatokat.
 update-reason-unsigned = A kiadást nem írta alá a fejlesztője, ezért nem tekinthető megbízhatónak.
 update-reason-damaged = Egy letöltött fájl nem egyezett a kiadással, ezért törlődött.
 update-reason-canceled = A telepítés megszakítva.

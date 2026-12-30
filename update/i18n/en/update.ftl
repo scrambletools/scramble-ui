@@ -2,9 +2,9 @@
 # such as prev or plaa, and { $version } a version number such as 2.4.3.
 # GitHub, Homebrew, winget, Flatpak and Arch are names; keep them as they are.
 update-section = Updates
-update-idle = Looks for a newer release on GitHub. Nothing about you or this computer is sent.
+update-idle = Looks for a newer release on GitHub. Nothing about you or this device is sent.
 # Shown instead by an app that is released on its own website.
-update-idle-site = Looks for a newer release on the app's website. Nothing about you or this computer is sent.
+update-idle-site = Looks for a newer release on the app's website. Nothing about you or this device is sent.
 update-check = Check for Updates
 update-checking = Checking for updates…
 update-up-to-date = { $app } { $version } is the latest version.
@@ -30,7 +30,7 @@ update-check-failed = Couldn't check for updates.
 update-failed = The update wasn't installed.
 update-reason-network = GitHub couldn't be reached.
 update-reason-network-site = The app's website couldn't be reached.
-update-reason-no-manifest = The latest release can't be installed from here.
+update-reason-no-manifest = The latest release has no update information that this app can use.
 update-reason-unsigned = The release isn't signed by its developer, so it wasn't trusted.
 update-reason-damaged = A download didn't match the release, so it was thrown away.
 update-reason-canceled = The installation was canceled.
