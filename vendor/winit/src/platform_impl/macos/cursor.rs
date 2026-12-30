@@ -6,10 +6,9 @@ use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{msg_send, msg_send_id, sel, ClassType};
 use objc2_app_kit::{NSBitmapImageRep, NSCursor, NSDeviceRGBColorSpace, NSImage};
-use objc2_foundation::{
-    ns_string, NSData, NSDictionary, NSNumber, NSObject, NSObjectProtocol, NSPoint, NSSize,
-    NSString,
-};
+#[cfg(not(feature = "macos-public-api"))]
+use objc2_foundation::{ns_string, NSDictionary, NSNumber, NSObject, NSObjectProtocol, NSString};
+use objc2_foundation::{NSData, NSPoint, NSSize};
 
 use crate::cursor::{CursorImage, OnlyCursorImageSource};
 use crate::window::CursorIcon;
@@ -75,6 +74,7 @@ unsafe fn try_cursor_from_selector(sel: Sel) -> Option<Retained<NSCursor>> {
     }
 }
 
+#[cfg(not(feature = "macos-public-api"))]
 macro_rules! def_undocumented_cursor {
     {$(
         $(#[$($m:meta)*])*
@@ -88,6 +88,7 @@ macro_rules! def_undocumented_cursor {
     )*};
 }
 
+#[cfg(not(feature = "macos-public-api"))]
 def_undocumented_cursor!(
     // Undocumented cursors: https://stackoverflow.com/a/46635398/5435443
     fn _helpCursor();
@@ -112,6 +113,7 @@ def_undocumented_cursor!(
 
 // Note that loading `busybutclickable` with this code won't animate
 // the frames; instead you'll just get them all in a column.
+#[cfg(not(feature = "macos-public-api"))]
 unsafe fn load_webkit_cursor(name: &NSString) -> Retained<NSCursor> {
     // Snatch a cursor from WebKit; They fit the style of the native
     // cursors, and will seem completely standard to macOS users.
@@ -155,10 +157,12 @@ unsafe fn load_webkit_cursor(name: &NSString) -> Retained<NSCursor> {
     NSCursor::initWithImage_hotSpot(NSCursor::alloc(), &image, hotspot)
 }
 
+#[cfg(not(feature = "macos-public-api"))]
 fn webkit_move() -> Retained<NSCursor> {
     unsafe { load_webkit_cursor(ns_string!("move")) }
 }
 
+#[cfg(not(feature = "macos-public-api"))]
 fn webkit_cell() -> Retained<NSCursor> {
     unsafe { load_webkit_cursor(ns_string!("cell")) }
 }
@@ -206,6 +210,13 @@ pub(crate) fn cursor_from_icon(icon: CursorIcon) -> Retained<NSCursor> {
         CursorIcon::SResize => NSCursor::resizeDownCursor(),
         CursorIcon::EwResize | CursorIcon::ColResize => NSCursor::resizeLeftRightCursor(),
         CursorIcon::NsResize | CursorIcon::RowResize => NSCursor::resizeUpDownCursor(),
+        _ => other_cursor(icon),
+    }
+}
+
+#[cfg(not(feature = "macos-public-api"))]
+fn other_cursor(icon: CursorIcon) -> Retained<NSCursor> {
+    match icon {
         CursorIcon::Help => _helpCursor(),
         CursorIcon::ZoomIn => _zoomInCursor(),
         CursorIcon::ZoomOut => _zoomOutCursor(),
@@ -221,5 +232,42 @@ pub(crate) fn cursor_from_icon(icon: CursorIcon) -> Retained<NSCursor> {
         CursorIcon::Move | CursorIcon::AllScroll => webkit_move(),
         CursorIcon::Cell => webkit_cell(),
         _ => default_cursor(),
+    }
+}
+
+#[cfg(feature = "macos-public-api")]
+fn other_cursor(icon: CursorIcon) -> Retained<NSCursor> {
+    const TOP: usize = 1;
+    const LEFT: usize = 2;
+    const BOTTOM: usize = 4;
+    const RIGHT: usize = 8;
+    const OUTWARD: usize = 2;
+    const BOTH_WAYS: usize = 3;
+
+    let zoom = |sel| unsafe { try_cursor_from_selector(sel) }.unwrap_or_else(default_cursor);
+    match icon {
+        CursorIcon::ZoomIn => zoom(sel!(zoomInCursor)),
+        CursorIcon::ZoomOut => zoom(sel!(zoomOutCursor)),
+        CursorIcon::NeResize => frame_resize_cursor(TOP | RIGHT, OUTWARD),
+        CursorIcon::NwResize => frame_resize_cursor(TOP | LEFT, OUTWARD),
+        CursorIcon::SeResize => frame_resize_cursor(BOTTOM | RIGHT, OUTWARD),
+        CursorIcon::SwResize => frame_resize_cursor(BOTTOM | LEFT, OUTWARD),
+        CursorIcon::NeswResize => frame_resize_cursor(TOP | RIGHT, BOTH_WAYS),
+        CursorIcon::NwseResize => frame_resize_cursor(TOP | LEFT, BOTH_WAYS),
+        _ => default_cursor(),
+    }
+}
+
+// Since macOS 15.
+#[cfg(feature = "macos-public-api")]
+fn frame_resize_cursor(position: usize, directions: usize) -> Retained<NSCursor> {
+    let cls = NSCursor::class();
+    let sel = sel!(frameResizeCursorFromPosition:inDirections:);
+    unsafe {
+        if msg_send![cls, respondsToSelector: sel] {
+            msg_send_id![cls, frameResizeCursorFromPosition: position, inDirections: directions]
+        } else {
+            default_cursor()
+        }
     }
 }
