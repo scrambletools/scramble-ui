@@ -28,3 +28,4 @@ update-reason-canceled = Asennus peruutettiin.
 update-reason-refused = Salasanaa ei hyväksytty, tai tällä tilillä ei saa asentaa ohjelmistoja.
 update-reason-no-prompt = Mikään tällä työpöydällä ei voi kysyä salasanaasi, joten päivitystä ei voitu asentaa.
 update-reason-busy = Toinen ohjelma asentaa ohjelmistoja. Yritä uudelleen, kun se on valmis.
+update-reason-conflict = Tätä päivitystä ei voi asentaa tämän tietokoneen { $other }-version rinnalle. Päivitä ensin { $other } ja yritä sitten uudelleen.

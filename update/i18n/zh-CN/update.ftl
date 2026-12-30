@@ -28,3 +28,4 @@ update-reason-canceled = 安装已取消。
 update-reason-refused = 密码未被接受，或者此帐户无权安装软件。
 update-reason-no-prompt = 此桌面上没有可以询问密码的程序，因此无法安装更新。
 update-reason-busy = 另一个程序正在安装软件。请等它完成后再试。
+update-reason-conflict = 此更新无法与这台电脑上的 { $other } 版本一起安装。请先更新 { $other }，然后重试。

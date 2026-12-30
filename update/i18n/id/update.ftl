@@ -28,3 +28,4 @@ update-reason-canceled = Pemasangan dibatalkan.
 update-reason-refused = Kata sandi tidak diterima, atau akun ini tidak diizinkan memasang perangkat lunak.
 update-reason-no-prompt = Tidak ada yang dapat meminta kata sandi Anda di desktop ini, jadi pembaruan tidak dapat dipasang.
 update-reason-busy = Program lain sedang memasang perangkat lunak. Coba lagi setelah selesai.
+update-reason-conflict = Pembaruan ini tidak dapat dipasang bersama versi { $other } di komputer ini. Perbarui { $other } terlebih dahulu, lalu coba lagi.

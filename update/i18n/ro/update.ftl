@@ -28,3 +28,4 @@ update-reason-canceled = Instalarea a fost anulată.
 update-reason-refused = Parola nu a fost acceptată sau acest cont nu are voie să instaleze software.
 update-reason-no-prompt = Nimic de pe acest desktop nu îți poate cere parola, așa că actualizarea nu a putut fi instalată.
 update-reason-busy = Alt program instalează software. Încearcă din nou după ce termină.
+update-reason-conflict = Această actualizare nu poate fi instalată alături de versiunea aplicației { $other } de pe acest computer. Actualizează mai întâi { $other }, apoi încearcă din nou.

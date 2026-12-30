@@ -28,3 +28,4 @@ update-reason-canceled = Instalacja została anulowana.
 update-reason-refused = Hasło nie zostało przyjęte albo to konto nie może instalować oprogramowania.
 update-reason-no-prompt = Na tym pulpicie nic nie może poprosić o hasło, więc nie udało się zainstalować aktualizacji.
 update-reason-busy = Inny program instaluje oprogramowanie. Spróbuj ponownie, gdy skończy.
+update-reason-conflict = Tej aktualizacji nie można zainstalować obok wersji aplikacji { $other } na tym komputerze. Najpierw zaktualizuj aplikację { $other }, a potem spróbuj ponownie.

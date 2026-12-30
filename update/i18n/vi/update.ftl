@@ -28,3 +28,4 @@ update-reason-canceled = Quá trình cài đặt đã bị hủy.
 update-reason-refused = Mật khẩu không được chấp nhận, hoặc tài khoản này không được phép cài đặt phần mềm.
 update-reason-no-prompt = Không có gì trên màn hình nền này có thể hỏi mật khẩu của bạn, nên không thể cài đặt bản cập nhật.
 update-reason-busy = Một chương trình khác đang cài đặt phần mềm. Hãy thử lại khi chương trình đó xong.
+update-reason-conflict = Không thể cài đặt bản cập nhật này cùng với phiên bản { $other } trên máy tính này. Hãy cập nhật { $other } trước, rồi thử lại.

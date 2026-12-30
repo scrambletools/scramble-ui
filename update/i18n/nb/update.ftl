@@ -28,3 +28,4 @@ update-reason-canceled = Installasjonen ble avbrutt.
 update-reason-refused = Passordet ble ikke godtatt, eller denne kontoen har ikke lov til å installere programvare.
 update-reason-no-prompt = Ingenting på dette skrivebordet kan be om passordet ditt, så oppdateringen kunne ikke installeres.
 update-reason-busy = Et annet program installerer programvare. Prøv igjen når det er ferdig.
+update-reason-conflict = Denne oppdateringen kan ikke installeres sammen med versjonen av { $other } på denne datamaskinen. Oppdater { $other } først, og prøv så igjen.

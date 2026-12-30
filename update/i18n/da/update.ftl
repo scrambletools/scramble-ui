@@ -28,3 +28,4 @@ update-reason-canceled = Installationen blev annulleret.
 update-reason-refused = Adgangskoden blev ikke godkendt, eller denne konto må ikke installere software.
 update-reason-no-prompt = Intet på dette skrivebord kan bede om din adgangskode, så opdateringen kunne ikke installeres.
 update-reason-busy = Et andet program er ved at installere software. Prøv igen, når det er færdigt.
+update-reason-conflict = Denne opdatering kan ikke installeres sammen med den version af { $other }, der er på denne computer. Opdater først { $other }, og prøv så igen.

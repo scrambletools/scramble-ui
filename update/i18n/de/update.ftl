@@ -28,3 +28,4 @@ update-reason-canceled = Die Installation wurde abgebrochen.
 update-reason-refused = Das Passwort wurde nicht angenommen, oder dieses Konto darf keine Software installieren.
 update-reason-no-prompt = Auf diesem Desktop läuft nichts, das nach Ihrem Passwort fragen kann. Daher konnte das Update nicht installiert werden.
 update-reason-busy = Ein anderes Programm installiert gerade Software. Versuchen Sie es erneut, wenn es fertig ist.
+update-reason-conflict = Dieses Update kann nicht neben der Version von { $other } auf diesem Computer installiert werden. Aktualisieren Sie zuerst { $other } und versuchen Sie es dann erneut.

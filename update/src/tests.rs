@@ -406,18 +406,38 @@ fn an_arch_copy_takes_only_its_own_package() {
 
 #[test]
 fn a_failed_pacman_says_what_went_wrong() {
-    let error = |output| super::apply::pacman_error(output);
+    let new = ["prev-bin".to_owned()];
+    let error = |output| super::apply::pacman_error(output, &new);
     let locked = "error: failed to init transaction (unable to lock database)\nerror: could not lock database: File exists\n  if you're sure a package manager is not already\n  running, you can remove /var/lib/pacman/db.lck\n";
     assert_eq!(error(locked), Some(Error::Busy));
     let conflict = "error: unresolvable package conflicts detected\nerror: failed to prepare transaction (conflicting dependencies)\n:: prev-bin-2.0-1 and prev-1.0-1 are in conflict\n";
-    assert_eq!(
-        error(conflict),
-        Some(Error::Install("unresolvable package conflicts detected: prev-bin-2.0-1 and prev-1.0-1 are in conflict".into()))
-    );
+    assert_eq!(error(conflict), Some(Error::Conflict("prev".into())));
     assert_eq!(error("loading packages...\n"), None);
 }
 
 #[cfg(unix)]
+#[test]
+fn an_update_names_the_app_it_would_remove() {
+    use super::apply::{apt_removes, rpm_conflict};
+    let apt = "The following packages will be REMOVED:\n  triib\nRemv triib:amd64 [1.8.0-1]\nInst gptpd (0.3.0-1 local-deb [amd64])\n";
+    assert_eq!(apt_removes(apt), ["triib"]);
+    let held = "The following packages have unmet dependencies:\n triib : Conflicts: gptpd but 0.3.0-1 is to be installed\nE: Error, pkgProblemResolver::Resolve generated breaks\n";
+    assert_eq!(apt_removes(held), ["triib", "gptpd"]);
+    assert!(apt_removes("Inst prev [1.0.0-1] (2.0.0-1 local-deb [amd64])\n").is_empty());
+    let installed =
+        "error: Failed dependencies:\n\tgptpd conflicts with (installed) triib-1.8.0-1.x86_64\n";
+    assert_eq!(rpm_conflict(installed), Some("triib".to_owned()));
+    let new = "error: Failed dependencies:\n\tavb-endpointd conflicts with triib-1.9.0-1.x86_64\n";
+    assert_eq!(rpm_conflict(new), Some("avb-endpointd".to_owned()));
+    let missing = "error: Failed dependencies:\n\tlibx.so.1 is needed by prev-2.0.0-1.x86_64\n";
+    assert_eq!(rpm_conflict(missing), None);
+    let prev = app(&[]);
+    assert_eq!(
+        reason(&prev, &Error::Conflict("triib".into())),
+        "This update can't be installed beside the version of triib on this computer. Update triib first, then try again."
+    );
+}
+
 #[test]
 fn pkexec_tells_a_dismissed_prompt_from_a_missing_one() {
     use std::os::unix::process::ExitStatusExt;

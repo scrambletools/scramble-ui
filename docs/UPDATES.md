@@ -182,6 +182,15 @@ Of the packages in a .deb, .rpm or Arch target, the updater leaves out:
   it and the new one doesn't;
 - a helper that another installed package provides.
 
+An update never removes another package, such as another of these apps.
+When the packages in it conflict with one that stays installed, the
+update stops with nothing changed, and the row names the app to update
+first. `apt-get -s` and `rpm --test` find that before the password
+prompt, and apt-get then runs with `--no-remove`; pacman refuses by
+itself, after the prompt. The one exception is a package that the app's
+own new package replaces, by `Replaces` in a .deb or `Obsoletes` in an
+.rpm, such as its own under an old name.
+
 When installing fails, the row says why: the password prompt was
 dismissed, the password was refused, nothing on the desktop can ask for
 one (`pkexec` without a polkit agent), or another program is installing

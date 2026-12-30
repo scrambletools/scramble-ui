@@ -28,3 +28,4 @@ update-reason-canceled = De installatie is geannuleerd.
 update-reason-refused = Het wachtwoord werd niet geaccepteerd, of dit account mag geen software installeren.
 update-reason-no-prompt = Niets op dit bureaublad kan om je wachtwoord vragen, dus de update kon niet worden geïnstalleerd.
 update-reason-busy = Een ander programma is software aan het installeren. Probeer het opnieuw als het klaar is.
+update-reason-conflict = Deze update kan niet naast de versie van { $other } op deze computer worden geïnstalleerd. Werk eerst { $other } bij en probeer het daarna opnieuw.

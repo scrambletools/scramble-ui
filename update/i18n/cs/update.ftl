@@ -28,3 +28,4 @@ update-reason-canceled = Instalace byla zrušena.
 update-reason-refused = Heslo nebylo přijato, nebo tento účet nesmí instalovat software.
 update-reason-no-prompt = Na této ploše neběží nic, co by se mohlo zeptat na heslo, takže aktualizaci nebylo možné nainstalovat.
 update-reason-busy = Jiný program právě instaluje software. Zkuste to znovu, až skončí.
+update-reason-conflict = Tuto aktualizaci nelze nainstalovat vedle verze aplikace { $other }, která je v tomto počítači. Nejprve aktualizujte aplikaci { $other } a pak to zkuste znovu.

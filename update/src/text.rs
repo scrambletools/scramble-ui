@@ -107,6 +107,10 @@ pub fn reason(app: &App, error: &Error) -> String {
         Error::Refused => text("update-reason-refused", &[]),
         Error::NoPrompt => text("update-reason-no-prompt", &[]),
         Error::Busy => text("update-reason-busy", &[]),
+        Error::Conflict(other) => text(
+            "update-reason-conflict",
+            &[("other", other.as_str().into())],
+        ),
         Error::Install(detail) | Error::Io(detail) => detail.clone(),
     }
 }

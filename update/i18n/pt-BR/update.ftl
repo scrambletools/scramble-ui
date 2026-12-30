@@ -28,3 +28,4 @@ update-reason-canceled = A instalação foi cancelada.
 update-reason-refused = A senha não foi aceita ou esta conta não tem permissão para instalar programas.
 update-reason-no-prompt = Nada nesta área de trabalho pode pedir sua senha, então não foi possível instalar a atualização.
 update-reason-busy = Outro programa está instalando software. Tente de novo quando ele terminar.
+update-reason-conflict = Esta atualização não pode ser instalada junto com a versão do { $other } neste computador. Atualize primeiro o { $other } e tente novamente.

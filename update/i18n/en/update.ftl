@@ -36,3 +36,5 @@ update-reason-canceled = The installation was canceled.
 update-reason-refused = The password wasn't accepted, or this account isn't allowed to install software.
 update-reason-no-prompt = Nothing on this desktop can ask for your password, so the update couldn't be installed.
 update-reason-busy = Another program is installing software. Try again when it's done.
+# { $other } is the name of another app, such as triib.
+update-reason-conflict = This update can't be installed beside the version of { $other } on this computer. Update { $other } first, then try again.

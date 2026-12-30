@@ -118,6 +118,8 @@ pub enum Error {
     NoPrompt,
     /// Another program is installing software.
     Busy,
+    /// It would remove or conflict with this other package, which has to be updated first.
+    Conflict(String),
     /// An installer or tool failed, with its last words.
     Install(String),
     Io(String),
@@ -139,6 +141,7 @@ impl fmt::Display for Error {
             Error::Refused => write!(formatter, "the installation wasn't authorized"),
             Error::NoPrompt => write!(formatter, "no polkit agent is running"),
             Error::Busy => write!(formatter, "the package database is locked"),
+            Error::Conflict(other) => write!(formatter, "it conflicts with the installed {other}"),
             Error::Install(error) | Error::Io(error) => write!(formatter, "{error}"),
         }
     }

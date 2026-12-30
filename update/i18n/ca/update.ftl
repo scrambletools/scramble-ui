@@ -28,3 +28,4 @@ update-reason-canceled = S'ha cancel·lat la instal·lació.
 update-reason-refused = No s'ha acceptat la contrasenya, o aquest compte no pot instal·lar programari.
 update-reason-no-prompt = No hi ha res en aquest escriptori que pugui demanar la contrasenya, i per això no s'ha pogut instal·lar l'actualització.
 update-reason-busy = Un altre programa està instal·lant programari. Torna-ho a provar quan acabi.
+update-reason-conflict = Aquesta actualització no es pot instal·lar amb la versió de { $other } d'aquest ordinador. Actualitza primer { $other } i torna-ho a provar.

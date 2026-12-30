@@ -28,3 +28,4 @@ update-reason-canceled = Usakinishaji umeghairiwa.
 update-reason-refused = Nenosiri halikukubaliwa, au akaunti hii hairuhusiwi kusakinisha programu.
 update-reason-no-prompt = Hakuna kitu kwenye eneo-kazi hili kinachoweza kuomba nenosiri lako, kwa hivyo sasisho halikuweza kusakinishwa.
 update-reason-busy = Programu nyingine inasakinisha programu. Jaribu tena itakapomaliza.
+update-reason-conflict = Sasisho hili haliwezi kusakinishwa pamoja na toleo la { $other } lililo kwenye kompyuta hii. Sasisha { $other } kwanza, kisha ujaribu tena.

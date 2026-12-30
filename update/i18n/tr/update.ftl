@@ -28,3 +28,4 @@ update-reason-canceled = Yükleme iptal edildi.
 update-reason-refused = Parola kabul edilmedi veya bu hesabın yazılım yükleme izni yok.
 update-reason-no-prompt = Bu masaüstünde parolanızı sorabilecek bir şey yok, bu yüzden güncelleme yüklenemedi.
 update-reason-busy = Başka bir program yazılım yüklüyor. Bittiğinde yeniden deneyin.
+update-reason-conflict = Bu güncelleme, bu bilgisayardaki { $other } sürümüyle birlikte yüklenemiyor. Önce { $other } uygulamasını güncelleyin, sonra yeniden deneyin.

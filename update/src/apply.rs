@@ -608,8 +608,10 @@ pub(super) fn packages(app: &str, install: &Install, files: &[PathBuf]) -> Resul
     if files.is_empty() {
         return Ok(());
     }
+    let replaces = clash(own, install, &files)?;
     let tools: &[&[&str]] = match install {
-        Install::Deb { .. } => &[&["apt-get", "install", "-y", "-o", "DPkg::Lock::Timeout=120"]],
+        Install::Deb { .. } if replaces => &[APT],
+        Install::Deb { .. } => &[&[APT, &["--no-remove"]].concat()],
         Install::Pacman { .. } => &[&["pacman", "-U", "--noconfirm"]],
         _ => &[
             &["dnf", "install", "-y"],
@@ -633,7 +635,7 @@ pub(super) fn packages(app: &str, install: &Install, files: &[PathBuf]) -> Resul
     let mut command = Command::new(pkexec);
     // Its own agent would ask in a terminal that nobody may be looking at.
     command.arg("--disable-internal-agent").arg(path).args(args);
-    command.args(files).stdin(Stdio::null());
+    command.args(&files).stdin(Stdio::null());
     if arch {
         in_english(&mut command);
     }
@@ -645,10 +647,92 @@ pub(super) fn packages(app: &str, install: &Install, files: &[PathBuf]) -> Resul
         true => Ok(()),
         false if arch => {
             let said = [output.stderr.as_slice(), &output.stdout].concat();
-            Err(pacman_error(&String::from_utf8_lossy(&said))
+            let new: Vec<_> = files
+                .iter()
+                .filter_map(|file| Some(read(install, file)?.name))
+                .collect();
+            Err(pacman_error(&String::from_utf8_lossy(&said), &new)
                 .unwrap_or_else(|| Error::Install(last_line(&output))))
         }
         false => Err(Error::Install(last_line(&output))),
+    }
+}
+
+const APT: &[&str] = &["apt-get", "install", "-y", "-o", "DPkg::Lock::Timeout=120"];
+
+/// Fails when installing `files` would remove another package or conflict with it, before asking for a password.
+/// Otherwise it gives whether they remove one that the app's own new package replaces.
+fn clash(own: &str, install: &Install, files: &[&Path]) -> Result<bool, Error> {
+    let tried = |words: &[&str]| {
+        let output = in_english(&mut Command::new(words[0]))
+            .args(&words[1..])
+            .args(files)
+            .stdin(Stdio::null())
+            .output()
+            .ok()?;
+        let said = [output.stdout.as_slice(), &output.stderr].concat();
+        Some(String::from_utf8_lossy(&said).into_owned())
+    };
+    let mut replaces = false;
+    let other = match install {
+        Install::Deb { .. } => {
+            let replaced = files
+                .iter()
+                .filter(|file| read(install, file).is_some_and(|new| new.name == own))
+                .filter_map(|file| {
+                    let field = [OsStr::new("-f"), file.as_os_str(), OsStr::new("Replaces")];
+                    query("dpkg-deb", field)
+                })
+                .flat_map(|list| names(&list, [',', '|']))
+                .collect::<Vec<_>>();
+            let said = tried(&["apt-get", "-s", "install", "-y"]).unwrap_or_default();
+            let mut removed = apt_removes(&said);
+            removed.retain(|name| {
+                !files
+                    .iter()
+                    .any(|file| read(install, file).is_some_and(|new| new.name == *name))
+            });
+            replaces = !removed.is_empty();
+            removed.into_iter().find(|name| !replaced.contains(name))
+        }
+        Install::Rpm { .. } => tried(&["rpm", "-U", "--test", "--nosignature"])
+            .as_deref()
+            .and_then(rpm_conflict),
+        _ => None,
+    };
+    match other {
+        Some(other) => Err(Error::Conflict(other)),
+        None => Ok(replaces),
+    }
+}
+
+/// The packages that a simulated `apt-get install` removes, or both sides of a conflict that stops it.
+pub(super) fn apt_removes(said: &str) -> Vec<String> {
+    let first = |list: &str| names(list, [',', '|']).into_iter().next();
+    let mut found = Vec::new();
+    for line in said.lines() {
+        if let Some(removed) = line.strip_prefix("Remv ") {
+            found.extend(first(removed));
+        } else if let Some((one, rest)) = line.split_once(" : ") {
+            let other = ["Conflicts: ", "Breaks: "]
+                .iter()
+                .find_map(|relation| rest.strip_prefix(relation));
+            if let Some(other) = other {
+                found.extend([first(one), first(other)].into_iter().flatten());
+            }
+        }
+    }
+    found
+}
+
+/// The installed package that `rpm --test` finds a conflict with.
+pub(super) fn rpm_conflict(said: &str) -> Option<String> {
+    let (one, other) = said
+        .lines()
+        .find_map(|line| line.trim().split_once(" conflicts with "))?;
+    match other.strip_prefix("(installed) ") {
+        Some(installed) => installed.rsplitn(3, '-').nth(2).map(str::to_owned),
+        None => one.split(' ').next().map(str::to_owned),
     }
 }
 
@@ -674,10 +758,21 @@ fn wait_for_pacman() -> Result<(), Error> {
     Err(Error::Busy)
 }
 
-/// What stopped pacman, from its error line and the detail under it, as its last line may only be advice.
-pub(super) fn pacman_error(output: &str) -> Option<Error> {
+/// What stopped pacman from installing the packages `new`, from its error line and the detail under it, as its last line may only be advice.
+pub(super) fn pacman_error(output: &str, new: &[String]) -> Option<Error> {
     if output.contains("unable to lock database") {
         return Some(Error::Busy);
+    }
+    let conflict = output.lines().find_map(|line| {
+        let (one, rest) = line.strip_prefix(":: ")?.split_once(" and ")?;
+        let (other, _) = rest.split_once(" are in conflict")?;
+        [one, other]
+            .into_iter()
+            .filter_map(|package| package.rsplitn(3, '-').nth(2))
+            .find(|name| !new.iter().any(|new| new == name))
+    });
+    if let Some(other) = conflict {
+        return Some(Error::Conflict(other.to_owned()));
     }
     let error = output
         .lines()
