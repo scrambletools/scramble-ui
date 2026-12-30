@@ -12,8 +12,10 @@
 
 Targets are SYSTEM-PROCESSOR-KIND[-FLAVOR], such as linux-x86_64-tarball,
 linux-aarch64-deb-ubuntu24.04 or macos-aarch64-pkg, with the processor
-named as Rust names it (x86_64, aarch64, riscv64). Signing uses the
-openssl command, 3.0 or later.
+named as Rust names it (x86_64, aarch64, riscv64). An Arch package's kind
+is pacman, such as linux-riscv64-pacman, with .pkg.tar.zst or .pkg.tar.xz
+files and no flavor. List the app's own package first, then its helpers.
+Signing uses the openssl command, 3.0 or later.
 """
 
 import argparse
@@ -27,7 +29,8 @@ import tempfile
 
 SYSTEMS = ("linux", "windows", "macos")
 PROCESSORS = ("x86_64", "aarch64", "riscv64")
-KINDS = ("msi", "zip", "dmg", "pkg", "appimage", "tarball", "deb", "rpm")
+KINDS = ("msi", "msix", "zip", "dmg", "pkg", "appimage", "tarball", "deb", "rpm", "pacman")
+ENDINGS = {"msix": (".msix", ".msixbundle"), "pacman": (".pkg.tar.zst", ".pkg.tar.xz")}
 
 
 def openssl(*args, data=None):
@@ -54,12 +57,15 @@ def check_target(name):
     parts = name.split("-", 3)
     if len(parts) < 3 or parts[0] not in SYSTEMS or parts[1] not in PROCESSORS or parts[2] not in KINDS:
         sys.exit(f"not a target: {name}")
+    if parts[2] in ENDINGS and (len(parts) == 4 or parts[0] != {"msix": "windows", "pacman": "linux"}[parts[2]]):
+        sys.exit(f"not a target: {name}")
     if len(parts) == 4 and not re.fullmatch(r"[A-Za-z0-9.]+", parts[3]):
         sys.exit(f"not a flavor: {parts[3]}")
+    return parts[2]
 
 
 def describe(folder, name):
-    if "/" in name or "\\" in name or name.startswith("."):
+    if re.search(r"[/\\:]", name) or name.startswith("."):
         sys.exit(f"not a plain file name: {name}")
     path = os.path.join(folder, name)
     digest = hashlib.sha256()
@@ -73,10 +79,14 @@ def write(args):
     targets = {}
     for pair in args.targets:
         name, _, files = pair.partition("=")
-        check_target(name)
+        kind = check_target(name)
         if name in targets or not files:
             sys.exit(f"target given twice or without files: {name}")
-        targets[name] = [describe(args.folder, file) for file in files.split(",")]
+        files = files.split(",")
+        for file in files:
+            if not file.endswith(ENDINGS.get(kind, "")):
+                sys.exit(f"not a {kind} file: {file}")
+        targets[name] = [describe(args.folder, file) for file in files]
     if not re.fullmatch(r"\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?", args.version):
         sys.exit(f"not a version: {args.version}")
     manifest = {"app": args.app, "version": args.version, "tag": args.tag, "targets": targets}

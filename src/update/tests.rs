@@ -430,6 +430,14 @@ fn the_release_script_signs_what_the_app_reads() {
     .unwrap();
     assert_eq!(manifest.tag, "v2.4.3");
     assert_eq!(manifest.targets["linux-x86_64-deb"].len(), 2);
+    for (processor, ending) in [
+        ("x86_64", ".pkg.tar.zst"),
+        ("aarch64", ".pkg.tar.xz"),
+        ("riscv64", ".pkg.tar.zst"),
+    ] {
+        let files = &manifest.targets[&format!("linux-{processor}-pacman")];
+        assert!(files[0].name.ends_with(ending), "{processor}");
+    }
 }
 
 /// Each message's key and the `{ $variables }` its text uses.
