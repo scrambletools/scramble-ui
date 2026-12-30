@@ -1,7 +1,15 @@
 set -euo pipefail
 f=vendor/winit/src/platform_impl/macos
 sw_vers
-run() { (cd vendor/winit; cargo test --lib "$@" -- --nocapture --test-threads=1 trial) | tee out.txt; grep -q '1 passed' out.txt; }
+cat >vendor/winit/examples/window.rs.trial <<'R'
+extern "C" { fn cursor_trial(); }
+fn main() {
+    let _event_loop = winit::event_loop::EventLoop::new().unwrap();
+    unsafe { cursor_trial() };
+    println!("TRIAL PASSED");
+}
+R
+run() { (cd vendor/winit; cp examples/window.rs.trial examples/child_window.rs; cargo run --example child_window "$@"; git checkout -q examples) | tee out.txt; grep -q 'TRIAL PASSED' out.txt; }
 names='_wantsKeyDownForEvent|_helpCursor|_zoom(In|Out)Cursor|_windowResize|busyButClickable|HIServices.framework|CGSSetWindow|CGSMain'
 app() { (cd vendor/winit; cargo build --release --example window "$@"); strings -a vendor/winit/target/release/examples/window | grep -oE "$names" | sort | uniq -c || true; }
 echo "== feature on"

@@ -1,5 +1,4 @@
 
-#[cfg(test)]
 mod trial {
     use super::*;
     use objc2::runtime::{AnyClass, Bool};
@@ -48,8 +47,8 @@ mod trial {
         unsafe { class_respondsToSelector(object_getClass(this), s) }
     }
 
-    #[test]
-    fn cursors() {
+    #[no_mangle]
+    extern "C" fn cursor_trial() {
         let arrow = describe(&default_cursor());
         let all = dump("CURSOR");
         if !cfg!(feature = "macos-public-api") {
