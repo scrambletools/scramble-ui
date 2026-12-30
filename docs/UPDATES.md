@@ -16,7 +16,10 @@ check, the row says one of these:
   Update and Restart button. While the file downloads, the row shows
   its progress.
 - A newer version is out, but this install updates another way, with the
-  command or steps for it.
+  command or steps for it. How this copy was installed decides, not
+  which tools the computer has: a copy that a package repository or
+  Homebrew keeps track of shows that tool's command, and any other
+  updates itself.
 - The check or the update failed, and why. A failed update leaves the
   installed version as it was, and the app starts again.
 
@@ -47,8 +50,15 @@ target names a system, a processor and a kind of install, such as
 `linux-x86_64-deb-ubuntu24.04` or `macos-aarch64-pkg`, and lists the
 files to install, each with its size and SHA-256. Most targets have one
 file. plaa's .deb and .rpm targets also list the avb-endpointd and gptpd
-packages from the same release, since plaa depends on them and they
-have no repository.
+packages from the same release, since they have no repository. A target
+always lists every helper the app can use, and the updater leaves out
+the ones a computer has no use for.
+
+An Arch package's target is `linux-x86_64-pacman`, `linux-aarch64-pacman`
+or `linux-riscv64-pacman`, with a `.pkg.tar.zst` or `.pkg.tar.xz` and no
+flavor. A file name can't contain a colon, which every version of the
+updater refuses along with the whole manifest, so these packages can't
+have an epoch. Updaters from before a kind of target was added ignore it.
 
 The signature is Ed25519 over the manifest, in hex, made by
 `scripts/update-manifest.py` with the app's own update key. Each app
@@ -77,17 +87,28 @@ pinned commit.
    version.
 2. Kind of install, found at the check, since it may ask the package
    tools:
-   - Windows: the MSI's folder under `%LOCALAPPDATA%\Programs`, or else
-     a folder unpacked from the zip.
-   - macOS: Homebrew if the app has a Caskroom entry. Otherwise a
-     `.pkg` install for the apps that ship one (plaa and triib, with the
-     receipts run.plaa and run.triib), or an app bundle for the apps
-     that ship a disk image (prev and foon).
+   - Windows: the MSI's folder, under `%LOCALAPPDATA%\Programs`, or
+     under Program Files for dreem's, which installs for everyone. Or
+     else a folder unpacked from the zip, when the user can write it.
+     The program is at the top of the folder, or in `bin` as dreem's is.
+     A zip can be unpacked in Program Files too, so there the registry
+     has to list the MSI.
+   - macOS: Homebrew if brew installed this copy. brew moves an app into
+     place and leaves a link to it in `Caskroom/APP/VERSION`, so the link
+     has to lead to the running app. A `.pkg` leaves no link, so there
+     it is the copy in /Applications while the cask is installed.
+     Otherwise a `.pkg` install for the apps that ship one (plaa and
+     triib, with the receipts run.plaa and run.triib), or an app bundle
+     for the apps that ship a disk image (prev and foon).
    - Linux: Flatpak when `FLATPAK_ID` is set, an AppImage when
      `APPIMAGE` is set. Otherwise the owner of the binary, asked of
-     `dpkg -S`, `rpm -qf` or `pacman -Qo`, decides: a .deb, an .rpm or
+     `dpkg -S`, `rpm -qf` or `pacman -Qqo`, decides: a .deb, an .rpm or
      an Arch package. A binary that no package owns came from a
      tarball; its prefix is the folder above its `bin`.
+   - An Arch package is a repository's when `pacman -Si` finds its name
+     and `pacman -Qi` says it was validated, by a signature or a
+     checksum. "Validated By: None" is a package file installed by hand
+     or by makepkg, also when a repository has one of the same name.
    - A .deb or .rpm's flavor comes from the installed package's version:
      `dpkg-query -W -f '${Version}'` gives `0.7.1-1~ubuntu24.04` and
      `rpm -q --qf '%{RELEASE}'` gives `1.fc44`. A package without a suffix,
@@ -113,7 +134,7 @@ pinned commit.
 
 | Kind | Install |
 |---|---|
-| Windows MSI | Check that Windows finds the MSI signed by Scramble Tools LLC, then run it with `/passive`. Every app's MSI is per-user with a fixed upgrade code, so there's no password and the old version is replaced. |
+| Windows MSI | Check that Windows finds the MSI signed by Scramble Tools LLC, then run it with `/passive`. Each has a fixed upgrade code, so the old version is replaced. All but dreem's are per-user, with no password; Windows asks for an administrator's for dreem's. |
 | Windows zip | Replace the files in the app's folder. |
 | macOS app bundle (prev, foon) | Mount the disk image and check the new bundle: its Developer ID must be Scramble Tools LLC with the app's team ID, and Apple must have notarized it. A file the app downloads has no quarantine flag, so Gatekeeper wouldn't check it. Then swap the bundle in with a rename, which keeps foon's login item and its camera and microphone permissions. |
 | macOS `.pkg` (plaa, triib) | Check `pkgutil --check-signature`: "Developer ID Installer: Scramble Tools LLC" with the team ID, and "trusted by the Apple notary service". Then open it in Apple's Installer, which asks for the password itself, and wait for Installer to quit; the package's postinstall runs as with a fresh install. The update is done when the app's Info.plist shows the new version, read from `/Applications/APP.app` when that exists and from the copy that ran otherwise, and the app reopens from the same place. |
@@ -121,9 +142,25 @@ pinned commit.
 | AppImage | Replace the file at `APPIMAGE` with a rename. |
 | Lone binary | A tarball's binary outside any `bin` folder: replace just that file, for the apps that list it (prev). The others give a notice. |
 | Tarball | Replace `bin/APP` and the files under `share/` with renames, keeping a desktop entry's full path to the binary. Files the new release dropped stay. Only when the user can write the prefix; otherwise, and for an app that says so, a notice. triib's tarball is unpacked into `/` as root and needs `setcap`, so it always gets the notice with its README's commands. |
-| `.deb` or `.rpm` | Install all of the target's files with one `apt-get install`, or `dnf install` (`zypper` on openSUSE), through `pkexec`, which asks for the password. A package other than the app's own, such as a daemon, is left out where the same or a newer version is installed. Both take unsigned local packages. Without `pkexec`, the update fails and says so. |
-| Arch | Notice with the app's own steps; triib's are `makepkg -si` with the PKGBUILD and triib.install from the release. A copy from a pacman repository shows `sudo pacman -Syu`, or `omarchy update` on Omarchy. |
+| `.deb` or `.rpm` | Install the target's files with one `apt-get install`, or `dnf install` (`zypper` on openSUSE), through `pkexec`, which asks for the password. Both take unsigned local packages. |
+| Arch, by hand | The same with `pacman -U --noconfirm`, which keeps pacman's records right. Only for a package of the same name as the installed one; otherwise a notice with the app's own steps. Omarchy's guard on `pacman -Syu` lets it through. |
+| Arch, from a repository | Notice: `sudo pacman -Syu`, or `omarchy update` on Omarchy, which blocks the first. |
 | Flatpak | Notice. |
+
+Of the packages in a .deb, .rpm or Arch target, the updater leaves out:
+
+- any that is installed at the same or a newer version, as apt refuses to
+  go back, and dnf and pacman do;
+- a helper that isn't installed, unless the new version of the app
+  requires it, or the installed version of the app's own package carried
+  it and the new one doesn't;
+- a helper that another installed package provides.
+
+When installing fails, the row says why: the password prompt was
+dismissed, the password was refused, nothing on the desktop can ask for
+one (`pkexec` without a polkit agent), or another program is installing
+software. pacman's lock gets half a minute to clear before the password
+prompt. Anything else shows what the tool said.
 
 ## Per app
 
@@ -132,7 +169,7 @@ pinned commit.
 | prev | MSI, zip, app bundle, AppImage, tarball, lone binary, .deb, .rpm | Homebrew, Arch, Flatpak |
 | plaa | MSI, zip, .pkg, .deb and .rpm with avb-endpointd and gptpd | Homebrew, Arch, and a copy outside a package |
 | triib | MSI, zip, .pkg, .deb, .rpm | Homebrew, Arch, tarball |
-| dreem | tarball (its usr/ tree), .deb, .rpm | Arch (dreem-bin), lone binary |
+| dreem | MSI, zip, app bundle, tarball (its usr/ tree), .deb, .rpm | Homebrew, Arch, lone binary |
 | foon | MSI, app bundle, .deb and .rpm with avb-endpointd and gptpd | Arch, and a copy outside a package |
 
 ## Outside the updater

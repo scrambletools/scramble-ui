@@ -221,6 +221,7 @@ fn wait_for_exit(pid: u32) -> bool {
 
 /// On Windows the app's files stay locked until its process is gone.
 #[cfg(windows)]
+#[allow(unsafe_code)]
 fn wait_for_process(pid: u32) {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
@@ -267,7 +268,7 @@ fn install(app: &App, plan: &Plan, folder: &Path) -> Result<(), Error> {
         Install::MacDiskImage { bundle, .. } => disk_image(first, folder, bundle),
         Install::MacPackage { bundle } => package(first, bundle, &plan.version),
         Install::WindowsMsi { .. } => msi(first),
-        Install::WindowsZip { exe } => zip(app.name, first, folder, exe),
+        Install::WindowsZip { exe, .. } => zip(app.name, first, folder, exe),
         _ => Err(Error::Malformed),
     }
 }
@@ -315,7 +316,7 @@ fn detach(command: &mut Command) {
 #[cfg(windows)]
 const NEW_GROUP: u32 = 0x0000_0200;
 #[cfg(windows)]
-const NO_WINDOW: u32 = 0x0800_0000;
+pub(super) const NO_WINDOW: u32 = 0x0800_0000;
 
 /// Runs a command-line tool and gives its output, without a console window on Windows.
 fn tool<I, S>(program: impl AsRef<OsStr>, args: I) -> Result<Output, Error>
@@ -995,24 +996,46 @@ fn zip(name: &str, archive: &Path, folder: &Path, exe: &Path) -> Result<(), Erro
             unpacked.as_os_str(),
         ],
     )?)?;
-    let program = format!("{name}.exe");
-    let mut roots = vec![unpacked.clone()];
-    for entry in std::fs::read_dir(&unpacked)?.flatten() {
+    let (root, program) = zip_root(&unpacked, name).ok_or(Error::Malformed)?;
+    authenticode(&root.join(&program))?;
+    replace_tree(&root, zip_target(exe, &program).ok_or(Error::Malformed)?)
+}
+
+/// The folder in an unpacked zip that holds the app, and its program there: `NAME.exe` or `bin/NAME.exe`.
+pub(super) fn zip_root(unpacked: &Path, name: &str) -> Option<(PathBuf, PathBuf)> {
+    let program = PathBuf::from(format!("{name}.exe"));
+    let programs = [Path::new("bin").join(&program), program];
+    let mut roots = vec![unpacked.to_path_buf()];
+    for entry in std::fs::read_dir(unpacked).ok()?.flatten() {
         roots.push(entry.path());
     }
-    let root = roots
-        .into_iter()
-        .find(|root| root.join(&program).is_file())
-        .ok_or(Error::Malformed)?;
-    authenticode(&root.join(&program))?;
-    let target = exe.parent().ok_or(Error::Malformed)?;
+    roots.into_iter().find_map(|root| {
+        let program = programs
+            .iter()
+            .find(|program| root.join(program).is_file())?;
+        Some((root, program.clone()))
+    })
+}
+
+/// The folder a zip goes over: the one above `bin` when its program is in `bin`.
+pub(super) fn zip_target<'a>(exe: &'a Path, program: &Path) -> Option<&'a Path> {
+    let folder = exe.parent()?;
+    if program.starts_with("bin") {
+        let bin = folder.file_name()?.eq_ignore_ascii_case("bin");
+        return folder.parent().filter(|_| bin);
+    }
+    Some(folder)
+}
+
+/// Puts the files under `root` over those in `target`, or the old ones back if one fails.
+pub(super) fn replace_tree(root: &Path, target: &Path) -> Result<(), Error> {
     let mut files = Vec::new();
-    collect(&root, &mut files)?;
+    collect(root, &mut files)?;
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut placed: Vec<PathBuf> = Vec::new();
     let result = (|| -> Result<(), Error> {
         for file in &files {
-            let relative = file.strip_prefix(&root).map_err(|_| Error::Malformed)?;
+            let relative = file.strip_prefix(root).map_err(|_| Error::Malformed)?;
             let destination = target.join(relative);
             if let Some(parent) = destination.parent() {
                 std::fs::create_dir_all(parent)?;

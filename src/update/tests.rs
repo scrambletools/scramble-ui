@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use ring::signature::{Ed25519KeyPair, KeyPair};
 
+use super::apply::{replace_tree, zip_root, zip_target};
 use super::install::{Probe, classify, deb_flavor, pacman_name, rpm_flavor, without_verbatim};
 use super::manifest::hex_encode;
 use super::*;
@@ -205,6 +206,8 @@ struct System {
     /// Casks' folders and where a link in them leads.
     linked: Vec<(&'static str, &'static str)>,
     writable: bool,
+    /// Folders the user can't write to, though `writable` says so of the rest.
+    locked: Vec<&'static str>,
     /// Commands that succeed, as "program first-argument", with their output.
     commands: Vec<(&'static str, &'static str)>,
 }
@@ -218,6 +221,7 @@ impl System {
             exists: Vec::new(),
             linked: Vec::new(),
             writable: true,
+            locked: Vec::new(),
             commands: Vec::new(),
         }
     }
@@ -230,7 +234,9 @@ impl System {
                 .map(|(_, value)| value.to_string())
         };
         let exists = |path: &Path| self.exists.iter().any(|known| Path::new(known) == path);
-        let writable = |_: &Path| self.writable;
+        let writable = |folder: &Path| {
+            self.writable && !self.locked.iter().any(|locked| Path::new(locked) == folder)
+        };
         let linked = |cask: &Path| {
             self.linked
                 .iter()
@@ -469,6 +475,93 @@ fn windows_msi_installs_are_in_programs() {
     assert!(matches!(system.classify(&prev), Install::WindowsMsi { .. }));
     system.exe = "/portable/prev/prev.exe";
     assert!(matches!(system.classify(&prev), Install::WindowsZip { .. }));
+}
+
+#[test]
+fn a_windows_msi_for_everyone_is_in_program_files_and_may_have_a_bin_folder() {
+    let prev = app(&[Kind::WindowsMsi, Kind::WindowsZip]);
+    let mut system = System::new("windows", "/Program Files/prev/bin/prev.exe");
+    system.env = vec![
+        ("LOCALAPPDATA", "/Users/Pat/AppData/Local"),
+        ("ProgramFiles", "/Program Files"),
+    ];
+    let list = "HKEY_LOCAL_MACHINE\\SOFTWARE\\Uninstall\\{3A302DAF-AB8F-4137-B324-A3806AFF0688}\r\n    DisplayName    REG_SZ    prev\r\n";
+    system.commands = vec![("reg query", list)];
+    let install = system.classify(&prev);
+    assert!(matches!(
+        install,
+        Install::WindowsMsi { everyone: true, .. }
+    ));
+    assert!(install.needs_password());
+
+    // A zip unpacked where the MSI would have put it.
+    system.commands = Vec::new();
+    system.locked = vec!["/Program Files/prev"];
+    let install = system.classify(&prev);
+    assert!(matches!(install, Install::WindowsZip { .. }));
+    assert!(!install.updatable() && !install.needs_password());
+    assert_eq!(install.notice(&prev), Notice::Elsewhere);
+
+    system.exe = "/Users/Pat/AppData/Local/Programs/prev/bin/prev.exe";
+    let install = system.classify(&prev);
+    assert!(matches!(
+        install,
+        Install::WindowsMsi {
+            everyone: false,
+            ..
+        }
+    ));
+    assert!(!install.needs_password());
+    system.exe = "/Program Files/tools/prev/bin/prev.exe";
+    assert!(matches!(system.classify(&prev), Install::WindowsZip { .. }));
+}
+
+#[test]
+fn only_an_msis_own_entry_counts_as_installed() {
+    let entry = |key: &str, name: &str| {
+        format!(
+            "HKEY_LOCAL_MACHINE\\SOFTWARE\\Uninstall\\{key}\r\n    DisplayName    REG_SZ    {name}\r\n\r\n"
+        )
+    };
+    let product = "{3A302DAF-AB8F-4137-B324-A3806AFF0688}";
+    let lists = |answer: &str| super::install::lists_msi(answer, "prev");
+    assert!(lists(&(entry("7-Zip", "7-Zip") + &entry(product, "prev"))));
+    assert!(!lists(&entry(product, "prev tools")));
+    assert!(!lists(&entry("prev", "prev")));
+    assert!(!lists(&(entry(product, "other") + &entry("prev", "prev"))));
+    assert!(!lists("End of search: 0 match(es) found."));
+}
+
+#[test]
+fn a_zip_goes_over_the_folder_it_was_unpacked_as() {
+    for inside in ["prev.exe", "bin/prev.exe"] {
+        let work = tempfile::tempdir().unwrap();
+        let (unpacked, installed) = (work.path().join("unpacked"), work.path().join("prev"));
+        let put = |path: PathBuf, text: &str| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        put(unpacked.join("prev").join(inside), "new");
+        put(unpacked.join("prev/share/prev/data"), "new");
+        put(installed.join(inside), "old");
+        put(installed.join("share/prev/data"), "old");
+        put(installed.join("mine"), "kept");
+
+        let (root, program) = zip_root(&unpacked, "prev").unwrap();
+        let exe = installed.join(inside);
+        let target = zip_target(&exe, &program).unwrap();
+        assert_eq!(target, installed);
+        replace_tree(&root, target).unwrap();
+        let read = |path: &str| std::fs::read_to_string(installed.join(path)).unwrap();
+        assert_eq!(read(inside), "new");
+        assert_eq!(read("share/prev/data"), "new");
+        assert_eq!(read("mine"), "kept");
+        assert!(!installed.join("share/prev/data.old").exists());
+    }
+    assert_eq!(
+        zip_target(Path::new("/apps/prev.exe"), Path::new("bin/prev.exe")),
+        None
+    );
 }
 
 #[test]
@@ -809,4 +902,17 @@ fn an_update_keeps_a_newer_daemon() {
         _ => Install::Rpm { flavor: None },
     };
     super::apply::packages("app", &install, &files).unwrap();
+}
+
+#[test]
+#[ignore = "run as an installed copy of prev, with the kind it should be in COPY"]
+fn this_copy_is_of_the_kind() {
+    let mut prev = app(&[]);
+    if std::env::var("MAC").is_ok_and(|format| format == "pkg") {
+        prev.mac = MacFormat::Package;
+    }
+    let install = detect(&prev);
+    println!("{install:?}");
+    let expected = std::env::var("COPY").unwrap();
+    assert_eq!(format!("{:?}", install.kind()), expected);
 }

@@ -10,9 +10,12 @@ use super::{App, MacFormat, Target};
 pub enum Install {
     WindowsMsi {
         exe: PathBuf,
+        /// Whether it's in Program Files, where installing takes an administrator.
+        everyone: bool,
     },
     WindowsZip {
         exe: PathBuf,
+        writable: bool,
     },
     MacDiskImage {
         bundle: PathBuf,
@@ -99,6 +102,9 @@ impl Install {
             } | Install::MacDiskImage {
                 writable: false,
                 ..
+            } | Install::WindowsZip {
+                writable: false,
+                ..
             } | Install::Pacman { repo: true, .. }
         )
     }
@@ -111,6 +117,7 @@ impl Install {
                 | Install::Rpm { .. }
                 | Install::Pacman { .. }
                 | Install::MacPackage { .. }
+                | Install::WindowsMsi { everyone: true, .. }
         )
     }
 
@@ -234,6 +241,33 @@ fn cask_links(cask: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Whether two paths name one folder on Windows, where neither case nor the kind of slash counts.
+fn same_folder(one: &Path, other: &Path) -> bool {
+    let plain = |path: &Path| path.to_string_lossy().replace('\\', "/").to_lowercase();
+    plain(one) == plain(other)
+}
+
+/// Whether Windows lists an MSI of `name` installed for all users, as a zip can be unpacked in the same folder.
+fn msi_for_everyone(name: &str, probe: &Probe) -> bool {
+    let list = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+    (probe.run)("reg", &["query", list, "/s", "/v", "DisplayName"])
+        .is_some_and(|answer| lists_msi(&answer, name))
+}
+
+/// Whether `reg query` shows a product of `name` under a key an MSI makes, which is its product code in braces.
+pub(super) fn lists_msi(answer: &str, name: &str) -> bool {
+    let mut msi = false;
+    answer.lines().map(str::trim).any(|line| {
+        if line.starts_with("HKEY_") {
+            msi = line.ends_with('}');
+        }
+        msi && line
+            .strip_prefix("DisplayName")
+            .and_then(|rest| rest.trim_start().strip_prefix("REG_SZ"))
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case(name))
+    })
+}
+
 /// Finds how the running app was installed; it may run package tools, so keep it off the UI thread.
 pub fn detect(app: &App) -> Install {
     let Ok(exe) = running() else {
@@ -248,7 +282,13 @@ pub fn detect(app: &App) -> Install {
         made
     };
     let run = |program: &str, args: &[&str]| {
-        let output = in_english(&mut Command::new(program))
+        let mut command = Command::new(program);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(
+            &mut command,
+            super::apply::NO_WINDOW,
+        );
+        let output = in_english(&mut command)
             .args(args)
             .stdin(Stdio::null())
             .stderr(Stdio::null())
@@ -280,18 +320,32 @@ pub(super) fn classify(app: &App, probe: &Probe) -> Install {
     let exe = without_verbatim(probe.exe.clone());
     match probe.os {
         "windows" => {
-            let programs = (probe.env)("LOCALAPPDATA")
-                .map(|local| Path::new(&local).join("Programs").join(app.name));
-            let from_msi = programs.is_some_and(|programs| {
-                exe.parent().is_some_and(|folder| {
-                    folder.to_string_lossy().to_lowercase()
-                        == programs.to_string_lossy().to_lowercase()
+            let folder = exe.parent().unwrap_or(Path::new("")).to_path_buf();
+            let is = |installed: Option<PathBuf>| {
+                installed.is_some_and(|installed| {
+                    let installed = installed.join(app.name);
+                    same_folder(&folder, &installed) || same_folder(&folder, &installed.join("bin"))
                 })
-            });
-            if from_msi {
-                Install::WindowsMsi { exe }
+            };
+            let user = (probe.env)("LOCALAPPDATA").map(|local| Path::new(&local).join("Programs"));
+            let everyone = (probe.env)("ProgramFiles").map(PathBuf::from);
+            if is(user) {
+                Install::WindowsMsi {
+                    exe,
+                    everyone: false,
+                }
+            } else if is(everyone) && msi_for_everyone(app.name, probe) {
+                Install::WindowsMsi {
+                    exe,
+                    everyone: true,
+                }
             } else {
-                Install::WindowsZip { exe }
+                let above = folder
+                    .file_name()
+                    .filter(|name| name.eq_ignore_ascii_case("bin"))
+                    .and_then(|_| folder.parent());
+                let writable = (probe.writable)(&folder) && above.is_none_or(probe.writable);
+                Install::WindowsZip { exe, writable }
             }
         }
         "macos" => {
