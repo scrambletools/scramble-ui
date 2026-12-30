@@ -64,7 +64,7 @@ mod trial {
             }
         }
         let added = unsafe {
-            class_addMethod(object_getClass(NSCursor::class()), sel!(respondsToSelector:), before_15, b"B@::\0".as_ptr())
+            class_addMethod(object_getClass(NSCursor::class()), sel!(respondsToSelector:), before_15, if cfg!(target_arch = "x86_64") { b"c@::\0" } else { b"B@::\0" }.as_ptr())
         };
         assert!(added.as_bool());
         for ((icon, d), (_, now)) in dump("FALLBACK").iter().zip(&all) {
