@@ -250,4 +250,6 @@ for credit in the app, is off.
 On iOS, `iced_winit/src/conversion.rs` takes keys as it does on Android:
 winit gives no key without its modifiers there, and names Enter, Tab and
 Space by their characters. It also asks for no size, as winit makes a
-window of the size asked for in a corner of the screen.
+window of the size asked for in a corner of the screen. `src/lib.rs` sets
+the time of the next redraw as a window draws: UIKit draws after winit's
+`AboutToWait`, so iced set it only once something else woke the app.
