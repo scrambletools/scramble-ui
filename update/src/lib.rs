@@ -50,6 +50,14 @@ impl App {
         !self.repo.starts_with("https://")
     }
 
+    /// Where people download it: its latest release on GitHub, or its website's home page.
+    pub fn page(&self) -> String {
+        match self.repo.strip_prefix("https://") {
+            None => format!("https://github.com/{}/releases/latest", self.repo),
+            Some(rest) => format!("https://{}", rest.split('/').next().unwrap_or(rest)),
+        }
+    }
+
     fn latest(&self, file: &str) -> String {
         match self.on_github() {
             true => format!(

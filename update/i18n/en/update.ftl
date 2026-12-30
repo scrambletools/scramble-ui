@@ -23,7 +23,8 @@ update-winget = This copy of { $app } came from winget. The package repository m
 update-flatpak = This copy of { $app } is a Flatpak. Update it in your software center, or run:
 update-arch = This copy of { $app } came from an Arch package. To update it, run:
 update-arch-repository = This copy of { $app } came from an Arch package. The package repository may get the new version a little later. To update it, run:
-update-elsewhere = This copy of { $app } can't update itself. Update it the way you installed it.
+# { $page } is a web address.
+update-elsewhere = This copy of { $app } can't update itself. Update it the way you installed it, or get the new version from { $page }
 # The tooltip of the button that copies a command.
 update-copy = Copy
 update-check-failed = Couldn't check for updates.

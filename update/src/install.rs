@@ -212,6 +212,11 @@ pub enum Notice {
 impl Notice {
     /// The sentence that goes above the command, in the language in use.
     pub fn text(&self, app: &App) -> String {
+        self.text_with_page(app, &app.page())
+    }
+
+    /// The same, for an app whose downloads aren't on its home page or on GitHub.
+    pub fn text_with_page(&self, app: &App, page: &str) -> String {
         let key = match self {
             Notice::Homebrew(_) => "update-homebrew",
             Notice::Winget(_) => "update-winget",
@@ -220,7 +225,7 @@ impl Notice {
             Notice::ArchRepository(_) => "update-arch-repository",
             Notice::Elsewhere => "update-elsewhere",
         };
-        text(key, &[("app", app.name.into())])
+        text(key, &[("app", app.name.into()), ("page", page.into())])
     }
 
     pub fn command(&self) -> Option<&str> {

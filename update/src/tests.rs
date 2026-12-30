@@ -375,6 +375,16 @@ fn only_a_repositorys_copy_hears_that_it_may_wait() {
 }
 
 #[test]
+fn a_copy_that_cannot_update_itself_names_the_download_page() {
+    let viib = viib(&[]);
+    assert_eq!(viib.page(), "https://viib.run");
+    let github = Notice::Elsewhere.text(&app(&[]));
+    assert!(github.ends_with(" https://github.com/scrambletools/prev/releases/latest"));
+    let given = Notice::Elsewhere.text_with_page(&viib, "https://viib.run/#get");
+    assert!(given.ends_with(" https://viib.run/#get"));
+}
+
+#[test]
 fn an_arch_copy_takes_only_its_own_package() {
     let manifest = |file: &str| {
         let arch = std::env::consts::ARCH;

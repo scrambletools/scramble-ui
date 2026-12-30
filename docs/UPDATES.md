@@ -77,6 +77,10 @@ can have a folder and a manifest of its own. The manifest's `notes` is
 then the page for the Release Notes button, which isn't shown without
 one, and the row's text says the app's website instead of GitHub.
 
+A copy that can't update itself names the page to download from: the
+latest release on GitHub, or the website's home page. An app with its
+own window can give another with `Notice::text_with_page`.
+
 An app's Android package can be listed as `android-aarch64-apk`, or with
 `arm`, `x86_64` or `x86`, or the list can have no files at all, with the
 script's `--no-files`. Either way the updater only tells of the new
