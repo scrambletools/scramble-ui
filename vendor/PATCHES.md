@@ -134,6 +134,11 @@ a size the compositor had just given waited for its next refresh, and a
 window being resized on Hyprland showed its last frame against the moved
 edge in the meantime (see winit below).
 
+Also, every app crashed at start on RISC-V, and on PCs from before about
+2012, when Mesa's software Vulkan driver drew it: the shader that reads a
+gradient's colors used `unpack2x16float`, which wgpu refuses there
+without half floats in hardware.
+
 **Changes:**
 
 - `src/window/compositor.rs`: once the device is made, the compositor
@@ -148,6 +153,8 @@ edge in the meantime (see winit below).
   says otherwise, the surface presents in mailbox mode when it can. The
   compositor's frame callbacks still pace drawing, so this only lets a
   frame drawn out of turn, such as one at a new size, show at once.
+- `src/shader/color.wgsl`: gradients' half floats are read with integer
+  arithmetic, which gives the same value for every finite half float.
 
 Not changed: `Renderer::screenshot` still makes a texture as large as
 the whole window, so iced's `window::screenshot` of a window larger than
@@ -157,8 +164,8 @@ call it.
 The full diff is `iced_wgpu.patch`.
 
 **Updating:** re-apply it to the new version, or drop the copy once iced
-falls back on a surface it cannot set up and asks for the GPU's texture
-size.
+falls back on a surface it cannot set up, asks for the GPU's texture
+size and reads gradients without `unpack2x16float`.
 
 
 ## winit 0.30.13
