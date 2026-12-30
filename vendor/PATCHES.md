@@ -134,6 +134,11 @@ a size the compositor had just given waited for its next refresh, and a
 window being resized on Hyprland showed its last frame against the moved
 edge in the meantime (see winit below).
 
+Also, every app crashed at start on RISC-V, and on PCs from before about
+2012, when Mesa's software Vulkan driver drew it: the shader that reads a
+gradient's colors used `unpack2x16float`, which wgpu refuses there
+without half floats in hardware.
+
 **Changes:**
 
 - `src/window/compositor.rs`: once the device is made, the compositor
@@ -148,6 +153,8 @@ edge in the meantime (see winit below).
   says otherwise, the surface presents in mailbox mode when it can. The
   compositor's frame callbacks still pace drawing, so this only lets a
   frame drawn out of turn, such as one at a new size, show at once.
+- `src/shader/color.wgsl`: gradients' half floats are read with integer
+  arithmetic, which gives the same value for every finite half float.
 
 Not changed: `Renderer::screenshot` still makes a texture as large as
 the whole window, so iced's `window::screenshot` of a window larger than
@@ -157,8 +164,8 @@ call it.
 The full diff is `iced_wgpu.patch`.
 
 **Updating:** re-apply it to the new version, or drop the copy once iced
-falls back on a surface it cannot set up and asks for the GPU's texture
-size.
+falls back on a surface it cannot set up, asks for the GPU's texture
+size and reads gradients without `unpack2x16float`.
 
 
 ## winit 0.30.13
@@ -206,6 +213,9 @@ the side an empty text field starts on.
   that life cycle.
 - `src/platform_impl/ios/view.rs`: a window sends its size again when the
   safe area changes, so an app lays itself out anew.
+- `src/platform_impl/ios/window.rs`, `event_loop.rs` and `view.rs`: apps
+  learn whether iOS is light or dark, also as it changes. winit gave no
+  theme there.
 - `src/platform_impl/ios/view_controller.rs`: the status bar goes on an
   iPhone on its side, as UIKit has it, and an app can set the bars and the
   ways up through the window's view controller, as iced keeps winit's
@@ -247,4 +257,6 @@ for credit in the app, is off.
 On iOS, `iced_winit/src/conversion.rs` takes keys as it does on Android:
 winit gives no key without its modifiers there, and names Enter, Tab and
 Space by their characters. It also asks for no size, as winit makes a
-window of the size asked for in a corner of the screen.
+window of the size asked for in a corner of the screen. `src/lib.rs` sets
+the time of the next redraw as a window draws: UIKit draws after winit's
+`AboutToWait`, so iced set it only once something else woke the app.

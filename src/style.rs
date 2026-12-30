@@ -40,6 +40,15 @@ pub fn chrome(theme: &Theme) -> container::Style {
     filled(scheme.chrome, scheme.on_surface)
 }
 
+/// The handle at the top of a bottom sheet.
+pub fn sheet_handle(theme: &Theme) -> container::Style {
+    let scheme = Scheme::of(theme);
+    container::Style {
+        border: iced::border::rounded(2.0),
+        ..filled(scheme.on_surface_variant, scheme.on_surface)
+    }
+}
+
 /// A Markdown code block: a rounded panel a step above the page.
 pub fn code_block(theme: &Theme) -> container::Style {
     let scheme = Scheme::of(theme);

@@ -1094,6 +1094,28 @@ async fn run_instance<P>(
                             window.request_redraw(redraw_request);
                             window.request_input_method(input_method);
                             window.update_mouse(mouse_interaction);
+
+                            // IOS: a window draws after `AboutToWait`, and a redraw asked for as it draws is lost.
+                            #[cfg(target_os = "ios")]
+                            {
+                                let redraw_at = match redraw_request {
+                                    window::RedrawRequest::NextFrame => {
+                                        Some(Instant::now())
+                                    }
+                                    window::RedrawRequest::At(at) => Some(at),
+                                    window::RedrawRequest::Wait => None,
+                                };
+
+                                if let Some(redraw_at) = redraw_at {
+                                    window.redraw_at = Some(redraw_at);
+
+                                    let _ = control_sender.start_send(
+                                        Control::ChangeFlow(
+                                            ControlFlow::WaitUntil(redraw_at),
+                                        ),
+                                    );
+                                }
+                            }
                         }
 
                         runtime.broadcast(subscription::Event::Interaction {

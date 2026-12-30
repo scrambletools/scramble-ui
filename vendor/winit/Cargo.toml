@@ -440,6 +440,7 @@ features = [
     "UIEvent",
     "UIGeometry",
     "UIGestureRecognizer",
+    "UIInterface",
     "UITextInput",
     "UITextInputTraits",
     "UIOrientation",

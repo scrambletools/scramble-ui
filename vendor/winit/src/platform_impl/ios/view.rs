@@ -9,11 +9,12 @@ use objc2_ui_kit::{
     UICoordinateSpace, UIEvent, UIForceTouchCapability, UIGestureRecognizer,
     UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyInput, UIPanGestureRecognizer,
     UIPinchGestureRecognizer, UIResponder, UIRotationGestureRecognizer, UITapGestureRecognizer,
-    UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitEnvironment, UIView,
+    UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitCollection,
+    UITraitEnvironment, UIView,
 };
 
 use super::app_state::{self, EventWrapper};
-use super::window::WinitUIWindow;
+use super::window::{theme, WinitUIWindow};
 use crate::dpi::PhysicalPosition;
 use crate::event::{ElementState, Event, Force, KeyEvent, Touch, TouchPhase, WindowEvent};
 use crate::keyboard::{Key, KeyCode, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey};
@@ -68,6 +69,26 @@ declare_class!(
             let _: () = unsafe { msg_send![super(self), safeAreaInsetsDidChange] };
             if self.window().is_some() {
                 unsafe { self.setNeedsLayout() };
+            }
+        }
+
+        #[method(traitCollectionDidChange:)]
+        fn trait_collection_did_change(&self, before: Option<&UITraitCollection>) {
+            let _: () = unsafe { msg_send![super(self), traitCollectionDidChange: before] };
+            let Some(window) = self.window() else {
+                return;
+            };
+            let Some(now) = theme(&self.traitCollection()) else {
+                return;
+            };
+            if before.and_then(theme) != Some(now) {
+                app_state::handle_nonuser_event(
+                    MainThreadMarker::new().unwrap(),
+                    EventWrapper::StaticEvent(Event::WindowEvent {
+                        window_id: RootWindowId(window.id()),
+                        event: WindowEvent::ThemeChanged(now),
+                    }),
+                );
             }
         }
 

@@ -1108,3 +1108,131 @@ index be02759..436eb51 100644
          app_state::set_key_window(mtm, &window);
  
          // Like the Windows and macOS backends, we send a `ScaleFactorChanged` and `Resized`
+diff --git a/Cargo.toml b/Cargo.toml
+index 9e283f3..52c6e09 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -440,6 +440,7 @@ features = [
+     "UIEvent",
+     "UIGeometry",
+     "UIGestureRecognizer",
++    "UIInterface",
+     "UITextInput",
+     "UITextInputTraits",
+     "UIOrientation",
+diff --git a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
+index 8bb2452..30d845f 100644
+--- a/src/platform_impl/ios/event_loop.rs
++++ b/src/platform_impl/ios/event_loop.rs
+@@ -20,7 +20,7 @@ use objc2_ui_kit::{
+     UIApplicationDidReceiveMemoryWarningNotification, UIApplicationMain,
+     UIApplicationWillEnterForegroundNotification, UIApplicationWillResignActiveNotification,
+     UIApplicationWillTerminateNotification, UIDevice, UISceneWillConnectNotification,
+-    UIScreen, UIUserInterfaceIdiom,
++    UIScreen, UITraitEnvironment, UIUserInterfaceIdiom,
+ };
+ 
+ use crate::error::EventLoopError;
+@@ -34,7 +34,7 @@ use crate::window::{CustomCursor, CustomCursorSource, Theme};
+ 
+ use super::app_state::{send_occluded_event_for_all_windows, AppState, EventWrapper};
+ use super::notification_center::create_observer;
+-use super::{app_state, monitor, scene, MonitorHandle};
++use super::{app_state, monitor, scene, window, MonitorHandle};
+ 
+ #[derive(Debug)]
+ pub struct ActiveEventLoop {
+@@ -67,7 +67,8 @@ impl ActiveEventLoop {
+ 
+     #[inline]
+     pub fn system_theme(&self) -> Option<Theme> {
+-        None
++        #[allow(deprecated)]
++        window::theme(&UIScreen::mainScreen(self.mtm).traitCollection())
+     }
+ 
+     #[cfg(feature = "rwh_06")]
+diff --git a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
+index 00b1a0a..362413e 100644
+--- a/src/platform_impl/ios/view.rs
++++ b/src/platform_impl/ios/view.rs
+@@ -9,11 +9,12 @@ use objc2_ui_kit::{
+     UICoordinateSpace, UIEvent, UIForceTouchCapability, UIGestureRecognizer,
+     UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyInput, UIPanGestureRecognizer,
+     UIPinchGestureRecognizer, UIResponder, UIRotationGestureRecognizer, UITapGestureRecognizer,
+-    UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitEnvironment, UIView,
++    UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitCollection,
++    UITraitEnvironment, UIView,
+ };
+ 
+ use super::app_state::{self, EventWrapper};
+-use super::window::WinitUIWindow;
++use super::window::{theme, WinitUIWindow};
+ use crate::dpi::PhysicalPosition;
+ use crate::event::{ElementState, Event, Force, KeyEvent, Touch, TouchPhase, WindowEvent};
+ use crate::keyboard::{Key, KeyCode, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey};
+@@ -71,6 +72,26 @@ declare_class!(
+             }
+         }
+ 
++        #[method(traitCollectionDidChange:)]
++        fn trait_collection_did_change(&self, before: Option<&UITraitCollection>) {
++            let _: () = unsafe { msg_send![super(self), traitCollectionDidChange: before] };
++            let Some(window) = self.window() else {
++                return;
++            };
++            let Some(now) = theme(&self.traitCollection()) else {
++                return;
++            };
++            if before.and_then(theme) != Some(now) {
++                app_state::handle_nonuser_event(
++                    MainThreadMarker::new().unwrap(),
++                    EventWrapper::StaticEvent(Event::WindowEvent {
++                        window_id: RootWindowId(window.id()),
++                        event: WindowEvent::ThemeChanged(now),
++                    }),
++                );
++            }
++        }
++
+         #[method(layoutSubviews)]
+         fn layout_subviews(&self) {
+             let mtm = MainThreadMarker::new().unwrap();
+diff --git a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
+index 436eb51..e39fc1d 100644
+--- a/src/platform_impl/ios/window.rs
++++ b/src/platform_impl/ios/window.rs
+@@ -10,7 +10,7 @@ use objc2_foundation::{
+ };
+ use objc2_ui_kit::{
+     UIApplication, UICoordinateSpace, UIResponder, UIScreen, UIScreenOverscanCompensation,
+-    UIViewController, UIWindow,
++    UITraitCollection, UITraitEnvironment, UIUserInterfaceStyle, UIViewController, UIWindow,
+ };
+ use tracing::{debug, warn};
+ 
+@@ -106,6 +106,14 @@ impl WinitUIWindow {
+     }
+ }
+ 
++pub(super) fn theme(traits: &UITraitCollection) -> Option<Theme> {
++    match unsafe { traits.userInterfaceStyle() } {
++        UIUserInterfaceStyle::Light => Some(Theme::Light),
++        UIUserInterfaceStyle::Dark => Some(Theme::Dark),
++        _ => None,
++    }
++}
++
+ pub struct Inner {
+     window: Retained<WinitUIWindow>,
+     view_controller: Retained<WinitViewController>,
+@@ -450,8 +458,7 @@ impl Inner {
+     }
+ 
+     pub fn theme(&self) -> Option<Theme> {
+-        warn!("`Window::theme` is ignored on iOS");
+-        None
++        theme(&self.view.traitCollection()).or_else(|| theme(&self.window.traitCollection()))
+     }
+ 
+     pub fn set_content_protected(&self, _protected: bool) {}
