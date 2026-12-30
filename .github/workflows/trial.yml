@@ -1,0 +1,35 @@
+name: Half floats
+on:
+  push:
+    branches: [half-float-trial]
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, backend: metal }
+          - { os: windows-2025, backend: dx12 }
+          - { os: windows-11-arm, backend: dx12 }
+          - { os: ubuntu-24.04-arm, backend: vulkan }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: trial
+    env:
+      WGPU_BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v5
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mesa-vulkan-drivers
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo run --release
+      - if: runner.os == 'Linux'
+        run: GALLIUM_OVERRIDE_CPU_CAPS=nosse cargo run --release
+      - if: runner.os == 'Windows'
+        run: |
+          fxc=$(ls "/c/Program Files (x86)/Windows Kits/10/bin/"*/x64/fxc.exe | tail -1)
+          MSYS2_ARG_CONV_EXCL='*' "$fxc" /T cs_5_1 /E main /Fo out/new.cso out/new.hlsl

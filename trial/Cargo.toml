@@ -1,0 +1,23 @@
+[package]
+name = "trial"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+bytemuck = "1"
+half = "2"
+iced_core = "0.14"
+iced_graphics = { version = "0.14", features = ["geometry"] }
+new = { package = "iced_wgpu", path = "../vendor/iced_wgpu", features = ["geometry"] }
+old = { package = "iced_wgpu", path = "old_wgpu", features = ["geometry"] }
+naga = { version = "27", features = ["wgsl-in", "spv-out", "hlsl-out", "msl-out", "glsl-out"] }
+pollster = "0.4"
+png = "0.17"
+wgpu = { version = "27", features = ["dx12", "metal", "vulkan", "gles"] }
+
+[patch.crates-io]
+iced_graphics = { path = "../vendor/iced_graphics" }
+iced_wgpu = { path = "../vendor/iced_wgpu" }
