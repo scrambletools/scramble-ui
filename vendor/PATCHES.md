@@ -213,6 +213,12 @@ the side an empty text field starts on.
 - `src/platform_impl/android/mod.rs`: what an app sends its event loop
   reaches it while another app shows too, so a player that plays on there
   hears its notification's buttons. winit kept it until the app was back.
+- `Cargo.toml`, `src/platform_impl/macos/view.rs` and `cursor.rs`: the
+  feature `macos-public-api`, off by default, leaves out undocumented
+  AppKit methods. Without `_wantsKeyDownForEvent:`, winit may not see
+  Ctrl-Tab and Ctrl-Esc. The zoom and diagonal resize cursors are macOS
+  15's public ones, and the arrow before it; the help, busy, move and
+  cell cursors are the arrow.
 
 The copy also has prev's macOS changes, described in prev's
 `vendor/PATCHES.md`. Files to open and drags act only when an app sets
