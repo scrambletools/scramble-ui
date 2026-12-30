@@ -975,6 +975,8 @@ fn powershell(script: &str, file: &Path) -> Result<Output, Error> {
     command
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .env("SCRAMBLE_UI_FILE", file)
+        // Set by PowerShell 7 when the app was started from it, and its modules don't load here.
+        .env_remove("PSModulePath")
         .stdin(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, NO_WINDOW);
