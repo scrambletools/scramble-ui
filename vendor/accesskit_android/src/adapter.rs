@@ -501,9 +501,6 @@ impl Adapter {
                 }
             }
             ACTION_ACCESSIBILITY_FOCUS => {
-                if self.accessibility_focus == Some(virtual_view_id) {
-                    return None;
-                }
                 self.accessibility_focus = Some(virtual_view_id);
                 events.push(QueuedEvent::InvalidateHost);
                 events.push(QueuedEvent::Simple {
