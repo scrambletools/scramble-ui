@@ -17,6 +17,7 @@ import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 class Reader : AccessibilityService() {
     private val asked = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            say("asked, root " + rootInActiveWindow + " windows " + windows)
             rootInActiveWindow?.let { read(it, intent.getStringExtra("name"), intent.getBooleanExtra("press", false)) }
         }
     }
@@ -33,6 +34,7 @@ class Reader : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        say("event " + AccessibilityEvent.eventTypeToString(event.eventType) + " " + event.windowId + " " + event.packageName)
         val node = event.source ?: return
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_HOVER_ENTER) {
             say("hovers " + name(node))
