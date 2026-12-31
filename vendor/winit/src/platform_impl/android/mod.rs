@@ -384,6 +384,13 @@ impl<T: 'static> EventLoop<T> {
                     MotionAction::Up | MotionAction::PointerUp => Some(event::TouchPhase::Ended),
                     MotionAction::Move => Some(event::TouchPhase::Moved),
                     MotionAction::Cancel => Some(event::TouchPhase::Cancelled),
+                    // A finger exploring for a screen reader, which the window's view answers.
+                    MotionAction::HoverEnter
+                    | MotionAction::HoverMove
+                    | MotionAction::HoverExit => {
+                        input_status = InputStatus::Unhandled;
+                        None
+                    },
                     _ => {
                         None // TODO mouse events
                     },

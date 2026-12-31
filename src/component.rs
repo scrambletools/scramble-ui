@@ -10,7 +10,7 @@ use iced::{Center, Element, Fill, Length, Padding, Theme};
 use super::button::{self, Button, Kind, Position, Shape};
 use super::font::{self, Type};
 use super::icon::{self, Icon};
-use super::{Scheme, enter, shape, style};
+use super::{Scheme, enter, shape, spoken, style};
 
 /// Height of the docked toolbar at desktop density.
 pub const TOOLBAR_HEIGHT: f32 = 56.0;
@@ -539,13 +539,15 @@ fn sheet<'a, Message: Clone + 'a>(
 
 /// A heading for a group of controls in a sheet.
 pub fn section<'a, Message: 'a>(label: impl text::IntoFragment<'a>) -> Element<'a, Message> {
-    container(font::styled(label, Type::TitleSmall).style(style::primary_text))
-        .padding(Padding {
-            top: 12.0,
-            bottom: 4.0,
-            ..Padding::ZERO
-        })
-        .into()
+    container(spoken::heading(
+        font::styled(label, Type::TitleSmall).style(style::primary_text),
+    ))
+    .padding(Padding {
+        top: 12.0,
+        bottom: 4.0,
+        ..Padding::ZERO
+    })
+    .into()
 }
 
 /// A basic dialog over a scrim, on top of `base`.
@@ -566,11 +568,11 @@ pub fn dialog<'a, Message: Clone + 'a>(
         );
     }
     let headline = font::styled(headline, Type::HeadlineSmall);
-    body = body.push(if glyph.is_some() {
+    body = body.push(spoken::heading(if glyph.is_some() {
         Element::from(container(headline.center()).center_x(Fill))
     } else {
         headline.into()
-    });
+    }));
     body = body
         .push(font::aligned(
             font::styled(supporting, Type::BodyMedium).style(style::on_surface_variant),
@@ -588,12 +590,15 @@ pub fn dialog<'a, Message: Clone + 'a>(
     let card = container(body).padding(24).width(Fill).style(style::dialog);
     stack![
         base.into(),
-        opaque(
-            container(enter::grow(
-                container(card).width(Length::Fixed(DIALOG_WIDTH))
-            ))
-            .center(Fill)
-            .style(style::scrim)
+        spoken::spoken(
+            spoken::Meaning::covering(),
+            opaque(
+                container(enter::grow(
+                    container(card).width(Length::Fixed(DIALOG_WIDTH))
+                ))
+                .center(Fill)
+                .style(style::scrim)
+            )
         )
     ]
     .into()
@@ -626,8 +631,12 @@ pub fn snackbar_above_bar<'a, Message: Clone + 'a>(
     };
     let bar = container(
         row![
-            font::aligned(font::styled(message, Type::BodyMedium)),
+            spoken::spoken(
+                spoken::Meaning::new(spoken::Role::Alert),
+                font::aligned(font::styled(message, Type::BodyMedium)),
+            ),
             button::icon_button(Icon::Close)
+                .named(super::labels::get().close)
                 .size(button::Size::ExtraSmall)
                 .kind(Kind::Standard)
                 .on_press(on_dismiss),
@@ -796,6 +805,8 @@ pub fn swatch<'a, Message: Clone + 'a>(
     };
     button::custom(Kind::Standard, content)
         .size(button::Size::ExtraSmall)
+        .named(color.map(|color| color.to_string()).unwrap_or_default())
+        .marked(selected)
         .unpadded()
         .width(SWATCH_WIDTH)
         .on_press(message)
@@ -837,7 +848,7 @@ pub(crate) fn list_row_marked<'a, Message: Clone + 'a>(
         badge,
         0.0,
     ));
-    list_row_button(super::dir::row(children), false, on_press)
+    list_row_button(super::dir::row(children), false, on_press).marked(checked)
 }
 
 /// A [`list_row`] with `badge`, a small icon in the accent color right

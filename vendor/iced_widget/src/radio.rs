@@ -71,6 +71,8 @@ use crate::core::{
     Rectangle, Shell, Size, Theme, Widget,
 };
 
+use scramble_spoken::{Meaning, Role};
+
 /// A circular button representing a choice.
 ///
 /// # Example
@@ -322,6 +324,19 @@ where
                 )
             },
         )
+    }
+
+    fn operate(
+        &mut self,
+        _tree: &mut Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn widget::Operation,
+    ) {
+        scramble_spoken::tell(operation, layout.bounds(), || {
+            Meaning::of(Role::Radio, Some(&self.label))
+                .selected(self.is_selected)
+        });
     }
 
     fn update(

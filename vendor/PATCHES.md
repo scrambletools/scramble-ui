@@ -235,6 +235,23 @@ The copy also has prev's macOS changes, described in prev's
 their hooks; the menu bar, cursor and appearance fixes apply to every
 iced app on macOS. The full diff is `winit.patch`.
 
+## Screen readers: iced_winit, iced_widget and winit
+
+**Why:** iced tells screen readers nothing.
+
+- `iced_winit/src/reader.rs` (new), called from `lib.rs`: each window tells
+  AccessKit what it last drew, found by `scramble-spoken`'s `Listener`, and
+  does what a screen reader's user asks.
+- `iced_widget`: `operate` of the button, checkbox, toggler, radio, sliders,
+  progress bar, pick list, menu, text input, text editor, rich text and
+  tooltip says what each is with `scramble_spoken::tell`. Other operations see
+  no difference.
+- `winit/src/platform_impl/android/mod.rs`: a finger exploring for a screen
+  reader goes on to the window's view, where AccessKit answers it.
+
+**Updating:** put the same calls in the new version, or drop them once iced
+has its own accessibility support.
+
 ## Android: iced_winit 0.14.1 and iced_widget
 
 `iced_winit` is a copy of the crates.io release with its `src/` from

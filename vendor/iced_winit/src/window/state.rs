@@ -83,6 +83,10 @@ where
         }
     }
 
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
     pub fn viewport(&self) -> &Viewport {
         &self.viewport
     }

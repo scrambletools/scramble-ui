@@ -16,6 +16,8 @@ use crate::core::{
 use crate::core::{Element, Shell, Widget};
 use crate::scrollable::{self, Scrollable};
 
+use scramble_spoken::{Meaning, Role};
+
 /// A list of selectable options.
 pub struct Menu<
     'a,
@@ -280,6 +282,15 @@ where
         })
     }
 
+    fn operate(
+        &mut self,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn crate::core::widget::Operation,
+    ) {
+        self.list.operate(self.tree, layout, renderer, operation);
+    }
+
     fn update(
         &mut self,
         event: &Event,
@@ -408,6 +419,35 @@ where
         };
 
         layout::Node::new(size)
+    }
+
+    fn operate(
+        &mut self,
+        _tree: &mut Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn crate::core::widget::Operation,
+    ) {
+        if !scramble_spoken::is_listening(operation) {
+            return;
+        }
+
+        let bounds = layout.bounds();
+        let height = bounds.height / self.options.len().max(1) as f32;
+
+        for (index, option) in self.options.iter().enumerate() {
+            let bounds = Rectangle {
+                y: bounds.y + height * index as f32,
+                height,
+                ..bounds
+            };
+
+            scramble_spoken::tell(operation, bounds, || {
+                Meaning::new(Role::Item)
+                    .label(option.to_string())
+                    .selected(*self.hovered_option == Some(index))
+            });
+        }
     }
 
     fn update(

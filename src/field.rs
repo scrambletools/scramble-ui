@@ -16,6 +16,8 @@ use iced::mouse::{self, Cursor};
 use iced::widget::text_input;
 use iced::{Element, Event, Length, Rectangle, Size, Theme, Vector};
 
+use super::spoken::{self, Meaning, Role};
+
 type Paragraph = <iced::Renderer as iced::advanced::text::Renderer>::Paragraph;
 
 /// A field and its label in its three places. `field` is the text input,
@@ -122,10 +124,24 @@ impl<'a, Message: 'a> Widget<Message, Theme, iced::Renderer> for Labelled<'a, Me
         renderer: &iced::Renderer,
         operation: &mut dyn Operation,
     ) {
-        let field = layout.children().next().expect("field layout");
-        self.field
-            .as_widget_mut()
-            .operate(&mut tree.children[0], field, renderer, operation);
+        let mut layouts = layout.children();
+        let field = layouts.next().expect("field layout");
+        if spoken::is_listening(operation) {
+            let mut name = spoken::Words::default();
+            self.resting.as_widget_mut().operate(
+                &mut tree.children[3],
+                layouts.nth(2).expect("label layout"),
+                renderer,
+                &mut name,
+            );
+            let mut meaning = Meaning::of(Role::Field, Some(&name.finish()));
+            operation.custom(None, field.bounds(), &mut meaning);
+        }
+        operation.traverse(&mut |operation| {
+            self.field
+                .as_widget_mut()
+                .operate(&mut tree.children[0], field, renderer, operation);
+        });
     }
 
     fn update(

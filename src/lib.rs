@@ -33,6 +33,7 @@ pub use button::{button, icon_button, with_icon};
 pub use font::{Type, aligned, aligned_to, styled};
 pub use icon::{Icon, icon};
 pub use scheme::Scheme;
+pub use scramble_spoken as spoken;
 
 /// A message from a panel the app puts in a window's side, such as the
 /// assistant, carried through the window's own messages untouched for the

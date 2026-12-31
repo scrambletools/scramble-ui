@@ -10,7 +10,7 @@ include = ["src/**", "assets/**", "android/java/**", "LICENSE-*", "README.md"]
 exclude = ["vendor"]
 
 [workspace]
-members = ["update"]
+members = ["spoken", "update"]
 exclude = ["android/sample", "vendor"]
 
 [lints.rust]
@@ -22,6 +22,7 @@ all = { level = "warn", priority = -1 }
 [dependencies]
 iced = { version = "0.14", features = ["advanced", "image-without-codecs"] }
 material-colors = { version = "0.4", default-features = false, features = ["std"] }
+scramble-spoken = { path = "spoken" }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 # The `update` feature, see docs/UPDATES.md.

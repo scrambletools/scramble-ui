@@ -37,6 +37,18 @@
 
             <meta-data android:name="android.app.lib_name" android:value="scramble_sample" />
         </activity>
+
+        <service
+            android:name=".Reader"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/reader" />
+        </service>
     </application>
 
 </manifest>

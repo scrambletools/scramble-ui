@@ -77,6 +77,9 @@ version = "0.2"
 version = "0.18"
 optional = true
 
+[dependencies.scramble-spoken]
+path = "../../spoken"
+
 [dependencies.pulldown-cmark]
 version = "0.12"
 optional = true

@@ -471,6 +471,29 @@ where
         operation: &mut dyn widget::Operation,
     ) {
         operation.container(None, layout.bounds());
+
+        if scramble_spoken::is_listening(operation) {
+            let mut tree = widget::Tree::new(&self.tooltip);
+            let tooltip = self.tooltip.as_widget_mut();
+            let node = tooltip.layout(
+                &mut tree,
+                renderer,
+                &layout::Limits::new(Size::ZERO, Size::INFINITE),
+            );
+            let mut words = scramble_spoken::Words::default();
+            tooltip.operate(
+                &mut tree,
+                Layout::new(&node),
+                renderer,
+                &mut words,
+            );
+            operation.custom(
+                None,
+                layout.bounds(),
+                &mut scramble_spoken::Meaning::hint(words.finish()),
+            );
+        }
+
         operation.traverse(&mut |operation| {
             self.content.as_widget_mut().operate(
                 &mut tree.children[0],

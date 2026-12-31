@@ -252,6 +252,36 @@ if [ "${ANDROID_API:-35}" -ge 29 ]; then
     colored
 fi
 
+echo "== a screen reader"
+ask_reader() { "$adb" shell "am broadcast -a tools.scramble.sample.READ $1" >/dev/null; }
+touches() { "$adb" emu event mouse "$1" "$2" 0 1 >/dev/null; sleep "$3"; "$adb" emu event mouse "$1" "$2" 0 0 >/dev/null; }
+listen
+"$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
+"$adb" shell settings put secure accessibility_enabled 1
+hears 'reader ready'
+ask_reader ""
+sleep 2
+listen
+ask_reader ""
+hears 'reads Type here, android.widget.EditText.* editable'
+hears 'reads Keep a secret, android.widget.Button clickable'
+listen
+ask_reader "--es name 'Keep a secret' --ez press true"
+hears 'pressed Keep a secret true'
+hears 'secrets good'
+spot=$(said | sed -n 's/^found Keep a secret //p' | head -1)
+listen
+# shellcheck disable=SC2086
+touches $spot 1
+hears 'hovers Keep a secret'
+sleep 1
+# shellcheck disable=SC2086
+{ touches $spot 0; touches $spot 0; }
+hears 'secrets good'
+shot reader
+"$adb" shell settings delete secure enabled_accessibility_services
+"$adb" shell settings put secure accessibility_enabled 0
+
 echo "== leaving"
 act link
 hears 'link Ok'

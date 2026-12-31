@@ -18,6 +18,7 @@ use iced::{
 use super::font::Type;
 use super::icon::{self, Icon};
 use super::motion::{Motion, Spring};
+use super::spoken::{self, Meaning, Role};
 use super::{Scheme, elevation, state_layer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,6 +134,10 @@ pub struct Button<'a, Message> {
     width: Length,
     height: Option<f32>,
     on_press: Option<Message>,
+    /// What a screen reader calls it, when its content does not say.
+    name: Option<String>,
+    /// Shown as picked by its content, such as a check mark.
+    marked: Option<bool>,
 }
 
 /// A button with a text label.
@@ -180,6 +185,8 @@ impl<'a, Message: Clone + 'a> Button<'a, Message> {
             width: Length::Shrink,
             height: None,
             on_press: None,
+            name: None,
+            marked: None,
         }
     }
 
@@ -218,6 +225,8 @@ impl<'a, Message: Clone + 'a> Button<'a, Message> {
                 height: self.height.unwrap_or(self.size.height()),
             },
             on_press: self.on_press,
+            name: self.name,
+            marked: self.marked,
         }
     }
 
@@ -272,6 +281,17 @@ impl<'a, Message: Clone + 'a> Button<'a, Message> {
         self
     }
 
+    /// What a screen reader calls the button, for one that shows no text and has no tooltip.
+    pub fn named(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    pub(crate) fn marked(mut self, marked: bool) -> Self {
+        self.marked = Some(marked);
+        self
+    }
+
     pub fn on_press(mut self, message: Message) -> Self {
         self.on_press = Some(message);
         self
@@ -301,11 +321,31 @@ struct Built<'a, Message> {
     content: Element<'a, Message>,
     look: Look,
     on_press: Option<Message>,
+    name: Option<String>,
+    marked: Option<bool>,
 }
 
 impl<Message> Built<'_, Message> {
     fn enabled(&self) -> bool {
         self.on_press.is_some()
+    }
+
+    fn meaning(&self) -> Meaning {
+        let role = if self.look.kind == Kind::Tab {
+            Role::Tab
+        } else {
+            Role::Button
+        };
+        // A row that is not picked is an ordinary button, not one that is off.
+        let selected = self
+            .look
+            .selected
+            .filter(|selected| *selected || self.look.kind != Kind::Row);
+        let meaning = Meaning::of(role, self.name.as_deref()).enabled(self.enabled());
+        match self.marked.or(selected) {
+            Some(selected) => meaning.selected(selected),
+            None => meaning,
+        }
     }
 }
 
@@ -535,6 +575,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, iced::Renderer> for Built<'
             operation.focusable(None, layout.bounds(), state);
         }
         operation.container(None, layout.bounds());
+        spoken::tell_around(operation, layout.bounds(), || self.meaning());
         operation.traverse(&mut |operation| {
             self.content.as_widget_mut().operate(
                 &mut tree.children[0],

@@ -35,6 +35,8 @@ pub mod android;
 
 mod error;
 mod proxy;
+#[cfg(not(target_arch = "wasm32"))]
+mod reader;
 mod window;
 
 pub use clipboard::Clipboard;
@@ -152,6 +154,16 @@ where
     let (control_sender, control_receiver) = mpsc::unbounded();
     #[cfg(target_os = "android")]
     let deferred_control_sender = control_sender.clone();
+    #[cfg(not(target_arch = "wasm32"))]
+    let wake: Arc<dyn Fn() + Send + Sync> = {
+        let proxy = proxy.clone();
+
+        Arc::new(move || {
+            proxy.send_action(Action::Window(
+                runtime::window::Action::RedrawAll,
+            ));
+        })
+    };
     let (system_theme_sender, system_theme_receiver) = oneshot::channel();
 
     let instance = Box::pin(run_instance::<P>(
@@ -178,6 +190,9 @@ where
         error: Option<Error>,
         system_theme: Option<oneshot::Sender<theme::Mode>>,
 
+        #[cfg(not(target_arch = "wasm32"))]
+        wake: Arc<dyn Fn() + Send + Sync>,
+
         #[cfg(target_arch = "wasm32")]
         canvas: Option<web_sys::HtmlCanvasElement>,
 
@@ -198,6 +213,9 @@ where
         receiver: control_receiver,
         error: None,
         system_theme: Some(system_theme_sender),
+
+        #[cfg(not(target_arch = "wasm32"))]
+        wake,
 
         #[cfg(target_arch = "wasm32")]
         canvas: None,
@@ -472,11 +490,20 @@ where
                                     };
                                 }
 
+                                #[cfg(not(target_arch = "wasm32"))]
+                                let reader = reader::Reader::new(
+                                    event_loop,
+                                    &window,
+                                    self.wake.clone(),
+                                );
+
                                 self.process_event(
                                     event_loop,
                                     Event::WindowCreated {
                                         id,
                                         window: Arc::new(window),
+                                        #[cfg(not(target_arch = "wasm32"))]
+                                        reader,
                                         exit_on_close_request,
                                         make_visible: visible,
                                         on_open,
@@ -543,6 +570,8 @@ enum Event<Message: 'static> {
     WindowCreated {
         id: window::Id,
         window: Arc<winit::window::Window>,
+        #[cfg(not(target_arch = "wasm32"))]
+        reader: reader::Reader,
         exit_on_close_request: bool,
         make_visible: bool,
         on_open: oneshot::Sender<window::Id>,
@@ -655,6 +684,8 @@ async fn run_instance<P>(
             Event::WindowCreated {
                 id,
                 window,
+                #[cfg(not(target_arch = "wasm32"))]
+                reader,
                 exit_on_close_request,
                 make_visible,
                 on_open,
@@ -752,6 +783,8 @@ async fn run_instance<P>(
                         .expect("Compositor must be initialized"),
                     exit_on_close_request,
                     system_theme,
+                    #[cfg(not(target_arch = "wasm32"))]
+                    reader,
                 );
 
                 window.raw.set_theme(conversion::window_theme(
@@ -1084,6 +1117,28 @@ async fn run_instance<P>(
                         );
                         draw_span.finish();
 
+                        // READER: what was just drawn is what a screen reader tells of.
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if window.reader.is_listening() {
+                            let mut listener =
+                                scramble_spoken::Listener::default();
+
+                            interface.operate(&window.renderer, &mut listener);
+
+                            window.reader.tell(
+                                window.state.title().to_owned(),
+                                listener,
+                                logical_size,
+                                window.state.scale_factor(),
+                            );
+
+                            if window.reader.is_asked() {
+                                proxy.send_action(Action::Window(
+                                    runtime::window::Action::RedrawAll,
+                                ));
+                            }
+                        }
+
                         if let user_interface::State::Updated {
                             redraw_request,
                             input_method,
@@ -1217,6 +1272,9 @@ async fn run_instance<P>(
                             continue;
                         };
 
+                        #[cfg(not(target_arch = "wasm32"))]
+                        window.reader.process_event(&window.raw, &window_event);
+
                         match window_event {
                             winit::event::WindowEvent::Resized(_) => {
                                 window.raw.request_redraw();
@@ -1308,14 +1366,74 @@ async fn run_instance<P>(
                             actions = 0;
                         }
 
+                        let mut uis_stale = false;
+
+                        // READER: what a screen reader's user asked for.
+                        #[cfg(not(target_arch = "wasm32"))]
+                        for (id, window) in window_manager.iter_mut() {
+                            let Some(step) = window
+                                .reader
+                                .next_step(window.state.logical_size())
+                            else {
+                                continue;
+                            };
+
+                            let interface = user_interfaces
+                                .get_mut(&id)
+                                .expect("Get user interface");
+
+                            match step {
+                                reader::Step::Reveal(mut reveal) => {
+                                    interface.operate(
+                                        &window.renderer,
+                                        &mut reveal,
+                                    );
+                                }
+                                reader::Step::Act(at, asked) => {
+                                    let (state, _) = interface.update(
+                                        &asked,
+                                        mouse::Cursor::Available(at),
+                                        &mut window.renderer,
+                                        &mut clipboard,
+                                        &mut messages,
+                                    );
+
+                                    uis_stale |= matches!(
+                                        state,
+                                        user_interface::State::Outdated
+                                    );
+
+                                    events.push((
+                                        id,
+                                        core::Event::Mouse(
+                                            match window
+                                                .state
+                                                .cursor()
+                                                .position()
+                                            {
+                                                Some(position) => {
+                                                    mouse::Event::CursorMoved {
+                                                        position,
+                                                    }
+                                                }
+                                                None => mouse::Event::CursorLeft,
+                                            },
+                                        ),
+                                    ));
+                                }
+                            }
+
+                            window.raw.request_redraw();
+                        }
+
                         if events.is_empty()
                             && messages.is_empty()
+                            && !uis_stale
                             && window_manager.is_idle()
                         {
                             continue;
                         }
 
-                        let mut uis_stale = false;
                         // TOUCH: cursor-left events for windows whose last finger was lifted, handled in the next round.
                         let mut fingers_lifted = Vec::new();
 

@@ -31,6 +31,8 @@ use crate::core::{
     Rectangle, Shadow, Shell, Size, Theme, Vector, Widget,
 };
 
+use scramble_spoken::{Meaning, Role};
+
 /// A generic widget that produces a message when pressed.
 ///
 /// # Example
@@ -262,6 +264,9 @@ where
         operation: &mut dyn Operation,
     ) {
         operation.container(None, layout.bounds());
+        scramble_spoken::tell_around(operation, layout.bounds(), || {
+            Meaning::new(Role::Button).enabled(self.on_press.is_some())
+        });
         operation.traverse(&mut |operation| {
             self.content.as_widget_mut().operate(
                 &mut tree.children[0],

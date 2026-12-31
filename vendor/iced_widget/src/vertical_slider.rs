@@ -48,6 +48,8 @@ use crate::core::{
     Size, Widget,
 };
 
+use scramble_spoken::{Meaning, Role};
+
 /// An vertical bar and a handle that selects a single value from a range of
 /// values.
 ///
@@ -243,6 +245,22 @@ where
         limits: &layout::Limits,
     ) -> layout::Node {
         layout::atomic(limits, self.width, self.height)
+    }
+
+    fn operate(
+        &mut self,
+        _tree: &mut Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn crate::core::widget::Operation,
+    ) {
+        scramble_spoken::tell(operation, layout.bounds(), || {
+            Meaning::new(Role::Slider).level(
+                self.value.into(),
+                (*self.range.start()).into(),
+                (*self.range.end()).into(),
+            )
+        });
     }
 
     fn update(

@@ -1,0 +1,49 @@
+name: Screen readers
+
+on:
+  push:
+    branches: [main, screen-readers]
+    paths: ["src/**", "spoken/**", "examples/spoken.rs", "scripts/spoken.*", "tests/spoken.rs", "vendor/iced_winit/**", "vendor/iced_widget/**", "vendor/winit/**", ".github/workflows/spoken.yml", "Cargo.toml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spoken-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y at-spi2-core gir1.2-atspi-2.0 python3-gi xvfb libxkbcommon-x11-0 mesa-vulkan-drivers
+      - run: cargo test --test spoken
+      - run: cargo build --example spoken
+      - run: timeout 120 dbus-run-session -- xvfb-run -a /usr/bin/python3 scripts/spoken.py target/debug/examples/spoken
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --example spoken
+      - shell: powershell
+        timeout-minutes: 5
+        run: scripts/spoken.ps1 target/debug/examples/spoken.exe
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --example spoken
+      - timeout-minutes: 5
+        run: swift scripts/spoken.swift target/debug/examples/spoken

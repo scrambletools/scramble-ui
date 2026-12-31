@@ -46,6 +46,8 @@ use crate::core::{
     Pixels, Rectangle, Shell, Size, Theme, Widget,
 };
 
+use scramble_spoken::{Meaning, Role};
+
 /// A box that can be checked.
 ///
 /// # Example
@@ -468,7 +470,13 @@ where
         _renderer: &Renderer,
         operation: &mut dyn widget::Operation,
     ) {
-        if let Some(label) = self.label.as_deref() {
+        if scramble_spoken::is_listening(operation) {
+            scramble_spoken::tell(operation, layout.bounds(), || {
+                Meaning::of(Role::Checkbox, self.label.as_deref())
+                    .enabled(self.on_toggle.is_some())
+                    .selected(self.is_checked)
+            });
+        } else if let Some(label) = self.label.as_deref() {
             operation.text(None, layout.bounds(), label);
         }
     }

@@ -26,6 +26,7 @@ components' own labels in the app's language with
 `scramble_ui::labels::set`.
 
 Android and touch are in [docs/ANDROID.md](docs/ANDROID.md).
+Screen readers are in [docs/SCREEN_READERS.md](docs/SCREEN_READERS.md).
 Which code belongs here, in scramble-media or in an app is in [docs/STRUCTURE.md](docs/STRUCTURE.md).
 
 ## Patches, and how they go away

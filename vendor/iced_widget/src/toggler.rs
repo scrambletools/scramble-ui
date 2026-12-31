@@ -45,6 +45,8 @@ use crate::core::{
     Pixels, Rectangle, Shell, Size, Theme, Widget,
 };
 
+use scramble_spoken::{Meaning, Role};
+
 /// A toggler widget.
 ///
 /// # Example
@@ -313,6 +315,20 @@ where
                 }
             },
         )
+    }
+
+    fn operate(
+        &mut self,
+        _tree: &mut Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn widget::Operation,
+    ) {
+        scramble_spoken::tell(operation, layout.bounds(), || {
+            Meaning::of(Role::Switch, self.label.as_deref())
+                .enabled(self.on_toggle.is_some())
+                .selected(self.is_toggled)
+        });
     }
 
     fn update(

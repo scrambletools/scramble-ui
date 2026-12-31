@@ -62,6 +62,8 @@ use crate::core::{
     Widget,
 };
 
+use scramble_spoken::{Meaning, Role};
+
 /// A field that can be filled with text.
 ///
 /// # Example
@@ -738,6 +740,22 @@ where
 
         operation.text_input(self.id.as_ref(), layout.bounds(), state);
         operation.focusable(self.id.as_ref(), layout.bounds(), state);
+        scramble_spoken::tell(operation, layout.bounds(), || {
+            let role = if self.is_secure {
+                Role::Password
+            } else {
+                Role::Field
+            };
+            let value = if self.is_secure {
+                String::new()
+            } else {
+                self.value.to_string()
+            };
+
+            Meaning::of(role, Some(&self.placeholder))
+                .value(value)
+                .enabled(self.on_input.is_some())
+        });
     }
 
     fn update(

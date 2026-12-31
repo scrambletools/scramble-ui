@@ -27,6 +27,7 @@ use iced::{
 use super::button::Size as Height;
 use super::font::{self, Type};
 use super::icon::Icon;
+use super::spoken::{self, Meaning, Role};
 use super::{Scheme, component, dir, faded, shape, state_layer};
 
 const GAP: f32 = 4.0;
@@ -439,6 +440,7 @@ impl<'a, Message: Clone + 'a> From<Dropdown<Message>> for Element<'a, Message> {
             detail: dropdown.detail,
             selected: dropdown.selected,
             open: dropdown.open,
+            name: dropdown.tip.clone(),
             menu,
         });
         // A tooltip would cover the top of a menu the app holds open.
@@ -675,6 +677,8 @@ struct DropdownWidget<'a, Message> {
     detail: Option<String>,
     selected: bool,
     open: Option<(bool, OnToggle<Message>)>,
+    /// What a screen reader calls it.
+    name: Option<String>,
     menu: Element<'a, Pick<Message>>,
 }
 
@@ -684,6 +688,21 @@ impl<Message> DropdownWidget<'_, Message> {
             Some((open, _)) => *open,
             None => state.open,
         }
+    }
+
+    fn meaning(&self) -> Meaning {
+        let (role, name, value) = if self.value && !self.placeholder {
+            (Role::Choice, self.name.as_deref(), self.label.as_str())
+        } else if self.value {
+            let name = self.name.as_deref().or(Some(&self.label));
+            (Role::Choice, name, "")
+        } else {
+            let name = Some(self.label.as_str()).filter(|label| !label.is_empty());
+            (Role::Button, name.or(self.name.as_deref()), "")
+        };
+        let detail = self.detail.as_deref().unwrap_or_default();
+        let value = [value, detail].join(" ");
+        Meaning::of(role, name).value(value.trim())
     }
 }
 
@@ -823,12 +842,15 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, iced::Renderer>
 
     fn operate(
         &mut self,
-        _tree: &mut Tree,
+        tree: &mut Tree,
         layout: Layout<'_>,
         _renderer: &iced::Renderer,
         operation: &mut dyn Operation,
     ) {
-        if self.glyph.is_none() {
+        if spoken::is_listening(operation) {
+            let open = self.is_open(tree.state.downcast_ref());
+            spoken::tell(operation, layout.bounds(), || self.meaning().open(open));
+        } else if self.glyph.is_none() {
             operation.text(None, layout.bounds(), &self.label);
         }
     }

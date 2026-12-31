@@ -60,6 +60,8 @@ use std::ops;
 use std::ops::DerefMut;
 use std::sync::Arc;
 
+use scramble_spoken::{Meaning, Role};
+
 pub use text::editor::{
     Action, Cursor, Edit, Line, LineEnding, Motion, Position, Selection,
 };
@@ -1307,6 +1309,11 @@ where
         let state = tree.state.downcast_mut::<State<Highlighter>>();
 
         operation.focusable(self.id.as_ref(), layout.bounds(), state);
+        scramble_spoken::tell(operation, layout.bounds(), || {
+            Meaning::of(Role::Editor, self.placeholder.as_deref())
+                .value(self.content.text())
+                .enabled(self.on_edit.is_some())
+        });
     }
 }
 

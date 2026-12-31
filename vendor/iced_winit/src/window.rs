@@ -56,6 +56,7 @@ where
         compositor: &mut C,
         exit_on_close_request: bool,
         system_theme: theme::Mode,
+        #[cfg(not(target_arch = "wasm32"))] reader: crate::reader::Reader,
     ) -> &mut Window<P, C> {
         let state = State::new(program, id, &window, system_theme);
         let surface_size = state.physical_size();
@@ -82,6 +83,8 @@ where
                 redraw_at: None,
                 preedit: None,
                 ime_state: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                reader,
                 #[cfg(target_os = "android")]
                 reshow_keyboard: false,
                 #[cfg(target_os = "android")]
@@ -178,6 +181,8 @@ where
     pub redraw_at: Option<Instant>,
     preedit: Option<Preedit<P::Renderer>>,
     ime_state: Option<(Rectangle, input_method::Purpose)>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub reader: crate::reader::Reader,
     #[cfg(target_os = "android")]
     reshow_keyboard: bool,
     /// ANDROID: the window gave its focus to a system window, e.g. the keyboard's language picker.

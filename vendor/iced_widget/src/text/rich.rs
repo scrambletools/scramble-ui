@@ -250,6 +250,26 @@ where
         )
     }
 
+    fn operate(
+        &mut self,
+        _tree: &mut Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn crate::core::widget::Operation,
+    ) {
+        if scramble_spoken::is_listening(operation) {
+            let text: String = self
+                .spans
+                .as_ref()
+                .as_ref()
+                .iter()
+                .map(|span| span.text.as_ref())
+                .collect();
+
+            operation.text(None, layout.bounds(), &text);
+        }
+    }
+
     fn draw(
         &self,
         tree: &Tree,

@@ -1,0 +1,17 @@
+[package]
+name = "scramble-spoken"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+description = "What an iced interface says to a screen reader, and what the reader asks of it"
+repository = "https://github.com/scrambletools/scramble-ui"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[dependencies]
+iced_core = { version = "0.14", features = ["advanced"] }

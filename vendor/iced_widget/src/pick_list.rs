@@ -80,6 +80,8 @@ use crate::overlay::menu::{self, Menu};
 use std::borrow::Borrow;
 use std::f32;
 
+use scramble_spoken::{Meaning, Role};
+
 /// A widget for selecting a single value from a list of options.
 ///
 /// # Example
@@ -442,6 +444,24 @@ where
         };
 
         layout::Node::new(size)
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn crate::core::widget::Operation,
+    ) {
+        let state = tree.state.downcast_ref::<State<Renderer::Paragraph>>();
+
+        scramble_spoken::tell(operation, layout.bounds(), || {
+            let selected = self.selected.as_ref().map(Borrow::borrow);
+
+            Meaning::of(Role::Choice, self.placeholder.as_deref())
+                .value(selected.map(ToString::to_string).unwrap_or_default())
+                .open(state.is_open)
+        });
     }
 
     fn update(
