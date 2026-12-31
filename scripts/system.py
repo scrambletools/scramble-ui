@@ -140,11 +140,18 @@ $.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObjectUserIn
     for on in ["true", "false", "true"]:
         dark(on)
         sees(f"dark {on}", lambda line: f"dark: Some({on})" in line)
-    for number in [1, 4]:
+    for number in [1, 3]:
         before = accent(said[-1])
         run("defaults", "write", "-g", "AppleAccentColor", "-int", str(number))
+        time.sleep(1)
         post("AppleColorPreferencesChangedNotification")
-        sees(f"accent color {number}", lambda line: accent(line) != before)
+        sees(f"accent color {number}", lambda line: accent(line) != before, 5)
+        fresh = subprocess.Popen([example("look")], stdout=subprocess.PIPE, text=True)
+        print("a new process:", fresh.stdout.readline(), flush=True)
+        fresh.kill()
+    dark("false")
+    sees("dark again", lambda line: "dark: Some(false)" in line)
+    print(run("sw_vers"), run("defaults", "read", "-g"))
 
     apps = os.path.expanduser("~/Applications")
     os.makedirs(apps, exist_ok=True)
