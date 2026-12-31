@@ -5,6 +5,11 @@ scramble-ui runs an iced app on Android 9 and later, on `arm64-v8a` and
 `scramble_ui::touch` what fingers do. `android/sample` is a whole app that
 uses all of it; copy from it.
 
+There is no Java. Everything Android lets Rust do is Rust. Two short Kotlin
+files in `android/kotlin` pass on what Android tells only to a class: the
+activity and the keyboard's view. They do without Kotlin's own library, so
+they add about 13 KB to an app.
+
 ## What is shared and what is the app's
 
 | Shared here | Each app's own |
@@ -31,13 +36,6 @@ Apps that play or record media also use scramble-media, whose
    iced_winit = { git = "https://github.com/scrambletools/scramble-ui", rev = "…" }
    winit = { git = "https://github.com/scrambletools/scramble-ui", rev = "…" }
    android-activity = { git = "https://github.com/Santuzius/android-activity", tag = "iced_android-v0.1.2" }
-
-   [patch."https://github.com/Santuzius/iced"]
-   iced_core = "0.14"
-   iced_futures = "0.14"
-   iced_runtime = "0.14"
-   iced_widget = { git = "https://github.com/scrambletools/scramble-ui", rev = "…" }
-   iced_winit = { git = "https://github.com/scrambletools/scramble-ui", rev = "…" }
    ```
 
    An app with its own copy of winit needs this copy's change to
@@ -60,8 +58,11 @@ Apps that play or record media also use scramble-media, whose
    `start` comes first: it sets `HOME`, `TMPDIR` and `SSL_CERT_FILE`.
    Add `mobile::fonts()` to the fonts iced starts with.
 
-3. **Gradle.** Copy `android/sample`'s files. `app/build.gradle` sets
-   `ext.cargoManifest` and applies this repository's `android/app.gradle`.
+3. **Gradle.** Copy `android/sample`'s files. They take Kotlin's plugin.
+   `app/build.gradle` sets `ext.cargoManifest` and applies this repository's
+   `android/app.gradle`, which leaves Kotlin's library out. An app with
+   Kotlin of its own that needs the library adds it as a dependency and
+   clears that exclusion.
    An app that takes scramble-ui from git finds it with `cargo metadata`:
 
    ```groovy
@@ -78,7 +79,24 @@ Apps that play or record media also use scramble-media, whose
    in `android.app.lib_name`. `VIEW` and `SEND` filters say which files the
    app takes. A permission the app asks for must be listed.
 
-5. **Building.** `android/cargo.sh arm64-v8a build --release` runs cargo
+5. **An older name.** A home screen's shortcuts keep the name of the activity
+   an app had before. Give that name to an `activity-alias` whose
+   `targetActivity` is `tools.scramble.ui.ScrambleActivity`, as the sample
+   does:
+
+   - Android reads `android.app.lib_name` from the name an app is started
+     by, so the alias has its own `meta-data` with it.
+   - An alias has its own intent filters and `android:exported="true"`. Put
+     the launcher's filter and those for opening files only on the alias, or
+     the app shows twice.
+   - Icon, label, theme, launch mode and `configChanges` stay on the real
+     activity.
+   - Code that opens the app, such as a notification's, names the alias.
+   - Before shipping, install the last version in an emulator, add a
+     shortcut to the home screen and update. The shortcut, a file and the
+     notification must each still open the app.
+
+6. **Building.** `android/cargo.sh arm64-v8a build --release` runs cargo
    with the NDK's tools. The library goes in
    `app/src/main/jniLibs/arm64-v8a`. Use NDK r28 or later, for 16 KB pages.
 
@@ -103,6 +121,8 @@ Apps that play or record media also use scramble-media, whose
   loses what it kept.
 - `desktop::accent_color`, `accent_changes`, `animations_enabled` and
   `open_uri` work here as elsewhere.
+- `Gestures` also has the pinches of a trackpad. `scramble_ui::pinch::area`
+  is for a page that otherwise works as usual.
 - With scramble-media, after `start`:
 
   ```rust
@@ -114,7 +134,7 @@ Apps that play or record media also use scramble-media, whose
 
   Give each file's name to `scramble_media::android::set_name`, and each
   `Event::Turned` to `set_display_rotation`.
-- `mobile::java` also helps an app call Java classes of its own.
+- `mobile::java` helps an app call Android, or classes of its own.
 
 Off Android all of this compiles. Pickers and secrets return an error, and
 the rest does nothing.

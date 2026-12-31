@@ -99,9 +99,38 @@ struct State {
     fingers: Vec<(Finger, Point)>,
     /// The content lost its finger, and hears of none until all are gone.
     taken: bool,
+    steps: Steps,
+}
+
+/// The steps of the pinch under way.
+#[derive(Debug, Default)]
+pub(crate) struct Steps {
     /// The middle at the step before, and when that was.
     last: Option<(Point, Instant)>,
     told: bool,
+}
+
+impl Steps {
+    pub(crate) fn step(&mut self, factor: f32, middle: Point, bounds: Rectangle) -> Pinch {
+        let before = self.last.replace((middle, Instant::now()));
+        self.told = true;
+        Pinch {
+            factor,
+            around: middle - Vector::new(bounds.x, bounds.y),
+            moved: before.map_or(Vector::ZERO, |(before, _)| middle - before),
+        }
+    }
+
+    /// When a pinch without fingers ends, if there is one.
+    pub(crate) fn due(&self) -> Option<Instant> {
+        self.last.map(|(_, when)| when + PAUSE)
+    }
+
+    /// Whether there was a pinch that anyone was told of.
+    pub(crate) fn end(&mut self) -> bool {
+        self.last = None;
+        std::mem::take(&mut self.told)
+    }
 }
 
 impl State {
@@ -122,8 +151,10 @@ impl State {
                 if self.fingers.len() != 2 {
                     return quiet;
                 }
-                self.last = self.spread().map(|(middle, _)| (middle, Instant::now()));
-                self.told = false;
+                self.steps = Steps {
+                    last: self.spread().map(|(middle, _)| (middle, Instant::now())),
+                    told: false,
+                };
                 if std::mem::replace(&mut self.taken, true) {
                     Finds::Kept
                 } else {
@@ -171,27 +202,14 @@ impl State {
         Some((middle, a.distance(b)))
     }
 
-    fn step(&mut self, factor: f32, middle: Point, bounds: Rectangle) -> Pinch {
-        let before = self.last.replace((middle, Instant::now()));
-        self.told = true;
-        Pinch {
-            factor,
-            around: middle - Vector::new(bounds.x, bounds.y),
-            moved: before.map_or(Vector::ZERO, |(before, _)| middle - before),
-        }
-    }
-
-    /// When a pinch without fingers ends, if there is one.
     fn due(&self) -> Option<Instant> {
-        let (_, when) = self.last?;
-        (self.fingers.len() < 2).then_some(when + PAUSE)
+        self.steps.due().filter(|_| self.fingers.len() < 2)
     }
 }
 
 impl<Message> Area<'_, Message> {
     fn end(&self, state: &mut State, shell: &mut Shell<'_, Message>) {
-        state.last = None;
-        if std::mem::take(&mut state.told)
+        if state.steps.end()
             && let Some(on_end) = &self.on_end
         {
             shell.publish(on_end());
@@ -320,7 +338,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Area<'_, Message> {
         if let Some((factor, middle)) = step
             && let Some(on_pinch) = &self.on_pinch
         {
-            shell.publish(on_pinch(state.step(factor, middle, bounds)));
+            shell.publish(on_pinch(state.steps.step(factor, middle, bounds)));
             shell.capture_event();
         }
         if let Some(due) = state.due() {

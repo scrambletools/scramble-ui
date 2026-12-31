@@ -8,6 +8,8 @@ use iced::advanced::{Clipboard, Shell, mouse, overlay, renderer};
 use iced::touch::{self, Finger};
 use iced::{Element, Event, Length, Point, Rectangle, Size, Theme, Vector, window};
 
+use crate::pinch::{self, Steps};
+
 const SLOP: f32 = 8.0;
 const HOLD: Duration = Duration::from_millis(450);
 const DOUBLE_TAP: Duration = Duration::from_millis(300);
@@ -55,6 +57,8 @@ struct State {
     last_tap: Option<(Point, Instant)>,
     /// The way the scroll under way set out: across rather than down.
     across: bool,
+    /// A pinch from a trackpad or a host.
+    steps: Steps,
 }
 
 impl State {
@@ -282,12 +286,21 @@ fn mouse_events(
     Some((at, events.into_iter().map(Event::Mouse).collect()))
 }
 
-/// A finger, or the mouse's button as one.
+/// A finger, or the mouse's button as one, where the cursor is: only that counts how far the content is scrolled.
 fn finger(event: &Event, cursor: mouse::Cursor) -> Option<touch::Event> {
+    let at = cursor.land().position();
     match event {
-        Event::Touch(touch) => Some(*touch),
+        Event::Touch(touch) => {
+            let mut touch = *touch;
+            let (touch::Event::FingerPressed { position, .. }
+            | touch::Event::FingerMoved { position, .. }
+            | touch::Event::FingerLifted { position, .. }
+            | touch::Event::FingerLost { position, .. }) = &mut touch;
+            *position = at.unwrap_or(*position);
+            Some(touch)
+        }
         Event::Mouse(mouse) => {
-            let position = cursor.land().position()?;
+            let position = at?;
             match mouse {
                 mouse::Event::ButtonPressed(mouse::Button::Left) => {
                     Some(touch::Event::FingerPressed {
@@ -371,6 +384,9 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Gestures<'_, Message> {
         let bounds = layout.bounds();
         let inside = |point: Point| Point::new(point.x - bounds.x, point.y - bounds.y);
         let now = Instant::now();
+        if state.steps.due().is_some_and(|due| now >= due) && state.steps.end() {
+            shell.publish((self.on_gesture)(Gesture::Pinched));
+        }
         let content = self.content.as_widget_mut();
         let inner = &mut tree.children[0];
         let through = self.through;
@@ -398,7 +414,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Gestures<'_, Message> {
         if let Some(touch) = finger(event, cursor) {
             let gestures = match touch {
                 touch::Event::FingerPressed { id, position } => {
-                    if !bounds.contains(position) {
+                    if !cursor.is_over(bounds) {
                         return;
                     }
                     state.pressed(id, inside(position), now);
@@ -444,6 +460,24 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Gestures<'_, Message> {
             shell,
             viewport,
         );
+        let state = tree.state.downcast_mut::<State>();
+        let step = pinch::factor(event)
+            .filter(|_| !shell.is_event_captured())
+            .zip(cursor.position_over(bounds));
+        if let Some((factor, middle)) = step {
+            let pinch = state.steps.step(factor, middle, bounds);
+            if pinch.moved != Vector::ZERO {
+                shell.publish((self.on_gesture)(Gesture::Scroll(-pinch.moved)));
+            }
+            shell.publish((self.on_gesture)(Gesture::Pinch {
+                factor,
+                around: pinch.around,
+            }));
+            shell.capture_event();
+        }
+        if let Some(due) = state.steps.due() {
+            shell.request_redraw_at(window::RedrawRequest::At(due));
+        }
     }
 
     fn draw(
@@ -596,6 +630,60 @@ mod tests {
             vec![Gesture::HoldMove(to)]
         );
         assert_eq!(state.lifted(A, to, after(start, 520)), None);
+    }
+
+    #[test]
+    fn a_trackpads_pinch_is_a_gesture_too() {
+        let content = Gestures::new(iced::widget::space().width(200).height(200), |gesture| {
+            gesture
+        });
+        let mut ui = iced_test::simulator(content);
+        for x in [50.0, 60.0] {
+            ui.point_at(Point::new(x, 50.0));
+            let _ = ui.simulate([pinch::event(2.0)]);
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        let redraw = window::Event::RedrawRequested(Instant::now());
+        let _ = ui.simulate([Event::Window(redraw)]);
+        let pinch = |x| Gesture::Pinch {
+            factor: 2.0,
+            around: Point::new(x, 50.0),
+        };
+        assert_eq!(
+            ui.into_messages().collect::<Vec<_>>(),
+            [
+                pinch(50.0),
+                Gesture::Scroll(Vector::new(-10.0, 0.0)),
+                pinch(60.0),
+                Gesture::Pinched,
+            ]
+        );
+    }
+
+    #[test]
+    fn fingers_are_found_where_the_page_is_scrolled() {
+        let content = Gestures::new(iced::widget::space().width(200).height(900), |gesture| {
+            gesture
+        });
+        let mut ui = iced_test::simulator(iced::widget::scrollable(content).height(200));
+        let at = Point::new(50.0, 50.0);
+        ui.point_at(at);
+        let delta = mouse::ScrollDelta::Pixels { x: 0.0, y: -300.0 };
+        let _ = ui.simulate([Event::Mouse(mouse::Event::WheelScrolled { delta })]);
+        let _ = ui.simulate([
+            Event::Touch(touch::Event::FingerPressed {
+                id: A,
+                position: at,
+            }),
+            Event::Touch(touch::Event::FingerLifted {
+                id: A,
+                position: at,
+            }),
+        ]);
+        assert_eq!(
+            ui.into_messages().collect::<Vec<_>>(),
+            [Gesture::Tap(Point::new(50.0, 350.0))]
+        );
     }
 
     #[test]

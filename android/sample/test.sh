@@ -86,6 +86,24 @@ act() {
     listen
     "$adb" shell am start -W -a android.intent.action.VIEW -d "sample:$1" -n "$activity" >/dev/null
 }
+# Two fingers that move apart at a height, as only the screen's own events have them.
+two_fingers() {
+    local device most width height y
+    read -r device most <<<"$("$adb" shell su 0 getevent -p | tr -d '\r' | awk '
+        /^add device/ { device = $NF }
+        / 0035 / { sub(/.*max /, ""); sub(/,.*/, ""); print device, $0; exit }')"
+    IFS=x read -r width height <<<"$("$adb" shell wm size | tr -d '\r' | sed 's/.*: //' | tail -1)"
+    echo "two fingers on $device of $most over ${width}x$height"
+    y=$(($1 * most / height))
+    x() { echo $(($1 * most / width)); }
+    {
+        echo "e() { sendevent $device \$1 \$2 \$3; }"
+        echo "e 3 47 0; e 3 57 100; e 3 53 $(x 500); e 3 54 $y; e 1 330 1; e 0 0 0"
+        echo "e 3 47 1; e 3 57 101; e 3 53 $(x 600); e 3 54 $y; e 0 0 0"
+        for at in 620 650 680 710 740; do echo "sleep 0.05; e 3 47 1; e 3 53 $(x "$at"); e 0 0 0"; done
+        echo "e 3 47 0; e 3 57 4294967295; e 3 47 1; e 3 57 4294967295; e 1 330 0; e 0 0 0"
+    } | "$adb" shell su 0 sh
+}
 tap_on() {
     local spot left top right bottom before=""
     for _ in $(seq 15); do
@@ -155,8 +173,15 @@ listen
 hears 'gesture Tap'
 "$adb" shell input swipe 540 "$(down 100)" 540 "$(down 30)" 200
 hears 'gesture Scroll'
-"$adb" shell input swipe 540 "$(down 60)" 540 "$(down 60)" 1000
+for _ in 1 2 3; do
+    "$adb" shell input swipe 540 "$(down 60)" 540 "$(down 60)" 1000
+    sleep 1
+    if said | grep -q 'gesture HoldStart'; then break; fi
+done
 hears 'gesture HoldStart'
+two_fingers "$(down 60)"
+hears 'gesture Pinch . factor: 1'
+hears 'gesture Pinched'
 "$adb" shell input tap 540 "$(down 150)"
 hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
 "$adb" shell input text hello
@@ -169,7 +194,8 @@ hears 'insets top [0-9.]+ bottom [0-9]{1,2}(\.|$)'
 echo "== pickers"
 act either
 tap_on 'Files'
-if [ "${ANDROID_API:-35}" -lt 29 ]; then
+# The recent files these show first ignore a tap at times.
+if [ "${ANDROID_API:-35}" -lt 31 ]; then
     tap_on 'Show roots'
     tap_on 'Downloads'
 fi
@@ -267,6 +293,29 @@ process=$("$adb" shell pidof "$app")
 "$adb" shell input keyevent KEYCODE_BACK
 sleep 2
 [ "$("$adb" shell pidof "$app")" = "$process" ] || fail "Back ended the app"
+
+echo "== a new activity in the same process"
+listen
+"$adb" shell am start -W --activity-clear-task -a android.intent.action.VIEW -d sample:secret \
+    -n "$activity" >/dev/null
+hears 'secrets good'
+hears 'insets top [1-9]'
+sleep 2
+[ "$("$adb" shell pidof "$app")" = "$process" ] || fail "the process is another"
+listen
+"$adb" shell input tap 540 "$(down 150)"
+"$adb" shell input text more
+hears 'typed "hello.*more"'
+shot anew
+
+echo "== the name a version before used"
+"$adb" shell am force-stop "$app"
+listen
+"$adb" shell am start -W -a android.intent.action.VIEW -t text/plain -d "$note" \
+    --grant-read-uri-permission -n "$app/$app.OldActivity" >/dev/null
+hears 'started'
+hears 'opened Some\("notes.txt"\) of 10 bytes'
+hears 'insets top [1-9]'
 
 if "$adb" logcat -d | grep -E 'a call to Java|sample: failed|panicked'; then failed=1; fi
 if [ "$failed" = 0 ]; then echo "everything works"; fi

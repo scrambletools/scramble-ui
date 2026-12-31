@@ -124,7 +124,11 @@ impl Typed {
     }
 
     fn is_between(&self, at: usize) -> bool {
-        at == self.text.len() || self.text.grapheme_indices(true).any(|(start, _)| start == at)
+        at == self.text.len()
+            || self
+                .text
+                .grapheme_indices(true)
+                .any(|(start, _)| start == at)
     }
 }
 
@@ -265,6 +269,7 @@ mod tests {
                                 let mut typed = Typed::new(parts.0, parts.1, parts.2, whole);
                                 let cursor = count(&to[..at]);
                                 let presses = typed.follow(to, cursor, cursor);
+                                assert_eq!(typed.text(), to);
                                 let (text, start, end) = play(&before, &presses);
                                 assert_eq!((text.as_str(), start, end), (to, at, at));
                                 assert_eq!(typed.selection(), (cursor, cursor));

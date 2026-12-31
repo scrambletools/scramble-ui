@@ -182,7 +182,9 @@ fn later(env: &mut JNIEnv, view: &JObject) -> Result<()> {
         let how = [JValue::Object(view), JValue::Int(0)];
         env.call_method(&manager, "showSoftInput", "(Landroid/view/View;I)Z", &how)?;
     }
-    let due = lock(&RESTART).take_if(|due| *due <= Instant::now()).is_some();
+    let due = lock(&RESTART)
+        .take_if(|due| *due <= Instant::now())
+        .is_some();
     if due && env.call_method(view, "hasFocus", "()Z", &[])?.z()? {
         restart(env, &context, view)?;
     }
@@ -544,10 +546,6 @@ extern "system" fn Java_tools_scramble_ui_Keyboard_fill(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_tools_scramble_ui_Keyboard_closed(
-    env: JNIEnv,
-    _: JObject,
-    menu: JObject,
-) {
+extern "system" fn Java_tools_scramble_ui_Keyboard_closed(env: JNIEnv, _: JObject, menu: JObject) {
     lock(&MENU).take_if(|now| env.is_same_object(now, &menu).unwrap_or(false));
 }

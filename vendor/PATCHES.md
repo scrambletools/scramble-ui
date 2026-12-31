@@ -260,12 +260,11 @@ swipes scroll on past the finger and over buttons, a long press selects a
 word or opens a tooltip, and a pick list opens as the finger lifts.
 Everything is MIT, as iced is.
 
-[iced_android](https://github.com/Santuzius/iced_android), MIT, brings what
-only Java reaches: the keyboard, clipboard, insets, system theme and fonts.
-It names its author's fork of iced, so apps point that at these copies too,
-as this crate's `Cargo.toml` does, with their fork of `android-activity`,
-which lets an app outlive its activity. Its `emoji` feature, whose font asks
-for credit in the app, is off.
+`src/mobile/android` has parts of the same author's
+[iced_android](https://github.com/Santuzius/iced_android) v0.1.2, MIT,
+written anew in Rust where that has Java: the keyboard, clipboard, insets,
+system theme and fonts. Its license is beside them. Apps still take the
+author's fork of `android-activity`, which lets an app outlive its activity.
 
 On iOS, `iced_winit/src/conversion.rs` takes keys as it does on Android:
 winit gives no key without its modifiers there, and names Enter, Tab and
