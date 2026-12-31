@@ -1,4 +1,4 @@
-//! What fingers do on a page: scroll, fling, pinch, tap and hold.
+//! What fingers do on a page: scroll, fling, pinch, turn, tap and hold.
 
 use std::time::{Duration, Instant};
 
@@ -6,9 +6,9 @@ use iced::advanced::layout::{self, Layout};
 use iced::advanced::widget::{Operation, Tree, Widget, tree};
 use iced::advanced::{Clipboard, Shell, mouse, overlay, renderer};
 use iced::touch::{self, Finger};
-use iced::{Element, Event, Length, Point, Rectangle, Size, Theme, Vector, window};
+use iced::{Element, Event, Length, Point, Radians, Rectangle, Size, Theme, Vector, window};
 
-use crate::pinch::{self, Steps};
+use crate::pinch::{self, Steps, Twist};
 
 const SLOP: f32 = 8.0;
 const HOLD: Duration = Duration::from_millis(450);
@@ -27,6 +27,8 @@ pub enum Gesture {
     Scroll(Vector),
     Pinch {
         factor: f32,
+        /// Clockwise.
+        turned: Radians,
         around: Point,
     },
     Tap(Point),
@@ -57,6 +59,7 @@ struct State {
     last_tap: Option<(Point, Instant)>,
     /// The way the scroll under way set out: across rather than down.
     across: bool,
+    twist: Twist,
     /// A pinch from a trackpad or a host.
     steps: Steps,
 }
@@ -69,6 +72,7 @@ impl State {
         self.trail.clear();
         if self.fingers.len() > 1 {
             self.doing = Doing::Pinching;
+            self.twist = Twist::default();
         } else {
             self.doing = if flinging {
                 Doing::Scrolling
@@ -107,17 +111,18 @@ impl State {
                 vec![Gesture::Scroll(before - at)]
             }
             Doing::Pinching if self.fingers.len() > 1 => {
-                let (old_middle, old_spread) = self.spread();
+                let (old_middle, from) = self.spread();
                 self.fingers[index].1 = at;
-                let (middle, spread) = self.spread();
-                let mut gestures = vec![Gesture::Scroll(old_middle - middle)];
-                if old_spread > 1.0 && spread > 1.0 {
-                    gestures.push(Gesture::Pinch {
-                        factor: spread / old_spread,
+                let (middle, to) = self.spread();
+                let (factor, turned) = self.twist.step(from, to);
+                vec![
+                    Gesture::Scroll(old_middle - middle),
+                    Gesture::Pinch {
+                        factor,
+                        turned,
                         around: middle,
-                    });
-                }
-                gestures
+                    },
+                ]
             }
             Doing::Holding => {
                 self.fingers[index].1 = at;
@@ -174,13 +179,11 @@ impl State {
         self.start.map_or(Point::ORIGIN, |(at, _)| at)
     }
 
-    /// The middle of the first two fingers and how far apart they are.
-    fn spread(&self) -> (Point, f32) {
+    /// The middle of the first two fingers, and the way from the first to the second.
+    fn spread(&self) -> (Point, Vector) {
         let (a, b) = (self.fingers[0].1, self.fingers[1].1);
-        (
-            Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0),
-            a.distance(b),
-        )
+        let middle = Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+        (middle, b - a)
     }
 
     /// Pixels a second to go on scrolling by.
@@ -461,16 +464,17 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Gestures<'_, Message> {
             viewport,
         );
         let state = tree.state.downcast_mut::<State>();
-        let step = pinch::factor(event)
+        let step = pinch::read(event)
             .filter(|_| !shell.is_event_captured())
             .zip(cursor.position_over(bounds));
-        if let Some((factor, middle)) = step {
-            let pinch = state.steps.step(factor, middle, bounds);
+        if let Some(((factor, turned), middle)) = step {
+            let pinch = state.steps.step(factor, turned, middle, bounds);
             if pinch.moved != Vector::ZERO {
                 shell.publish((self.on_gesture)(Gesture::Scroll(-pinch.moved)));
             }
             shell.publish((self.on_gesture)(Gesture::Pinch {
                 factor,
+                turned,
                 around: pinch.around,
             }));
             shell.capture_event();
@@ -606,9 +610,16 @@ mod tests {
             gestures[1],
             Gesture::Pinch {
                 factor: 2.0,
+                turned: Radians(0.0),
                 around: Point::new(200.0, 100.0)
             }
         );
+        let gestures = state.moved(B, Point::new(100.0, 300.0), after(start, 15));
+        let Gesture::Pinch { factor, turned, .. } = gestures[1] else {
+            panic!("{gestures:?}");
+        };
+        assert_eq!(factor, 1.0);
+        assert!((turned.0.to_degrees() - 85.0).abs() < 0.01, "{turned:?}");
         state.lifted(B, Point::new(300.0, 100.0), after(start, 20));
         assert_eq!(
             state.lifted(A, Point::new(100.0, 100.0), after(start, 30)),
@@ -640,13 +651,14 @@ mod tests {
         let mut ui = iced_test::simulator(content);
         for x in [50.0, 60.0] {
             ui.point_at(Point::new(x, 50.0));
-            let _ = ui.simulate([pinch::event(2.0)]);
+            let _ = ui.simulate([pinch::step(2.0, 0.5)]);
         }
         std::thread::sleep(Duration::from_millis(200));
         let redraw = window::Event::RedrawRequested(Instant::now());
         let _ = ui.simulate([Event::Window(redraw)]);
         let pinch = |x| Gesture::Pinch {
             factor: 2.0,
+            turned: Radians(0.5),
             around: Point::new(x, 50.0),
         };
         assert_eq!(

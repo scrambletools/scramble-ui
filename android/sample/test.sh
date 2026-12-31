@@ -100,7 +100,9 @@ two_fingers() {
         echo "e() { sendevent $device \$1 \$2 \$3; }"
         echo "e 3 47 0; e 3 57 100; e 3 53 $(x 500); e 3 54 $y; e 1 330 1; e 0 0 0"
         echo "e 3 47 1; e 3 57 101; e 3 53 $(x 600); e 3 54 $y; e 0 0 0"
-        for at in 620 650 680 710 740; do echo "sleep 0.05; e 3 47 1; e 3 53 $(x "$at"); e 0 0 0"; done
+        for by in 40 80 120 160 200; do
+            echo "sleep 0.05; e 3 47 1; e 3 53 $(x $((600 + by))); e 3 54 $((y + by * most / height)); e 0 0 0"
+        done
         echo "e 3 47 0; e 3 57 4294967295; e 3 47 1; e 3 57 4294967295; e 1 330 0; e 0 0 0"
     } | "$adb" shell su 0 sh
 }
@@ -180,7 +182,7 @@ for _ in 1 2 3; do
 done
 hears 'gesture HoldStart'
 two_fingers "$(down 60)"
-hears 'gesture Pinch . factor: 1'
+hears 'gesture Pinch . factor: 1.*turned: Radians\(0\.[0-9]*[1-9]'
 hears 'gesture Pinched'
 "$adb" shell input tap 540 "$(down 150)"
 hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'

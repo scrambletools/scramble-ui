@@ -852,8 +852,8 @@ where
             let is_pinch = matches!(
                 event,
                 Event::Mouse(mouse::Event::WheelScrolled {
-                    delta: mouse::ScrollDelta::Pixels { x: 0.0, y },
-                }) if *y > 0.0 && *y < 1e-20
+                    delta: mouse::ScrollDelta::Pixels { x, y },
+                }) if *y > 0.0 && *y < 1e-20 && x.abs() < 1e-20
             );
 
             if is_pinch

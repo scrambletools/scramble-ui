@@ -122,7 +122,8 @@ Apps that play or record media also use scramble-media, whose
 - `desktop::accent_color`, `accent_changes`, `animations_enabled` and
   `open_uri` work here as elsewhere.
 - `Gestures` also has the pinches of a trackpad. `scramble_ui::pinch::area`
-  is for a page that otherwise works as usual.
+  is for a page that otherwise works as usual. Both tell how far two fingers
+  resize, turn and move in one step.
 - With scramble-media, after `start`:
 
   ```rust
