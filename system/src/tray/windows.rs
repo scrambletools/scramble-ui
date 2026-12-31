@@ -136,3 +136,23 @@ fn menu(items: &[Item]) -> Option<Menu> {
 pub fn available() -> bool {
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
+    use windows_sys::core::w;
+
+    use super::*;
+
+    #[test]
+    fn the_icon_is_gone_once_dropped() {
+        // SAFETY: plain questions.
+        let there = || !unsafe { FindWindowW(w!("tray_icon_app"), std::ptr::null()) }.is_null();
+        for _ in 0..20 {
+            let shown = Shown::new(Icon::default(), Box::new(|_| ())).unwrap();
+            assert!(there());
+            drop(shown);
+            assert!(!there());
+        }
+    }
+}
