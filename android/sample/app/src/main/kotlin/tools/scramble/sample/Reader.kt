@@ -21,10 +21,12 @@ class Reader : AccessibilityService() {
             if (intent.getBooleanExtra("focus", false)) {
                 val root = rootInActiveWindow
                 val found = findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
-                say("now active " + root?.windowId + " " + root?.packageName + " focus " + found?.let { name(it) + " in " + it.windowId + " " + it.actionList.map { it.id } })
+                var acts = ""
+                if (found != null) for (action in found.actionList) acts += " " + action.id
+                say("now active " + root?.windowId + " " + root?.packageName + " focus " + found?.let { name(it) + " in " + it.windowId + acts })
                 val within = root?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
                 say("now within " + within?.let { name(it) + " in " + it.windowId })
-                say("now windows " + windows.map { "" + it.id + (if (it.isActive) "a" else "") + (if (it.isFocused) "f" else "") + (if (it.isAccessibilityFocused) "x" else "") + " " + it.title })
+                for (window in windows) say("now window " + window.id + " active " + window.isActive + " focused " + window.isFocused + " reader " + window.isAccessibilityFocused + " " + window.title)
                 last?.let { say("now last " + name(it) + " refreshed " + it.refresh() + " focused " + it.isAccessibilityFocused) }
                 if (intent.getBooleanExtra("press", false)) say("now pressed " + found?.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 return
@@ -40,6 +42,12 @@ class Reader : AccessibilityService() {
             registerReceiver(asked, filter, RECEIVER_EXPORTED)
         } else {
             registerReceiver(asked, filter)
+        }
+        if (android.provider.Settings.Global.getInt(contentResolver, "sample_windows", 1) == 0) {
+            val info = serviceInfo
+            info.flags = info.flags and android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS.inv()
+            serviceInfo = info
+            say("without windows")
         }
         say("reader ready")
     }

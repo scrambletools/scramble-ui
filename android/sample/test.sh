@@ -225,6 +225,7 @@ if [ "$TRY" -lt 6 ]; then
 item="Keep a secret"
 open() { "$adb" shell am start -W -n "$activity"; }
 [ "$TRY" != 2 ] || { item="Apps & notifications"; open() { "$adb" shell am start -W -a android.settings.SETTINGS; }; }
+[ "$TRY" != 4 ] || "$adb" shell settings put global sample_windows 0
 open; sleep 6
 "$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
 "$adb" shell settings put secure accessibility_enabled 1
@@ -247,7 +248,7 @@ down; sleep 1; up; sleep 1
 done
 "$adb" shell am broadcast -a tools.scramble.sample.READ --ez focus true --ez press true >/dev/null; sleep 2
 "$adb" shell dumpsys accessibility | cut -c1-400 | head -80 || true
-"$adb" logcat -d | grep -aE "sample: |TouchExpl|Accessib|panicked" | grep -av "reads\|Skipping inv" | cut -c1-420 | tail -170 | sed 's/^/## /'
+"$adb" logcat -d | grep -aE "sample: |TouchExpl|panicked|FATAL|Caused" | grep -av "reads\|Skipping inv\|drawing:\|WINDOW_CONTENT" | cut -c1-420 | tail -170 | sed 's/^/## /'
 exit 0
 fi
 echo "== a file starts the app"
