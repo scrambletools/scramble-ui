@@ -16,21 +16,60 @@ all = { level = "warn", priority = -1 }
 [features]
 # One running copy of an app, see `instance`.
 instance = ["dep:interprocess"]
+# Opens links, files and folders in the app the person has for them, see `links`.
+links = ["java", "dep:ashpd", "dep:block2", "dep:dispatch2", "dep:futures-channel", "dep:objc2-app-kit", "dep:objc2-ui-kit", "windows-sys/Win32_System_Com", "windows-sys/Win32_UI_Shell_Common"]
+# Light or dark, the accent color, the size of text and animations, see `look`.
+look = ["java", "dep:ashpd", "dep:dispatch2", "dep:futures-channel", "dep:futures-util", "dep:objc2-app-kit", "dep:objc2-ui-kit", "dep:windows", "windows-sys/Win32_Security", "windows-sys/Win32_System_Registry", "windows-sys/Win32_System_Threading"]
 # An app's texts in the person's language, see `words`.
 words = ["dep:fluent-syntax", "dep:i18n-embed", "dep:sys-locale"]
+# Calls to Java on Android, which the parts that need them turn on, see `android`.
+java = ["dep:jni", "dep:libc"]
 
 [dependencies]
 fluent-syntax = { version = "0.12", optional = true }
+futures-channel = { version = "0.3", default-features = false, features = ["std"], optional = true }
 i18n-embed = { version = "0.16", default-features = false, features = ["fluent-system", "rust-embed"], optional = true }
 sys-locale = { version = "0.3", optional = true }
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "open_uri", "settings"], optional = true }
+futures-util = { version = "0.3", default-features = false, features = ["std"], optional = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.21", default-features = false, optional = true }
+libc = { version = "0.2", optional = true }
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSError", "NSFileManager", "NSPathUtilities", "NSString", "NSURL"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSError", "NSFileManager", "NSNotification", "NSPathUtilities", "NSString", "NSURL", "NSUserDefaults"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSColor", "NSColorSpace", "NSWorkspace", "objc2-core-foundation"], optional = true }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = { version = "0.6", optional = true }
+dispatch2 = { version = "0.3", default-features = false, features = ["std", "objc2"], optional = true }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIAccessibility", "UIApplication", "UIContentSizeCategory", "UIFontMetrics", "UIInterface", "UIResponder", "UIScreen", "UITraitCollection", "block2", "objc2-core-foundation"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 interprocess = { version = "2", optional = true }
+windows = { version = "0.62", default-features = false, features = ["std", "UI_ViewManagement"], optional = true }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_Packaging_Appx", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
+futures-executor = "0.3"
 tempfile = "3"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSResponder"] }
+
+[[example]]
+name = "look"
+required-features = ["look"]
+
+[[example]]
+name = "open"
+required-features = ["links"]

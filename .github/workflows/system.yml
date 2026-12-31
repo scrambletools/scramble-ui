@@ -3,7 +3,7 @@ name: System
 on:
   push:
     branches: [main]
-    paths: ["system/**", "scripts/sandbox.sh", ".github/workflows/system.yml", "Cargo.toml"]
+    paths: ["system/**", "scripts/sandbox.sh", "scripts/system.py", ".github/workflows/system.yml", "Cargo.toml"]
   workflow_dispatch:
 
 permissions:
@@ -25,3 +25,8 @@ jobs:
       - run: cargo test -p scramble-system --all-features
       - if: runner.os == 'macOS'
         run: scripts/sandbox.sh
+      - if: runner.os != 'Linux'
+        timeout-minutes: 10
+        run: |
+          cargo build -p scramble-system --all-features --examples
+          ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/system.py target/debug/examples

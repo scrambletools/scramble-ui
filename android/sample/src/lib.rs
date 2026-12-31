@@ -82,7 +82,7 @@ fn say(what: &str) {
 enum Message {
     System(Event),
     Dark(bool),
-    Accent(Option<(u8, u8, u8)>),
+    Look(desktop::Look),
     Back,
     Picked(Result<Vec<File>, String>),
     Created(Result<Option<File>, String>),
@@ -179,10 +179,9 @@ fn actions() -> [(&'static str, &'static str, Message); 10] {
 impl Sample {
     fn new() -> (Self, Task<Message>) {
         say(&format!(
-            "started, fonts {}, certificates {}, animations {:?}",
+            "started, fonts {}, certificates {}",
             mobile::fonts().len(),
             std::env::var("SSL_CERT_FILE").is_ok_and(|file| std::fs::metadata(file).is_ok()),
-            mobile::animations_enabled(),
         ));
         let pointers = mobile::java::pointers()
             .is_some_and(|(vm, context)| !vm.is_null() && !context.is_null());
@@ -201,7 +200,7 @@ impl Sample {
             mobile::events().map(Message::System),
             iced::system::theme_changes()
                 .map(|mode| Message::Dark(mode == iced::theme::Mode::Dark)),
-            Subscription::run(desktop::accent_changes).map(Message::Accent),
+            Subscription::run(desktop::looks).map(Message::Look),
             iced::window::resize_events().map(|(_, size)| {
                 Message::Told(format!(
                     "window {} by {}",
@@ -272,10 +271,11 @@ impl Sample {
                 self.screen.dark = dark;
                 say(&format!("dark {dark}"));
             }
-            Message::Accent(color) => {
+            Message::Look(look) => {
+                let accent = look.accent;
                 self.seed =
-                    color.map(|(red, green, blue)| iced::Color::from_rgb8(red, green, blue));
-                say(&format!("accent {color:?}"));
+                    accent.map(|[red, green, blue]| iced::Color::from_rgb8(red, green, blue));
+                say(&format!("look {look:?}"));
             }
             Message::Back if self.screen.full || self.screen.sideways => {
                 self.screen.full = false;
