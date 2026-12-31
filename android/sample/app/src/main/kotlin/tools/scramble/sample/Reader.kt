@@ -17,6 +17,12 @@ import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 class Reader : AccessibilityService() {
     private val asked = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.getBooleanExtra("focus", false)) {
+                val root = rootInActiveWindow
+                val found = findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+                say("now " + root?.windowId + " " + root?.packageName + " focus " + found?.let { name(it) + " " + it.windowId + " " + it.actionList })
+                return
+            }
             rootInActiveWindow?.let { read(it, intent.getStringExtra("name"), intent.getBooleanExtra("press", false)) }
         }
     }

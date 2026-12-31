@@ -52,8 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28]
-        try: [1, 2, 3, 4, 5]
+        include: [{api: 28, try: 1}, {api: 28, try: 2}, {api: 28, try: 3}, {api: 30, try: 2}, {api: 35, try: 2}, {api: 28, try: 6}, {api: 28, try: 7}, {api: 28, try: 8}]
     env:
       ANDROID_API: ${{ matrix.api }}
       TRY: ${{ matrix.try }}

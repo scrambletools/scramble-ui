@@ -208,6 +208,11 @@ listed() {
         [ "$id" ] && break
         sleep 2
     done
+    # The scanner leaves out the name of a file that is no picture or sound.
+    if [ "${ANDROID_API:-35}" -lt 29 ]; then
+        "$adb" shell content update --uri content://media/external/file \
+            --bind "_display_name:s:$1" --where "_id=$id"
+    fi
     echo "content://media/external/file/$id"
 }
 note=$(listed notes.txt text/plain 10)
@@ -215,30 +220,30 @@ picture=$(listed two.heic image/heic 425)
 [ "${note##*/}" ] && [ "${picture##*/}" ] || fail "the test files are not in the phone's library"
 
 
-if [ "$TRY" -gt 3 ]; then
-start_reader() {
-    "$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
-    "$adb" shell settings put secure accessibility_enabled 1
-    sleep 4
-}
+if [ "$TRY" -lt 6 ]; then
 "$adb" shell am start -W -n "$activity"; sleep 6
-start_reader
+"$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
+"$adb" shell settings put secure accessibility_enabled 1
+sleep 4
+if [ "$TRY" = 3 ]; then "$adb" shell input keyevent KEYCODE_HOME; sleep 2; "$adb" shell am start -W -n "$activity"; sleep 2; fi
 for _ in 1 2; do "$adb" shell am broadcast -a tools.scramble.sample.READ --es name "'Keep a secret'" >/dev/null; sleep 5; done
 spot=$("$adb" logcat -d | sed -n 's/.*found Keep a secret //p' | tr -d '\r' | tail -1)
 echo "## spot $spot"
+now() { "$adb" shell am broadcast -a tools.scramble.sample.READ --ez focus true >/dev/null; sleep 1; "$adb" shell log -t Sample "'sample: ## $1'"; }
 down() { "$adb" emu event mouse $spot 0 1 >/dev/null; }
 up() { "$adb" emu event mouse $spot 0 0 >/dev/null; }
+now start
 down; sleep 1; up; sleep 2
-for round in 1 2 3; do
-for gap in 0 0.06 0.1; do
-"$adb" shell log -t Sample "sample: gap $gap"
-sleep 1
-t0=$(date +%s%N); down; up; t1=$(date +%s%N); sleep $gap; down; t2=$(date +%s%N); up
+now touched
+gaps="0 0.06 0.06"; [ "$TRY" = 1 ] && gaps="0.06 0.06 0.06"
+for gap in $gaps touch 0.06; do
+if [ "$gap" = touch ]; then down; sleep 1; up; else down; up; sleep $gap; down; up; fi
 sleep 4
-echo "## double tap $gap: $(((t1 - t0) / 1000000)) ms for one, $(((t2 - t1) / 1000000)) ms up to down: $("$adb" logcat -d | sed -n "/sample: gap $gap/h;//!H;\${x;p}" | grep -c "secrets good")"
+now "after $gap"
+"$adb" shell dumpsys input | grep -A 12 RecentQueue | cut -c1-600 | grep Motion | tail -3 | grep -oE "action=[A-Z0-9]+|pointers=.*" | tr '\n' ' '; echo
 done
-done
-"$adb" logcat -d | grep -aE "sample: |TouchExpl|panicked" | grep -av "reads" | cut -c1-200 | tail -60
+"$adb" shell dumpsys accessibility | cut -c1-300 | head -60
+"$adb" logcat -d | grep -aE "sample: |TouchExpl|panicked" | grep -av "reads" | cut -c1-420 | tail -120 | sed 's/^/## /'
 exit 0
 fi
 echo "== a file starts the app"
