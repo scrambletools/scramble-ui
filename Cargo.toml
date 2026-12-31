@@ -52,6 +52,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globali
 
 [dev-dependencies]
 iced_test = "0.14"
+iced_winit = "0.14"
 tempfile = "3"
 unicode-segmentation = "1"
 

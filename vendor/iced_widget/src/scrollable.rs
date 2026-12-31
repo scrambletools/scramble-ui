@@ -848,7 +848,16 @@ where
                 return;
             }
 
-            if state.last_scrolled.is_none()
+            // PINCH: scramble-ui sends a pinch as a scroll by next to nothing, which is the content's alone.
+            let is_pinch = matches!(
+                event,
+                Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Pixels { x: 0.0, y },
+                }) if *y > 0.0 && *y < 1e-20
+            );
+
+            if is_pinch
+                || state.last_scrolled.is_none()
                 || !matches!(
                     event,
                     Event::Mouse(mouse::Event::WheelScrolled { .. })
@@ -958,7 +967,7 @@ where
                 }
             }
 
-            if shell.is_event_captured() {
+            if is_pinch || shell.is_event_captured() {
                 return;
             }
 
