@@ -180,7 +180,10 @@ impl Compositor {
             wgpu::Limits::default(),
             wgpu::Limits::downlevel_defaults(),
             #[cfg(target_os = "android")]
-            wgpu::Limits::downlevel_webgl2_defaults(),
+            wgpu::Limits {
+                max_inter_stage_shader_components: 60,
+                ..wgpu::Limits::downlevel_webgl2_defaults()
+            },
         ]
         .map(|limits| limits.using_resolution(adapter.limits()));
 
