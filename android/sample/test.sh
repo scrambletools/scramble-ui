@@ -402,6 +402,8 @@ echo "== a phone turned by hand"
 "$adb" shell settings put system accelerometer_rotation 0
 for graphics in vulkan gl; do
     "$adb" shell am force-stop "$app"
+    # The link opened it, and its welcome can come late, over the sample.
+    "$adb" shell am force-stop com.android.chrome
     "$adb" shell setprop debug.sample.graphics $graphics
     listen
     "$adb" shell am start -W -n "$activity" >/dev/null
