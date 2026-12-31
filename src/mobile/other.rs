@@ -1,15 +1,9 @@
 use std::borrow::Cow;
 use std::future::{Future, ready};
 
-use iced::{Padding, Subscription, Task};
-
 use super::{Choice, File, Permission, Photos, Screen};
 
 const NOT_HERE: &str = "only Android has this";
-
-pub fn insets() -> Subscription<Padding> {
-    Subscription::none()
-}
 
 pub fn dress(_: Screen) -> bool {
     false
@@ -44,11 +38,6 @@ pub fn open_link(_: &str) -> Result<(), String> {
 
 /// What Back does where there is nothing left to close: the app goes on behind the home screen.
 pub fn move_to_background() {}
-
-/// Shows the text field typed in, as when the keyboard covered it.
-pub fn scroll_to_focused<T: Send + 'static>() -> Task<T> {
-    Task::none()
-}
 
 /// `types` are media types such as `application/pdf` and `image/*`. No files mean that the person chose none.
 pub fn pick_files(

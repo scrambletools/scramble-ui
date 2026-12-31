@@ -170,6 +170,29 @@ pub fn window_attributes(
     attributes
 }
 
+// PINCH: each step is a scroll by next to nothing, as scramble-ui's `pinch` reads it.
+fn pinch(
+    phase: winit::event::TouchPhase,
+    factor: f32,
+    turned: f32,
+) -> Option<Event> {
+    use winit::event::TouchPhase;
+
+    const STEP: f32 = 1.0 / (1u128 << 100) as f32;
+
+    let factor = if factor.is_nan() { 1.0 } else { factor };
+    let turned = if turned.is_finite() { turned } else { 0.0 };
+
+    matches!(phase, TouchPhase::Started | TouchPhase::Moved).then(|| {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels {
+                x: turned % std::f32::consts::TAU * STEP,
+                y: factor.clamp(0.01, 100.0) * STEP,
+            },
+        })
+    })
+}
+
 /// Converts a winit window event into an iced event.
 pub fn window_event(
     event: winit::event::WindowEvent,
@@ -234,6 +257,12 @@ pub fn window_event(
                 }))
             }
         },
+        WindowEvent::PinchGesture { delta, phase, .. } => {
+            pinch(phase, 1.0 + delta as f32, 0.0)
+        }
+        WindowEvent::RotationGesture { delta, phase, .. } => {
+            pinch(phase, 1.0, -delta.to_radians())
+        }
         // Ignore keyboard presses/releases during window focus/unfocus
         WindowEvent::KeyboardInput { is_synthetic, .. } if is_synthetic => None,
         WindowEvent::KeyboardInput { event, .. } => Some(Event::Keyboard({

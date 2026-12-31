@@ -1454,16 +1454,16 @@ async fn run_instance<P>(
                                 continue;
                             }
 
-                            let (ui_state, statuses) = user_interfaces
-                                .get_mut(&id)
-                                .expect("Get user interface")
-                                .update(
-                                    &window_events,
-                                    window.state.cursor(),
-                                    &mut window.renderer,
-                                    &mut clipboard,
-                                    &mut messages,
-                                );
+                            let (ui_state, statuses) = update_in_turn(
+                                user_interfaces
+                                    .get_mut(&id)
+                                    .expect("Get user interface"),
+                                &window_events,
+                                window.state.cursor(),
+                                &mut window.renderer,
+                                &mut clipboard,
+                                &mut messages,
+                            );
 
                             // TOUCH: the lift itself was handled with the finger's position (a button's press needs it); afterwards the position goes, so nothing stays hovered.
                             if matches!(
@@ -1625,6 +1625,78 @@ async fn run_instance<P>(
     }
 
     let _ = ManuallyDrop::into_inner(user_interfaces);
+}
+
+/// TOUCH: of several fingers' events at once, each comes with the cursor where its own finger is.
+fn update_in_turn<Message, Theme, Renderer>(
+    interface: &mut UserInterface<'_, Message, Theme, Renderer>,
+    events: &[core::Event],
+    cursor: mouse::Cursor,
+    renderer: &mut Renderer,
+    clipboard: &mut Clipboard,
+    messages: &mut Vec<Message>,
+) -> (user_interface::State, Vec<core::event::Status>)
+where
+    Renderer: core::Renderer,
+{
+    use core::touch::Event::*;
+
+    let finger = |event: &core::Event| match event {
+        core::Event::Touch(
+            FingerPressed { position, .. }
+            | FingerMoved { position, .. }
+            | FingerLifted { position, .. }
+            | FingerLost { position, .. },
+        ) => Some(*position),
+        _ => None,
+    };
+
+    let mut turns: Vec<&[core::Event]> = events
+        .chunk_by(|a, b| finger(a).is_none() && finger(b).is_none())
+        .collect();
+    let last = turns.pop().unwrap_or_default();
+
+    let mut statuses = Vec::with_capacity(events.len());
+    let mut outdated = false;
+    let mut soonest = window::RedrawRequest::Wait;
+
+    let mut update = |events: &[core::Event]| {
+        let at = events.first().and_then(finger);
+        let (state, mut some) = interface.update(
+            events,
+            at.map_or(cursor, mouse::Cursor::Available),
+            renderer,
+            clipboard,
+            messages,
+        );
+
+        statuses.append(&mut some);
+
+        match &state {
+            user_interface::State::Outdated => outdated = true,
+            user_interface::State::Updated { redraw_request, .. } => {
+                soonest = soonest.min(*redraw_request);
+            }
+        }
+
+        state
+    };
+
+    for events in turns {
+        let _ = update(events);
+    }
+
+    let mut state = update(last);
+
+    if outdated {
+        state = user_interface::State::Outdated;
+    } else if let user_interface::State::Updated { redraw_request, .. } =
+        &mut state
+    {
+        *redraw_request = soonest;
+    }
+
+    (state, statuses)
 }
 
 /// Builds a window's [`UserInterface`] for the [`Program`].

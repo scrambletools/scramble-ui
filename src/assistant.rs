@@ -5,7 +5,7 @@
 //!
 //! The file is `scramble/assistant.toml` in the config folder: under
 //! `$XDG_CONFIG_HOME` (`~/.config`) on Linux, `%APPDATA%` on Windows and
-//! `~/Library/Application Support` on macOS. Development builds use
+//! `~/Library/Application Support` on macOS and iOS. Development builds use
 //! `assistant-dev.toml` beside it, so they never disturb installed apps.
 //! Which model an app uses is the app's own setting.
 
@@ -90,7 +90,7 @@ pub fn keychain_service(production: bool) -> &'static str {
     }
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_vendor = "apple")))]
 fn config_dir() -> Option<PathBuf> {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -105,7 +105,7 @@ fn config_dir() -> Option<PathBuf> {
         .filter(|path| path.is_absolute())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 fn config_dir() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Library/Application Support"))
 }

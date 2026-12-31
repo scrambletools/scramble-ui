@@ -252,6 +252,20 @@ iced app on macOS. The full diff is `winit.patch`.
 **Updating:** put the same calls in the new version, or drop them once iced
 has its own accessibility support.
 
+## Pinching
+
+iced has no event for a pinch, so `src/pinch.rs` sends each step as a scroll
+by next to nothing. Down it is the factor and to the side the turn, in
+radians, each times 2 to the power of -100, in pixels.
+
+- `iced_winit/src/conversion.rs`: winit's `PinchGesture` and
+  `RotationGesture`, from a Mac's trackpad, become such scrolls.
+- `iced_widget/src/scrollable.rs`: a scrollable gives it to its content also
+  while it keeps other scrolls to itself, and does not scroll by it.
+- `iced_winit/src/lib.rs`: of several fingers' events that come at once, each
+  comes with the cursor where its own finger is. All of them had the last
+  one's place.
+
 ## Android: iced_winit 0.14.1 and iced_widget
 
 `iced_winit` is a copy of the crates.io release with its `src/` from
@@ -264,12 +278,11 @@ swipes scroll on past the finger and over buttons, a long press selects a
 word or opens a tooltip, and a pick list opens as the finger lifts.
 Everything is MIT, as iced is.
 
-[iced_android](https://github.com/Santuzius/iced_android), MIT, brings what
-only Java reaches: the keyboard, clipboard, insets, system theme and fonts.
-It names its author's fork of iced, so apps point that at these copies too,
-as this crate's `Cargo.toml` does, with their fork of `android-activity`,
-which lets an app outlive its activity. Its `emoji` feature, whose font asks
-for credit in the app, is off.
+`src/mobile/android` has parts of the same author's
+[iced_android](https://github.com/Santuzius/iced_android) v0.1.2, MIT,
+written anew in Rust where that has Java: the keyboard, clipboard, insets,
+system theme and fonts. Its license is beside them. Apps still take the
+author's fork of `android-activity`, which lets an app outlive its activity.
 
 On iOS, `iced_winit/src/conversion.rs` takes keys as it does on Android:
 winit gives no key without its modifiers there, and names Enter, Tab and

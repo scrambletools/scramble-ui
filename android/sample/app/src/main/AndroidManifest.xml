@@ -49,6 +49,14 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/reader" />
         </service>
+
+        <!-- The name a version before used, which a home screen's shortcuts still have. -->
+        <activity-alias
+            android:name="tools.scramble.sample.OldActivity"
+            android:exported="true"
+            android:targetActivity="tools.scramble.ui.ScrambleActivity">
+            <meta-data android:name="android.app.lib_name" android:value="scramble_sample" />
+        </activity-alias>
     </application>
 
 </manifest>
