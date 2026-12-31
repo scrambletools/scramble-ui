@@ -25,12 +25,20 @@ use other as platform;
 pub use file::File;
 pub use platform::{
     accent_color, allowed, animations_enabled, ask, create_file, fonts, move_to_background,
-    open_link, pick_files, pick_photos, pick_photos_or_files, scroll_to_focused,
+    open_link, permission, pick_files, pick_photos, pick_photos_or_files, scroll_to_focused,
 };
 
 pub const CAMERA: &str = "android.permission.CAMERA";
 pub const MICROPHONE: &str = "android.permission.RECORD_AUDIO";
 pub const NOTIFICATIONS: &str = "android.permission.POST_NOTIFICATIONS";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Permission {
+    Allowed,
+    /// The person said no. After a second no, Android no longer shows the question, and only its settings change it.
+    Refused,
+    NotAsked,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {

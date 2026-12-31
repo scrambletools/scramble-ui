@@ -13,7 +13,7 @@ use iced::{Padding, Subscription};
 use jni::objects::{GlobalRef, JClass, JObject, JObjectArray, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 
-use super::{Choice, Event, File, Photos, Screen, lock, send};
+use super::{Choice, Event, File, Permission, Photos, Screen, lock, send};
 
 pub use iced_android::{AndroidApp, move_to_background, scroll_to_focused};
 
@@ -423,6 +423,24 @@ pub fn allowed(permissions: &[&str]) -> bool {
         .z()
     })
     .unwrap_or(false)
+}
+
+pub fn permission(permissions: &[&str]) -> Permission {
+    let state = java::with_activity(|env, activity| {
+        let permissions = java::strings(env, permissions)?;
+        env.call_method(
+            activity,
+            "permission",
+            "([Ljava/lang/String;)I",
+            &[JValue::Object(&permissions)],
+        )?
+        .i()
+    });
+    match state {
+        Some(0) => Permission::Allowed,
+        Some(1) => Permission::Refused,
+        _ => Permission::NotAsked,
+    }
 }
 
 pub fn ask(permissions: &[&str]) -> impl Future<Output = bool> + Send + use<> {

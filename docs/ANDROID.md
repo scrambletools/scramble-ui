@@ -1,6 +1,6 @@
 # Android
 
-scramble-ui runs an iced app on Android 11 and later, on `arm64-v8a` and
+scramble-ui runs an iced app on Android 9 and later, on `arm64-v8a` and
 `x86_64`. `scramble_ui::mobile` has what the system does for the app, and
 `scramble_ui::touch` what fingers do. `android/sample` is a whole app that
 uses all of it; copy from it.
@@ -97,6 +97,8 @@ Apps that play or record media also use scramble-media, whose
 - Back comes as the key `BrowserBack`. Where there is nothing left to
   close, call `mobile::move_to_background()`.
 - Call `mobile::dress` after each update. Only changes reach the system.
+- `mobile::permission` tells a refusal from a question not asked yet. Say why
+  the app needs it before asking again.
 - `Secrets` names a key and a preferences file. An app that changes either
   loses what it kept.
 - `desktop::accent_color`, `accent_changes`, `animations_enabled` and
@@ -121,4 +123,4 @@ the rest does nothing.
 
 `android/sample/build.sh x86_64` makes the sample's APK, and
 `android/sample/test.sh APK SHOTS` tries it in an emulator. GitHub runs both
-on Android 11 and 15.
+on Android 9, 11 and 15.

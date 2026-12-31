@@ -14,5 +14,5 @@ for abi in "$@"; do
     mkdir -p "$libraries/$abi"
     cp "${CARGO_TARGET_DIR:-target}/$target/release/libscramble_sample.so" "$libraries/$abi/"
 done
-gradle --no-daemon --quiet assembleDebug
+gradle --no-daemon --quiet assembleDebug lintDebug
 ls app/build/outputs/apk/debug/*.apk

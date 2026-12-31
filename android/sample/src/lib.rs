@@ -255,11 +255,12 @@ impl Sample {
             }
             Message::Ask => {
                 say(&format!(
-                    "had camera {}",
-                    mobile::allowed(&[mobile::CAMERA])
+                    "had camera {:?}",
+                    mobile::permission(&[mobile::CAMERA])
                 ));
                 return Task::perform(mobile::ask(&[mobile::CAMERA]), |allowed| {
-                    Message::Told(format!("camera {allowed}"))
+                    let now = mobile::permission(&[mobile::CAMERA]);
+                    Message::Told(format!("camera {allowed} {now:?}"))
                 });
             }
             Message::KeepSecret => {

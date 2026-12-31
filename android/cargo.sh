@@ -7,7 +7,7 @@ usage="usage: cargo.sh arm64-v8a|x86_64 COMMAND [OPTIONS]"
 abi=${1:?$usage}
 command=${2:?$usage}
 shift 2
-api=30
+api=28
 case $abi in
     arm64-v8a) target=aarch64-linux-android ;;
     x86_64) target=x86_64-linux-android ;;

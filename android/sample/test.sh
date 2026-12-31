@@ -57,21 +57,33 @@ hears() {
 }
 # Android has an accent color from version 12.
 colored() { [ "${ANDROID_API:-35}" -lt 31 ] || hears 'accent Some'; }
+# The insets keep clear of a camera also where the bars are away, so look at where the clock was.
+clock_colors() {
+    "$adb" exec-out screencap | python3 -c '
+import struct, sys
+data = sys.stdin.buffer.read()
+width, height = struct.unpack("<II", data[:8])
+start = len(data) - width * height * 4
+places = (start + 4 * (y * width + x) for y in range(40, 100) for x in range(40, 300))
+print(len({data[at:at + 3] for at in places}))'
+}
 act() {
     "$adb" logcat -c
     "$adb" shell am start -W -a android.intent.action.VIEW -d "sample:$1" -n "$activity" >/dev/null
 }
 tap_on() {
-    local spot left top right bottom
-    for _ in $(seq 10); do
+    local spot left top right bottom before=""
+    for _ in $(seq 15); do
         "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
         spot=$("$adb" shell cat /sdcard/window.xml | tr '>' '\n' | grep -iE "(text|content-desc)=\"$1" | head -1 |
             sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p') || true
-        if [ -n "$spot" ]; then
+        # Android drops a tap while its window still moves in.
+        if [ -n "$spot" ] && [ "$spot" = "$before" ]; then
             read -r left top right bottom <<<"$spot"
             "$adb" shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
             return
         fi
+        before=$spot
         sleep 1
     done
     shot "no-$(tr -c 'A-Za-z0-9\n' - <<<"$1")"
@@ -79,7 +91,13 @@ tap_on() {
 }
 
 "$adb" shell 'echo -n "ten bytes." >/sdcard/Download/notes.txt'
-"$adb" shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
+if [ "${ANDROID_API:-35}" -ge 29 ]; then
+    "$adb" shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
+else
+    "$adb" shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
+        -d file:///sdcard/Download/notes.txt >/dev/null
+    sleep 5
+fi
 note=$("$adb" shell content query --uri content://media/external/file --projection _id \
     --where "_display_name=\'notes.txt\'" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
 [ -n "$note" ] || fail "the test file is not in the phone's library"
@@ -95,6 +113,7 @@ hears 'insets top [1-9]'
 hears 'dark false'
 colored
 hears 'opened Some\("notes.txt"\) of 10 bytes as "notes'
+sleep 2
 shot start
 
 echo "== another app shares a file and a link"
@@ -104,11 +123,12 @@ echo "== another app shares a file and a link"
 hears 'opened Some\("notes.txt"\) of 10 bytes as "notes 2.txt"'
 "$adb" shell am start -W -a android.intent.action.VIEW -d https://example.com/a -n "$activity" >/dev/null
 hears 'opened link https://example.com/a'
+sleep 2
 "$adb" logcat -c
 "$adb" shell am start -W -a android.intent.action.VIEW \
     -d "file:///data/data/$app/shared_prefs/secrets.xml" -n "$activity" >/dev/null || true
 sleep 3
-if said | grep -q opened; then fail "a file's own path was opened"; fi
+if said | grep opened; then fail "a file's own path was opened"; fi
 
 echo "== touch, keyboard"
 density=$("$adb" shell wm density | tr -d '\r' | sed 's/.*: //' | tail -1)
@@ -127,7 +147,9 @@ hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
 "$adb" shell input text hello
 hears 'typed "hello"'
 shot keyboard
-"$adb" shell input keyevent KEYCODE_BACK
+"$adb" logcat -c
+"$adb" shell input tap 540 "$(down 60)"
+hears 'insets top [0-9.]+ bottom [0-9]{1,2}(\.|$)'
 
 echo "== pickers"
 act either
@@ -153,10 +175,17 @@ hears 'saved Some\("sample.txt"\)'
 [ "$("$adb" shell cat /sdcard/Download/sample.txt)" = "saved here" ] || fail "the saved file is not right"
 
 echo "== permissions, secrets, links"
+no='Don.t allow'
+yes='While using the app'
+if [ "${ANDROID_API:-35}" -lt 30 ]; then no='Deny"' yes='Allow"'; fi
 act ask
-hears 'had camera false'
-tap_on 'While using the app'
-hears 'camera true'
+hears 'had camera NotAsked'
+tap_on "$no"
+hears 'camera false Refused'
+act ask
+hears 'had camera Refused'
+tap_on "$yes"
+hears 'camera true Allowed'
 act secret
 hears 'secrets good'
 
@@ -169,7 +198,12 @@ act awake
 sleep 2
 [ "$(held)" = 0 ] || fail "the screen still stays on"
 act full
-hears 'insets top 0'
+if [ "${ANDROID_API:-35}" -lt 31 ]; then
+    hears 'insets top 0'
+else
+    sleep 3
+    [ "$(clock_colors)" -le 2 ] || fail "the clock is still there"
+fi
 shot full
 "$adb" logcat -c
 "$adb" shell input keyevent KEYCODE_BACK
@@ -182,15 +216,17 @@ shot sideways
 hears 'event Turned\(0\)'
 
 echo "== the system's look"
-"$adb" logcat -c
-"$adb" shell cmd uimode night yes
-hears 'dark true'
-shot dark
-"$adb" shell cmd uimode night no
-hears 'dark false'
-"$adb" shell settings put secure theme_customization_overlay_packages \
-    "'{\"android.theme.customization.system_palette\":\"00B050\",\"android.theme.customization.accent_color\":\"00B050\",\"android.theme.customization.color_source\":\"preset\",\"android.theme.customization.theme_style\":\"VIBRANT\"}'"
-colored
+if [ "${ANDROID_API:-35}" -ge 29 ]; then
+    "$adb" logcat -c
+    "$adb" shell cmd uimode night yes
+    hears 'dark true'
+    shot dark
+    "$adb" shell cmd uimode night no
+    hears 'dark false'
+    "$adb" shell settings put secure theme_customization_overlay_packages \
+        "'{\"android.theme.customization.system_palette\":\"00B050\",\"android.theme.customization.accent_color\":\"00B050\",\"android.theme.customization.color_source\":\"preset\",\"android.theme.customization.theme_style\":\"VIBRANT\"}'"
+    colored
+fi
 
 echo "== leaving"
 act link

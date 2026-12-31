@@ -3,7 +3,7 @@ use std::future::{Future, ready};
 
 use iced::{Padding, Subscription, Task};
 
-use super::{Choice, File, Photos, Screen};
+use super::{Choice, File, Permission, Photos, Screen};
 
 const NOT_HERE: &str = "only Android has this";
 
@@ -86,6 +86,10 @@ pub fn create_file(
 /// Whether the app has all of `permissions`, such as [`CAMERA`](super::CAMERA).
 pub fn allowed(_permissions: &[&str]) -> bool {
     true
+}
+
+pub fn permission(_permissions: &[&str]) -> Permission {
+    Permission::Allowed
 }
 
 /// Asks the person for `permissions`, and says whether the app has them all.
