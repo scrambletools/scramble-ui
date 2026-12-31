@@ -71,6 +71,7 @@ part = lambda name, body: struct.pack(">I", len(body)) + name + body + struct.pa
 size = struct.pack(">IIBBBBB", len(range(0, width, 4)), len(range(0, height, 4)), 8, 2, 0, 0, 0)
 print("picture", base64.b64encode(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", size) + part(b"IDAT", zlib.compress(rows, 9)) + part(b"IEND", b"")).decode())' || true
     "$adb" shell dumpsys input | grep -A 25 -E 'TouchStates|FocusedWindows|FocusRequests' | cut -c1-200 | head -60 || true
+    "$adb" logcat -d | grep -aE 'TouchExpl|Reader  : sample: (event|hov|foc|mark)|Sample  :' | tail -n 60 | cut -c1-170 | sed 's/^/## /' || true
     "$adb" logcat -d | grep -aA 6 'panicked at' | tail -n 30 | cut -c1-500 || true
     "$adb" logcat -d | grep -avE 'AndroidRuntime|chatty|Finsky|GoogleApi|Gms' | tail -n 70 | cut -c1-220 || true
 }
