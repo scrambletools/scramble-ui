@@ -160,6 +160,12 @@ impl Pipeline {
         targets.as_ref().unwrap().clone()
     }
 
+    pub fn size(&self) -> Size<u32> {
+        let targets = self.targets.read().expect("Read MSAA targets");
+
+        targets.as_ref().unwrap().size
+    }
+
     pub fn render_pass<'a>(
         &self,
         encoder: &'a mut wgpu::CommandEncoder,

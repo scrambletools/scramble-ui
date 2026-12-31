@@ -326,6 +326,12 @@ fn render<'a>(
                 &mut render_pass,
             );
         }
+
+        // OpenGL resolves no more than the last scissor lets through.
+        if let Some((_state, pipeline)) = &msaa {
+            let size = pipeline.size();
+            render_pass.set_scissor_rect(0, 0, size.width, size.height);
+        }
     }
 
     if let Some((state, pipeline)) = msaa {
