@@ -11,7 +11,7 @@ An app keeps what only it does. Whatever a second app needs moves into one of th
 | `scramble-media` | scramble-media | Cameras, screens, sound, decoding, recording, joining, export, calls, and the FFmpeg builds for phones. Recording, joining and playing a clip will also work with the system's own codecs, for an app that leaves FFmpeg out. |
 | `scramble-media-view` | scramble-media, `view/` | The iced widget that draws a `scramble-media` picture. |
 
-`scramble-system` has folders, whole-file writes, the App Sandbox, one running copy and languages so far, see SYSTEM.md. `scramble-control` and `scramble-media-view` are on their way. Until `scramble-system` has them, the phone parts are in `scramble_ui::mobile`, and `scramble_ui::mobile` stays as another name for them.
+`scramble-system` has folders, whole-file writes, the App Sandbox, one running copy and languages so far, see SYSTEM.md. CONTROL.md is about `scramble-control`. `scramble-media-view` is on its way. Until `scramble-system` has them, the phone parts are in `scramble_ui::mobile`, and `scramble_ui::mobile` stays as another name for them.
 
 ## What `scramble-system` holds
 

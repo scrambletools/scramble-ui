@@ -10,7 +10,7 @@ include = ["src/**", "assets/**", "android/kotlin/**", "LICENSE-*", "README.md"]
 exclude = ["vendor"]
 
 [workspace]
-members = ["spoken", "system", "update"]
+members = ["control", "spoken", "system", "update"]
 exclude = ["android/sample", "vendor"]
 
 [lints.rust]
