@@ -109,9 +109,9 @@ tap_on() {
 if [ "${ANDROID_API:-35}" -ge 29 ]; then
     "$adb" shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
 else
-    "$adb" shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
-        -d file:///sdcard/Download/notes.txt >/dev/null
-    sleep 5
+    "$adb" shell content insert --uri content://media/external/file \
+        --bind _data:s:/storage/emulated/0/Download/notes.txt --bind _display_name:s:notes.txt \
+        --bind title:s:notes --bind mime_type:s:text/plain --bind _size:i:10
 fi
 note=$("$adb" shell content query --uri content://media/external/file --projection _id \
     --where "_display_name=\'notes.txt\'" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
@@ -169,6 +169,10 @@ hears 'insets top [0-9.]+ bottom [0-9]{1,2}(\.|$)'
 echo "== pickers"
 act either
 tap_on 'Files'
+if [ "${ANDROID_API:-35}" -lt 29 ]; then
+    tap_on 'Show roots'
+    tap_on 'Downloads'
+fi
 for _ in 1 2 3; do
     tap_on 'notes.txt'
     sleep 3
