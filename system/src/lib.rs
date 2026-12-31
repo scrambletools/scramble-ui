@@ -6,6 +6,8 @@ pub mod android;
 pub mod atomic;
 #[cfg(feature = "awake")]
 pub mod awake;
+#[cfg(feature = "default-app")]
+pub mod default_app;
 #[cfg(feature = "files")]
 pub mod files;
 pub mod folders;
@@ -18,6 +20,8 @@ pub mod look;
 pub mod package;
 #[cfg(feature = "permissions")]
 pub mod permissions;
+#[cfg(feature = "process")]
+pub mod process;
 pub mod sandbox;
 #[cfg(feature = "secrets")]
 pub mod secrets;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Changes how a Mac or Windows looks and opens things there, and sees whether scramble-system does it right: system.py EXAMPLES"""
-import os, subprocess, sys, tempfile, threading, time
+import os, plistlib, shutil, subprocess, sys, tempfile, threading, time
 
 examples = os.path.abspath(sys.argv[1])
 work = os.path.realpath(tempfile.mkdtemp(prefix="scramble"))
@@ -20,9 +20,9 @@ def example(name):
     return os.path.join(examples, name + (".exe" if windows else ""))
 
 
-def start(*words):
+def start(*words, program=None):
     """A running example, and the lines it says."""
-    process = subprocess.Popen([example(words[0]), *words[1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    process = subprocess.Popen([program or example(words[0]), *words[1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     lines = []
     threading.Thread(target=lambda: lines.extend(iter(process.stdout.readline, "")), daemon=True).start()
     return process, lines
@@ -115,6 +115,24 @@ def stays_on(ask):
     waits("asks nobody", lambda: len(told) == 4 and "".join(told[1:]).replace("\n", ", "))
     waits("the hold is over", lambda: "Testing the screen" not in run(*ask))
     enter()
+
+
+def becomes_default(program, answer, choose):
+    """`choose` does what the person does to make it the default."""
+    mine, shares = start(program=program)
+    share = lambda ours: f"Some(Share {{ ours: {ours}, all: 1 }})\n"
+    waits("asks to be the default", lambda: shares == [share(0), f"Ok({answer})\n"])
+    choose()
+
+    def is_default():
+        mine.stdin.write("\n")
+        mine.stdin.flush()
+        time.sleep(0.5)
+        return shares[-1] == share(1)
+
+    waits("is the default", is_default)
+    print(shares, flush=True)
+    mine.kill()
 
 
 shots = os.environ.get("SHOTS", work)
@@ -222,6 +240,8 @@ if windows:
 
     list_windows = "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.LocationURL; $_.Document.SelectedItems() | ForEach-Object Name }"
     shows("a folder", lambda: run("powershell", "-NoProfile", "-Command", list_windows))
+    mine = example("default_app")
+    becomes_default(mine, "OpenedSettings", lambda: write(r"Software\Classes\scramble-test-file\shell\open\command", "", f'"{mine}" "%1"'))
 else:
     def post(name):
         script = f'''ObjC.import("Foundation");
@@ -334,6 +354,40 @@ end tell'''
 
     stays_on(["pmset", "-g", "assertions"])
     shows("a folder", lambda: run("osascript", "-e", 'tell app "Finder" to get POSIX path of (target of front window as alias)'))
+
+    def opener(name, rank):
+        """An app that opens the example's own kind of file."""
+        app = os.path.join(apps, f"Scramble{name}.app")
+        os.makedirs(os.path.join(app, "Contents/MacOS"), exist_ok=True)
+        program = os.path.join(app, "Contents/MacOS/default_app")
+        shutil.copy(example("default_app"), program)
+        kind = "tools.scramble.test.kind"
+        with open(os.path.join(app, "Contents/Info.plist"), "wb") as file:
+            plistlib.dump({
+                "CFBundleIdentifier": f"tools.scramble.test.{name}",
+                "CFBundleName": f"Scramble{name}",
+                "CFBundleExecutable": "default_app",
+                "CFBundlePackageType": "APPL",
+                "CFBundleDocumentTypes": [{"CFBundleTypeName": "Test", "CFBundleTypeRole": "Editor", "LSHandlerRank": rank, "LSItemContentTypes": [kind]}],
+                "UTExportedTypeDeclarations": [{"UTTypeIdentifier": kind, "UTTypeDescription": "Test", "UTTypeConformsTo": ["public.data"], "UTTypeTagSpecification": {"public.filename-extension": ["scramblekind"]}}],
+            }, file)
+        run("codesign", "--force", "--sign", "-", app)
+        run("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", "-f", app)
+        return program
+
+    def confirm():
+        time.sleep(3)
+        script = '''tell app "System Events" to tell process "CoreServicesUIAgent"
+set shown to name of buttons of window 1
+click (first button of window 1 whose name starts with "Use")
+return shown
+end tell'''
+        print("asked:", run("osascript", "-e", script), flush=True)
+
+    opener("First", "Owner")
+    second = opener("Second", "Alternate")
+    time.sleep(3)
+    becomes_default(second, "Asked", confirm)
 
 print("first look:", first)
 print("all looks:", *said, sep="\n  ")

@@ -16,6 +16,8 @@ all = { level = "warn", priority = -1 }
 [features]
 # Keeps the screen or the computer on, see `awake`.
 awake = ["java", "dep:dispatch2", "dep:objc2-ui-kit", "dep:zbus", "windows-sys/Win32_System_Power", "windows-sys/Win32_System_Threading"]
+# Being the app that opens its files, see `default_app`.
+default-app = ["links", "windows-sys/Win32_UI_Shell"]
 # The system's dialogs and pickers for files, see `files`.
 files = ["java", "dep:ashpd", "ashpd?/file_chooser", "dep:block2", "dep:dispatch2", "dep:futures-channel", "dep:objc2-app-kit", "dep:objc2-core-foundation", "dep:objc2-photos-ui", "dep:objc2-ui-kit", "dep:objc2-uniform-type-identifiers", "dep:rfd"]
 # One running copy of an app, see `instance`.
@@ -26,6 +28,8 @@ links = ["java", "dep:ashpd", "dep:block2", "dep:dispatch2", "dep:futures-channe
 look = ["java", "dep:ashpd", "dep:dispatch2", "dep:futures-channel", "dep:futures-util", "dep:objc2-app-kit", "dep:objc2-ui-kit", "dep:windows", "windows-sys/Win32_Security", "windows-sys/Win32_System_Registry", "windows-sys/Win32_System_Threading"]
 # The camera, the microphone and notifications, see `permissions`.
 permissions = ["java", "dep:block2", "dep:futures-channel", "dep:objc2-av-foundation", "dep:objc2-user-notifications"]
+# The signals that end a program, and a Windows program's terminal, see `process`.
+process = ["dep:signal-hook", "windows-sys/Win32_System_Console"]
 # Passwords and keys in the system's own store, see `secrets`.
 secrets = ["java", "dep:apple-native-keyring-store", "dep:keyring", "dep:keyring-core"]
 # An icon in the system tray or a Mac's menu bar, see `tray`.
@@ -40,6 +44,9 @@ fluent-syntax = { version = "0.12", optional = true }
 futures-channel = { version = "0.3", default-features = false, features = ["std"], optional = true }
 i18n-embed = { version = "0.16", default-features = false, features = ["fluent-system", "rust-embed"], optional = true }
 sys-locale = { version = "0.3", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = { version = "0.3", optional = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
 keyring = { version = "4", optional = true }
@@ -98,6 +105,10 @@ required-features = ["awake", "permissions"]
 [[example]]
 name = "choose"
 required-features = ["files"]
+
+[[example]]
+name = "default_app"
+required-features = ["default-app"]
 
 [[example]]
 name = "look"

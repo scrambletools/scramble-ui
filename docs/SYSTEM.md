@@ -28,6 +28,8 @@ A build that is not for release uses `sample-dev`, so it never touches the insta
 | `permissions` | `permissions` | Whether the app may use the camera, the microphone and notifications, and the system's question |
 | `secrets` | `secrets` | Passwords and keys, encrypted in the system's own store |
 | `awake` | `awake` | Keeps the screen or the computer from going to sleep |
+| `default_app` | `default-app` | Asks to be the app that opens its files, and tells how many it opens |
+| `process` | `process` | The signals that end a program, and a Windows program's terminal |
 | `android` | `java` | The way to Java, on Android only. The features that need it turn it on |
 
 `scramble-ui` turns on `files`, `look` and `links`. An app that wants more names `scramble-system` itself, at the same commit, with the features it wants.
@@ -181,6 +183,29 @@ let hold = awake::hold(Awake::Screen, "run.sample", "Playing a video")?;
 ```
 
 It lasts until `hold` is dropped or the app ends. `Awake::Computer` lets the screen go off, for sound or a long job, and is an error on a phone.
+
+## Being the default app
+
+```rust
+let opener = Opener {
+    entry: "run.sample",
+    registered: "Sample",
+    mime_types: vec!["image/png"],
+    content_types: vec!["public.png"],
+    extensions: vec!["png"],
+};
+match opener.ask().await {
+    Ok(Done::Set) => say("Sample opens your pictures now"),
+    Ok(Done::Asked | Done::OpenedSettings) => {}
+    Err(error) => say_why(error),
+}
+```
+
+Linux changes it at once, a Mac asks the person about each type, and Windows shows its page for it. `opener.share()` tells how many types open with the app now. `opener.take_over("com.old.name")` keeps what the person chose for the app under an older name.
+
+## The program
+
+`process::on_end` tells when the program is to end, as at logout or by Ctrl-C, so that it can end as its Quit does. `process::join_terminal` comes first in `main` of a Windows app that prints, as with `--help`.
 
 ## An activity of the app's own
 
