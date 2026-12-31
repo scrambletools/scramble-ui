@@ -4,9 +4,9 @@ use std::collections::VecDeque;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
-use objc2::{class, declare_class, msg_send, msg_send_id, mutability, ClassType, DeclaredClass};
+use objc2::{declare_class, msg_send, msg_send_id, mutability, ClassType, DeclaredClass};
 use objc2_foundation::{
-    CGFloat, CGPoint, CGRect, CGSize, MainThreadBound, MainThreadMarker, NSObjectProtocol,
+    CGFloat, CGPoint, CGRect, CGSize, MainThreadBound, MainThreadMarker,
 };
 use objc2_ui_kit::{
     UIApplication, UICoordinateSpace, UIResponder, UIScreen, UIScreenOverscanCompensation,
@@ -15,6 +15,7 @@ use objc2_ui_kit::{
 use tracing::{debug, warn};
 
 use super::app_state::EventWrapper;
+use super::frame_clock::FrameClock;
 use super::view::WinitView;
 use super::view_controller::WinitViewController;
 use crate::cursor::Cursor;
@@ -118,7 +119,7 @@ pub struct Inner {
     window: Retained<WinitUIWindow>,
     view_controller: Retained<WinitViewController>,
     view: Retained<WinitView>,
-    gl_or_metal_backed: bool,
+    frame_clock: FrameClock,
 }
 
 impl Inner {
@@ -144,21 +145,7 @@ impl Inner {
     }
 
     pub fn request_redraw(&self) {
-        if self.gl_or_metal_backed {
-            let mtm = MainThreadMarker::new().unwrap();
-            // `setNeedsDisplay` does nothing on UIViews which are directly backed by CAEAGLLayer or
-            // CAMetalLayer. Ordinarily the OS sets up a bunch of UIKit state before
-            // calling drawRect: on a UIView, but when using raw or gl/metal for drawing
-            // this work is completely avoided.
-            //
-            // The docs for `setNeedsDisplay` don't mention `CAMetalLayer`; however, this has been
-            // confirmed via testing.
-            //
-            // https://developer.apple.com/documentation/uikit/uiview/1622437-setneedsdisplay?language=objc
-            app_state::queue_gl_or_metal_redraw(mtm, self.window.clone());
-        } else {
-            self.view.setNeedsDisplay();
-        }
+        self.frame_clock.request();
     }
 
     pub fn pre_present_notify(&self) {}
@@ -527,9 +514,6 @@ impl Window {
 
         let view = WinitView::new(mtm, &window_attributes, frame);
 
-        let gl_or_metal_backed =
-            view.isKindOfClass(class!(CAMetalLayer)) || view.isKindOfClass(class!(CAEAGLLayer));
-
         let view_controller = WinitViewController::new(mtm, &window_attributes, &view);
         let window = WinitUIWindow::new(mtm, &window_attributes, frame, &view_controller);
 
@@ -566,7 +550,8 @@ impl Window {
             );
         }
 
-        let inner = Inner { window, view_controller, view, gl_or_metal_backed };
+        let frame_clock = FrameClock::new(mtm, window.clone());
+        let inner = Inner { window, view_controller, view, frame_clock };
         Ok(Window { inner: MainThreadBound::new(inner, mtm) })
     }
 

@@ -25,6 +25,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     ValidateRect, MONITORINFO, MONITOR_DEFAULTTONULL, RDW_INTERNALPAINT, SC_SCREENSAVE,
 };
 use windows_sys::Win32::System::Ole::RevokeDragDrop;
+use windows_sys::Win32::System::SystemServices::MK_CONTROL;
 use windows_sys::Win32::System::Threading::{
     CreateWaitableTimerExW, GetCurrentThreadId, SetWaitableTimer,
     CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, INFINITE, TIMER_ALL_ACCESS,
@@ -32,7 +33,8 @@ use windows_sys::Win32::System::Threading::{
 use windows_sys::Win32::UI::Controls::{HOVER_DEFAULT, WM_MOUSELEAVE};
 use windows_sys::Win32::UI::Input::Ime::{GCS_COMPSTR, GCS_RESULTSTR, ISC_SHOWUICOMPOSITIONWINDOW};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    GetKeyState, ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    VK_CONTROL,
 };
 use windows_sys::Win32::UI::Input::Pointer::{
     POINTER_FLAG_DOWN, POINTER_FLAG_UP, POINTER_FLAG_UPDATE,
@@ -1732,13 +1734,25 @@ unsafe fn public_window_callback_inner(
 
             update_modifiers(window, userdata);
 
-            userdata.send_event(Event::WindowEvent {
-                window_id: RootWindowId(WindowId(window)),
-                event: WindowEvent::MouseWheel {
+            // A touchpad tells its pinches as a wheel with a Ctrl that no key holds.
+            let ctrl = wparam as u32 & MK_CONTROL != 0;
+            let held = unsafe { GetKeyState(VK_CONTROL as i32) } < 0;
+            let event = if ctrl && !held {
+                WindowEvent::PinchGesture {
+                    device_id: DEVICE_ID,
+                    delta: f64::from(value).exp_m1(),
+                    phase: TouchPhase::Moved,
+                }
+            } else {
+                WindowEvent::MouseWheel {
                     device_id: DEVICE_ID,
                     delta: LineDelta(0.0, value),
                     phase: TouchPhase::Moved,
-                },
+                }
+            };
+            userdata.send_event(Event::WindowEvent {
+                window_id: RootWindowId(WindowId(window)),
+                event,
             });
 
             result = ProcResult::Value(0);

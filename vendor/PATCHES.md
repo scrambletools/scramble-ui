@@ -170,8 +170,8 @@ size and reads gradients without `unpack2x16float`.
 
 ## winit 0.30.13
 
-The same copy prev carries in its own `vendor/winit`, from crates.io with
-prev's changes. License: Apache-2.0 (see `winit/LICENSE`).
+From crates.io with changes from prev, plaa and this repository. License:
+Apache-2.0 (see `winit/LICENSE`).
 
 **Why:** X11 and Wayland tell every client which of the keymap's layouts
 is active, but winit keeps it to itself. `src/input.rs` reads it to set
@@ -230,6 +230,19 @@ the side an empty text field starts on.
   15's public ones, and the arrow before it; the help, busy, move and
   cell cursors are the arrow.
 
+- `src/platform_impl/linux/wayland/seat/pointer/gestures.rs` and
+  `src/platform_impl/linux/x11/gestures.rs` (new): two fingers on a trackpad
+  pinch and turn on Linux, on X11 from XInput 2.4 (X.Org server 21.1).
+- `src/platform_impl/windows/event_loop.rs`: a trackpad's pinch, which
+  Windows sends as a wheel with a Ctrl that no key holds, is a pinch and no
+  longer a scroll. Windows does not tell apps on the desktop of a turn.
+- `src/platform_impl/macos/view.rs`: a pinch's steps are each against the
+  step before, as on the others. AppKit's add up over the pinch, so out and
+  back in did not end at the size it began at.
+- `src/platform_impl/ios/frame_clock.rs` (new): redraws come in step with the
+  screen at the rate it has, up to 120 a second, and iced's layer has three
+  drawables, so a frame seldom waits for the one before.
+
 The copy also has prev's macOS changes, described in prev's
 `vendor/PATCHES.md`. Files to open and drags act only when an app sets
 their hooks; the menu bar, cursor and appearance fixes apply to every
@@ -242,12 +255,34 @@ by next to nothing. Down it is the factor and to the side the turn, in
 radians, each times 2 to the power of -100, in pixels.
 
 - `iced_winit/src/conversion.rs`: winit's `PinchGesture` and
-  `RotationGesture`, from a Mac's trackpad, become such scrolls.
+  `RotationGesture`, from a trackpad, become such scrolls.
 - `iced_widget/src/scrollable.rs`: a scrollable gives it to its content also
   while it keeps other scrolls to itself, and does not scroll by it.
 - `iced_winit/src/lib.rs`: of several fingers' events that come at once, each
   comes with the cursor where its own finger is. All of them had the last
   one's place.
+
+## Scrolling
+
+`iced_winit/src/conversion.rs`: a trackpad's scroll is in the units of widgets,
+as the cursor's place is. In the screen's pixels it went twice as far as the
+fingers on a screen with a scale of 2.
+
+## smithay-clipboard 0.7.3
+
+prev's copy, from crates.io. License: MIT (see `smithay-clipboard/LICENSE`).
+Without it an app has no files dropped on it, and starts no drags, on Wayland.
+
+- `src/dnd.rs` (new) and `src/state.rs`: drags both ways, reported to the
+  handler set with `smithay_clipboard::dnd::set_drag_handler`. winit 0.30 has
+  none on Wayland, and Hyprland tells only the first `wl_data_device` a client
+  makes, which is this one.
+- `src/lib.rs`: all the clipboards of a display share one worker, which
+  `smithay_clipboard::shutdown` stops, to be called just before an app exits.
+  iced makes one per window, and an offer in flight as a window's went away
+  ended the connection, and the app.
+
+The full diff is `smithay-clipboard-dnd.patch`.
 
 ## Android: iced_winit 0.14.1 and iced_widget
 

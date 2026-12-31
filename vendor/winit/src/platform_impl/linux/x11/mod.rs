@@ -41,6 +41,7 @@ mod atoms;
 mod dnd;
 mod event_processor;
 pub mod ffi;
+mod gestures;
 mod ime;
 mod monitor;
 mod util;
@@ -234,7 +235,7 @@ impl<T: 'static> EventLoop<T> {
         // Check for XInput2 support.
         xconn
             .xcb_connection()
-            .xinput_xi_query_version(2, 3)
+            .xinput_xi_query_version(2, 4)
             .expect("Failed to send XInput2 query version request")
             .reply()
             .expect("Error while checking for XInput2 query version reply");
@@ -324,6 +325,7 @@ impl<T: 'static> EventLoop<T> {
             xkbext,
             xkb_context,
             num_touch: 0,
+            pinch: 1.0,
             held_key_press: None,
             first_touch: None,
             active_window: None,

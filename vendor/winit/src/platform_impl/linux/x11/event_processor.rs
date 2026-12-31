@@ -34,8 +34,8 @@ use crate::platform_impl::platform::ActiveEventLoop as PlatformActiveEventLoop;
 use crate::platform_impl::x11::atoms::*;
 use crate::platform_impl::x11::util::cookie::GenericEventCookie;
 use crate::platform_impl::x11::{
-    mkdid, mkwid, util, CookieResultExt, Device, DeviceId, DeviceInfo, Dnd, DndState, ImeReceiver,
-    ScrollOrientation, UnownedWindow, WindowId,
+    gestures, mkdid, mkwid, util, CookieResultExt, Device, DeviceId, DeviceInfo, Dnd, DndState,
+    ImeReceiver, ScrollOrientation, UnownedWindow, WindowId,
 };
 
 /// The maximum amount of X modifiers to replay.
@@ -56,6 +56,8 @@ pub struct EventProcessor {
     pub xkb_context: Context,
     // Number of touch events currently in progress
     pub num_touch: u32,
+    /// How large the pinch under way was at the step before.
+    pub pinch: f64,
     // This is the last pressed key that is repeatable (if it hasn't been
     // released).
     //
@@ -273,6 +275,11 @@ impl EventProcessor {
 
                         let xev: &XIDeviceEvent = unsafe { xev.as_event() };
                         self.xinput2_touch(xev, phase, &mut callback);
+                    },
+                    gestures::PINCH_BEGIN | gestures::PINCH_UPDATE | gestures::PINCH_END => {
+                        // SAFETY: Xlib made it of this kind.
+                        let xev: &gestures::Pinch = unsafe { xev.as_event() };
+                        self.xinput2_pinch(xev, &mut callback);
                     },
                     xinput2::XI_RawButtonPress | xinput2::XI_RawButtonRelease => {
                         let state = match evtype {
@@ -1402,6 +1409,40 @@ impl EventProcessor {
             };
             callback(&self.target, event)
         }
+    }
+
+    fn xinput2_pinch<T: 'static, F>(&mut self, xev: &gestures::Pinch, mut callback: F)
+    where
+        F: FnMut(&RootAEL, Event<T>),
+    {
+        let wt = Self::window_target(&self.target);
+        wt.xconn.set_timestamp(xev.time as xproto::Timestamp);
+
+        let window = xev.event as xproto::Window;
+        if xev.fingers != 2 || !self.window_exists(window) {
+            return;
+        }
+        let (phase, delta) = match xev.evtype {
+            gestures::PINCH_BEGIN => {
+                self.pinch = 1.0;
+                (TouchPhase::Started, 0.0)
+            },
+            gestures::PINCH_UPDATE if xev.scale > 0.0 => {
+                let before = std::mem::replace(&mut self.pinch, xev.scale);
+                (TouchPhase::Moved, xev.scale / before - 1.0)
+            },
+            gestures::PINCH_UPDATE => return,
+            _ if xev.flags & gestures::CANCELLED != 0 => (TouchPhase::Cancelled, 0.0),
+            _ => (TouchPhase::Ended, 0.0),
+        };
+        let window_id = mkwid(window);
+        let device_id = mkdid(xev.deviceid as xinput::DeviceId);
+        let event = WindowEvent::PinchGesture { device_id, delta, phase };
+        callback(&self.target, Event::WindowEvent { window_id, event });
+        // X turns clockwise, and winit the other way.
+        let delta = if phase == TouchPhase::Moved { -xev.delta_angle as f32 } else { 0.0 };
+        let event = WindowEvent::RotationGesture { device_id, delta, phase };
+        callback(&self.target, Event::WindowEvent { window_id, event });
     }
 
     fn xinput2_raw_button_input<T: 'static, F>(
