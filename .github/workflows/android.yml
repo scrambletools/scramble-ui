@@ -3,7 +3,7 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: ["android/**", "spoken/**", "src/mobile/**", "src/touch/**", "src/desktop.rs", "vendor/accesskit_android/**", "vendor/iced_wgpu/**", "vendor/iced_winit/**", "vendor/iced_widget/**", "vendor/winit/**", ".github/workflows/android.yml", "Cargo.toml"]
+    paths: ["android/**", "spoken/**", "src/mobile/**", "src/touch/**", "src/desktop.rs", "vendor/accesskit_android/**", "vendor/cryoglyph/**", "vendor/iced_wgpu/**", "vendor/iced_winit/**", "vendor/iced_widget/**", "vendor/winit/**", ".github/workflows/android.yml", "Cargo.toml"]
   workflow_dispatch:
 
 permissions:

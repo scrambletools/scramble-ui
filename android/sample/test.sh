@@ -131,6 +131,15 @@ width, height = struct.unpack("<II", data[:8])
 start = len(data) - width * height * 4
 print(zlib.crc32(data[start + width * (height // 6) * 4:start + width * (height * 4 // 5) * 4]))'
 }
+darkest() {
+    pixels | python3 -c '
+import struct, sys
+data = sys.stdin.buffer.read()
+width, height = struct.unpack("<II", data[:8])
+start = len(data) - width * height * 4
+part = data[start + width * (height // 6) * 4:start + width * (height * 4 // 5) * 4]
+print(min(map(sum, zip(part[::4], part[1::4], part[2::4]))))'
+}
 act() {
     listen
     "$adb" shell am start -W -a android.intent.action.VIEW -d "sample:$1" -n "$activity" >/dev/null
@@ -444,6 +453,7 @@ stop_reader
 
 echo "== a phone turned by hand"
 "$adb" shell settings put system accelerometer_rotation 0
+darkness=()
 for graphics in vulkan gl; do
     "$adb" shell am force-stop "$app"
     # The link opened it, and its welcome can come late, over the sample.
@@ -477,7 +487,13 @@ for graphics in vulkan gl; do
             fail "the picture after a turn with $graphics is not the last one"
         fi
     done
+    darkness+=("$(darkest)")
 done
+if [ "${darkness[1]}" -le $((darkness[0] + 60)) ]; then
+    echo "ok: text as dark with both"
+else
+    fail "text is not as dark with gl: ${darkness[*]}"
+fi
 "$adb" shell setprop debug.sample.graphics '""'
 
 echo "== the name a version before used"
