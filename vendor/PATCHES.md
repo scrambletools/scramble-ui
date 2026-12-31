@@ -238,10 +238,11 @@ iced app on macOS. The full diff is `winit.patch`.
 ## Pinching
 
 iced has no event for a pinch, so `src/pinch.rs` sends each step as a scroll
-by next to nothing: the factor times 2 to the power of -100, in pixels.
+by next to nothing. Down it is the factor and to the side the turn, in
+radians, each times 2 to the power of -100, in pixels.
 
-- `iced_winit/src/conversion.rs`: winit's `PinchGesture`, from a Mac's
-  trackpad, becomes such a scroll.
+- `iced_winit/src/conversion.rs`: winit's `PinchGesture` and
+  `RotationGesture`, from a Mac's trackpad, become such scrolls.
 - `iced_widget/src/scrollable.rs`: a scrollable gives it to its content also
   while it keeps other scrolls to itself, and does not scroll by it.
 - `iced_winit/src/lib.rs`: of several fingers' events that come at once, each
