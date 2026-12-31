@@ -71,7 +71,7 @@ part = lambda name, body: struct.pack(">I", len(body)) + name + body + struct.pa
 size = struct.pack(">IIBBBBB", len(range(0, width, 4)), len(range(0, height, 4)), 8, 2, 0, 0, 0)
 print("picture", base64.b64encode(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", size) + part(b"IDAT", zlib.compress(rows, 9)) + part(b"IEND", b"")).decode())' || true
     "$adb" shell dumpsys input | grep -A 25 -E 'TouchStates|FocusedWindows|FocusRequests' | cut -c1-200 | head -60 || true
-    "$adb" logcat -d | grep -aE 'TouchExpl|Reader  : sample: (event|hov|foc|mark)|Sample  :' | tail -n 60 | cut -c1-170 | sed 's/^/## /' || true
+    "$adb" logcat -d | grep -aE 'TouchExpl|Reader  : sample: (event|hov|foc|mark)|Sample  :' | tail -n 60 | cut -c1-260 | sed 's/^/## /' || true
     "$adb" logcat -d | grep -aA 6 'panicked at' | tail -n 30 | cut -c1-500 || true
     "$adb" logcat -d | grep -avE 'AndroidRuntime|chatty|Finsky|GoogleApi|Gms' | tail -n 70 | cut -c1-220 || true
 }
@@ -224,13 +224,17 @@ picture=$(listed two.heic image/heic 425)
 if [ "$TRY" -lt 6 ]; then
 item="Keep a secret"
 open() { "$adb" shell am start -W -n "$activity"; }
-[ "$TRY" != 2 ] || { item="Apps & notifications"; open() { "$adb" shell am start -W -a android.settings.SETTINGS; }; }
-[ "$TRY" != 4 ] || "$adb" shell settings put global sample_windows 0
+[ "$TRY" != 9 ] || { item="Apps & notifications"; open() { "$adb" shell am start -W -a android.settings.SETTINGS; }; }
 open; sleep 6
+case $TRY in
+1) "$adb" shell uiautomator dump >/dev/null; sleep 2 ;;
+2) for night in yes no; do "$adb" shell cmd uimode night $night; sleep 4; done ;;
+3) "$adb" shell settings put system accelerometer_rotation 0; for way in 1 0; do "$adb" shell settings put system user_rotation $way; sleep 4; done ;;
+esac
 "$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
 "$adb" shell settings put secure accessibility_enabled 1
 sleep 4
-if [ "$TRY" = 3 ]; then "$adb" shell input keyevent KEYCODE_HOME; sleep 2; open; sleep 2; fi
+if [ "$TRY" = 4 ]; then "$adb" shell am broadcast -a tools.scramble.sample.READ --es name "'$item'" --ez press true >/dev/null; sleep 2; fi
 "$adb" shell am broadcast -a tools.scramble.sample.READ >/dev/null; sleep 4
 for _ in 1 2; do "$adb" shell am broadcast -a tools.scramble.sample.READ --es name "'$item'" >/dev/null; sleep 5; done
 spot=$("$adb" logcat -d | sed -n "s/.*found $item //p" | tr -d '\r' | tail -1)
@@ -451,6 +455,7 @@ listen
 touches $spot 1
 hears 'hovers Keep a secret'
 sleep 1
+"$adb" shell am broadcast -a tools.scramble.sample.READ --ez focus true >/dev/null; sleep 1
 # Android 9 doesn't take two touches less than 40 ms apart for a double tap.
 # shellcheck disable=SC2086
 { touches $spot 0; sleep 0.06; touches $spot 0; }
