@@ -15,6 +15,7 @@ pub mod font;
 pub mod icon;
 pub mod input;
 pub mod labels;
+#[cfg(not(target_family = "wasm"))]
 pub mod mobile;
 pub mod motion;
 pub mod omarchy;
@@ -35,6 +36,8 @@ pub use font::{Type, aligned, aligned_to, styled};
 pub use icon::{Icon, icon};
 pub use scheme::Scheme;
 pub use scramble_spoken as spoken;
+#[cfg(not(target_family = "wasm"))]
+pub use scramble_system as system;
 
 /// A message from a panel the app puts in a window's side, such as the
 /// assistant, carried through the window's own messages untouched for the

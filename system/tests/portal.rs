@@ -1,5 +1,10 @@
 //! Against a desktop's portal of the test's own, on a bus of its own.
-#![cfg(all(target_os = "linux", feature = "links", feature = "look"))]
+#![cfg(all(
+    target_os = "linux",
+    feature = "files",
+    feature = "links",
+    feature = "look"
+))]
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -11,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_executor::block_on;
+use scramble_system::files::{self, Dialog};
 use scramble_system::links;
 use scramble_system::look::{self, Look};
 use zbus::blocking::{Connection, connection};
@@ -55,34 +61,27 @@ impl Settings {
     ) -> zbus::Result<()>;
 }
 
-struct Opener(Sender<String>);
+type Options = HashMap<String, OwnedValue>;
+type Results = HashMap<&'static str, Value<'static>>;
 
-impl Opener {
-    async fn answer(
-        &self,
-        opened: String,
-        options: &HashMap<String, OwnedValue>,
-        header: &Header<'_>,
-        bus: &zbus::Connection,
-    ) -> zbus::fdo::Result<OwnedObjectPath> {
-        let _ = self.0.send(opened);
-        let sender = header.sender().unwrap();
-        let name = sender.trim_start_matches(':').replace('.', "_");
-        let token = <&str>::try_from(&options["handle_token"]).unwrap();
-        let path = OwnedObjectPath::try_from(format!("{PATH}/request/{name}/{token}")).unwrap();
-        let nothing = HashMap::<&str, Value<'_>>::new();
-        let request = "org.freedesktop.portal.Request";
-        bus.emit_signal(
-            Some(sender.as_str()),
-            &path,
-            request,
-            "Response",
-            &(0u32, nothing),
-        )
+async fn answer(
+    code: u32,
+    results: Results,
+    options: &Options,
+    header: &Header<'_>,
+    bus: &zbus::Connection,
+) -> zbus::fdo::Result<OwnedObjectPath> {
+    let sender = header.sender().unwrap().as_str();
+    let name = sender.trim_start_matches(':').replace('.', "_");
+    let token = <&str>::try_from(&options["handle_token"]).unwrap();
+    let path = OwnedObjectPath::try_from(format!("{PATH}/request/{name}/{token}")).unwrap();
+    let request = "org.freedesktop.portal.Request";
+    bus.emit_signal(Some(sender), &path, request, "Response", &(code, results))
         .await?;
-        Ok(path)
-    }
+    Ok(path)
 }
+
+struct Opener(Sender<String>);
 
 fn named(file: &OwnedFd) -> String {
     let file = File::from(file.as_fd().try_clone_to_owned().unwrap());
@@ -98,35 +97,38 @@ impl Opener {
         &self,
         _parent: &str,
         uri: &str,
-        options: HashMap<String, OwnedValue>,
+        options: Options,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] bus: &zbus::Connection,
     ) -> zbus::fdo::Result<OwnedObjectPath> {
-        self.answer(uri.to_owned(), &options, &header, bus).await
+        let _ = self.0.send(uri.to_owned());
+        answer(0, Results::new(), &options, &header, bus).await
     }
 
     async fn open_file(
         &self,
         _parent: &str,
         file: OwnedFd,
-        options: HashMap<String, OwnedValue>,
+        options: Options,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] bus: &zbus::Connection,
     ) -> zbus::fdo::Result<OwnedObjectPath> {
         let opened = format!("file {}", named(&file));
-        self.answer(opened, &options, &header, bus).await
+        let _ = self.0.send(opened);
+        answer(0, Results::new(), &options, &header, bus).await
     }
 
     async fn open_directory(
         &self,
         _parent: &str,
         file: OwnedFd,
-        options: HashMap<String, OwnedValue>,
+        options: Options,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] bus: &zbus::Connection,
     ) -> zbus::fdo::Result<OwnedObjectPath> {
         let opened = format!("folder of {}", named(&file));
-        self.answer(opened, &options, &header, bus).await
+        let _ = self.0.send(opened);
+        answer(0, Results::new(), &options, &header, bus).await
     }
 
     #[zbus(property, name = "version")]
@@ -135,19 +137,81 @@ impl Opener {
     }
 }
 
+struct Dialogs {
+    asked: Sender<(String, String, Options)>,
+    /// What the person chooses next, where nothing is Escape.
+    chooses: Arc<Mutex<Option<Results>>>,
+}
+
+impl Dialogs {
+    async fn ask(
+        &self,
+        how: &str,
+        title: &str,
+        options: Options,
+        header: &Header<'_>,
+        bus: &zbus::Connection,
+    ) -> zbus::fdo::Result<OwnedObjectPath> {
+        let chosen = self.chooses.lock().unwrap().take();
+        let code = if chosen.is_some() { 0 } else { 2 };
+        let answered = answer(code, chosen.unwrap_or_default(), &options, header, bus).await;
+        let _ = self.asked.send((how.to_owned(), title.to_owned(), options));
+        answered
+    }
+}
+
+#[zbus::interface(name = "org.freedesktop.portal.FileChooser")]
+impl Dialogs {
+    async fn open_file(
+        &self,
+        _parent: &str,
+        title: &str,
+        options: Options,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> zbus::fdo::Result<OwnedObjectPath> {
+        self.ask("open", title, options, &header, bus).await
+    }
+
+    async fn save_file(
+        &self,
+        _parent: &str,
+        title: &str,
+        options: Options,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> zbus::fdo::Result<OwnedObjectPath> {
+        self.ask("save", title, options, &header, bus).await
+    }
+
+    #[zbus(property, name = "version")]
+    fn version(&self) -> u32 {
+        4
+    }
+}
+
 struct Portal {
     bus: Connection,
     chosen: Chosen,
     opened: Receiver<String>,
+    asked: Receiver<(String, String, Options)>,
+    chooses: Arc<Mutex<Option<Results>>>,
 }
 
 impl Portal {
     fn new() -> Self {
         let chosen = Chosen::default();
         let (sender, opened) = channel();
+        let (asks, asked) = channel();
+        let chooses = Arc::default();
+        let dialogs = Dialogs {
+            asked: asks,
+            chooses: Arc::clone(&chooses),
+        };
         let bus = connection::Builder::session()
             .and_then(|bus| bus.serve_at(PATH, Settings(chosen.clone())))
             .and_then(|bus| bus.serve_at(PATH, Opener(sender)))
+            .and_then(|bus| bus.serve_at(PATH, dialogs))
             .and_then(|bus| bus.name("org.freedesktop.portal.Desktop"))
             .and_then(|bus| bus.build())
             .unwrap();
@@ -155,7 +219,14 @@ impl Portal {
             bus,
             chosen,
             opened,
+            asked,
+            chooses,
         }
+    }
+
+    fn will_choose(&self, addresses: &[&str]) {
+        let addresses: Vec<String> = addresses.iter().map(|&one| one.to_owned()).collect();
+        *self.chooses.lock().unwrap() = Some(Results::from([("uris", addresses.into())]));
     }
 
     fn choose(&self, namespace: &str, key: &str, value: impl Into<Value<'static>>) {
@@ -258,6 +329,87 @@ fn with_a_portal() {
     let shown = format!("folder of {}", file.display());
     assert_eq!(next(&portal.opened), shown);
     block_on(links::open_path(folder.path().join("none"))).unwrap_err();
+    dialogs(&portal);
+}
+
+fn dialogs(portal: &Portal) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a b.txt");
+    std::fs::write(&file, "four").unwrap();
+    let pictures = || {
+        Dialog::new("Pictures")
+            .kind("Pictures", &["png"], &["image/*"])
+            .kind("All", &[files::ANY], &[])
+            .folder(Some(folder.path().into()))
+    };
+
+    portal.will_choose(&[&format!("file://{}/a%20b.txt", folder.path().display())]);
+    let chosen = block_on(pictures().one()).unwrap().unwrap();
+    assert_eq!((chosen.path.clone(), chosen.size), (file, Some(4)));
+    assert_eq!(chosen.name.as_deref(), Some("a b.txt"));
+    let (how, title, options) = next(&portal.asked);
+    assert_eq!((how.as_str(), title.as_str()), ("open", "Pictures"));
+    assert_eq!(bool::try_from(&options["multiple"]), Ok(false));
+    type Filter = (String, Vec<(u32, String)>);
+    let filters = Vec::<Filter>::try_from(options["filters"].clone()).unwrap();
+    let patterns = |patterns: &[(u32, &str)]| -> Vec<(u32, String)> {
+        let owned = patterns.iter().map(|(kind, text)| (*kind, (*text).into()));
+        owned.collect()
+    };
+    let expected: [Filter; 2] = [
+        (
+            "Pictures".into(),
+            patterns(&[(1, "image/*"), (0, "*.png"), (0, "*.PNG")]),
+        ),
+        ("All".into(), patterns(&[(0, "*")])),
+    ];
+    assert_eq!(filters, expected);
+    let first = Filter::try_from(options["current_filter"].clone()).unwrap();
+    assert_eq!(first, expected[0]);
+    let mut start = Vec::<u8>::try_from(options["current_folder"].clone()).unwrap();
+    assert_eq!(start.pop(), Some(0));
+    assert_eq!(start, folder.path().as_os_str().as_encoded_bytes());
+
+    portal.will_choose(&["file:///a", "file:///b"]);
+    let chosen = block_on(pictures().several()).unwrap();
+    let paths: Vec<_> = chosen.iter().map(|file| file.address()).collect();
+    assert_eq!(paths, ["/a", "/b"]);
+    let (_, _, options) = next(&portal.asked);
+    assert_eq!(bool::try_from(&options["multiple"]), Ok(true));
+
+    assert_eq!(block_on(pictures().several()), Ok(Vec::new()));
+    next(&portal.asked);
+    let gone = Dialog::new("Folder").folder(Some("/not/there".into()));
+    assert_eq!(block_on(gone.whole_folder()), Ok(None));
+    let (_, _, options) = next(&portal.asked);
+    assert_eq!(bool::try_from(&options["directory"]), Ok(true));
+    assert!(!options.contains_key("current_folder"));
+
+    portal.will_choose(&["file:///tmp/a.png"]);
+    let choices = vec![("size".to_owned(), "large".to_owned())];
+    let with_choices = |results: &mut Option<Results>| {
+        results
+            .as_mut()
+            .unwrap()
+            .insert("choices", choices.clone().into());
+    };
+    with_choices(&mut portal.chooses.lock().unwrap());
+    let option = |id: &str| (id.to_owned(), id.to_uppercase());
+    let menu = files::Menu {
+        id: "size".into(),
+        label: "Size".into(),
+        options: vec![option("small"), option("large")],
+        chosen: "small".into(),
+    };
+    let saved = block_on(pictures().menus(vec![menu]).save("b.png"));
+    let saved = saved.unwrap().unwrap();
+    assert_eq!(saved.file.address(), "/tmp/a.png");
+    assert_eq!(saved.menus, choices);
+    let (how, _, options) = next(&portal.asked);
+    assert_eq!(how, "save");
+    assert_eq!(<&str>::try_from(&options["current_name"]), Ok("b.png"));
+    assert!(options.contains_key("choices"));
+    assert_eq!(block_on(pictures().save("b.png")), Ok(None));
 }
 
 #[test]

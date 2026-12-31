@@ -1,5 +1,4 @@
 mod activity;
-mod files;
 mod fonts;
 mod keyboard;
 mod permissions;
@@ -10,9 +9,8 @@ use std::path::Path;
 
 use jni::objects::JValue;
 
-pub use files::{
-    create_file, extension, open, pick_files, pick_photos, pick_photos_or_files, save_png,
-};
+use super::{Event, send};
+
 pub use fonts::fonts;
 pub use iced_winit::android::AndroidApp;
 pub use keyboard::set_field;
@@ -40,6 +38,7 @@ pub fn start(app: AndroidApp) {
     }
     // SAFETY: both are the process's, and android-activity keeps the activity's reference.
     unsafe { java::start(app.vm_as_ptr(), app.activity_as_ptr()) };
+    scramble_system::files::on_opened(|files| send(Event::Opened(files)));
     screen::start(app.clone());
     keyboard::start(app);
 }

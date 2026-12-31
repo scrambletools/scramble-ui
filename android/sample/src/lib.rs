@@ -7,9 +7,8 @@ use std::path::PathBuf;
 use iced::widget::{column, container, scrollable, text, text_input};
 use iced::{Element, Fill, Padding, Subscription, Task, Theme, keyboard};
 use scramble_ui::button::{Kind, button};
-use scramble_ui::mobile::{
-    self, Awake, Choice, Enter, Event, Field, File, Photos, Screen, Secrets,
-};
+use scramble_ui::mobile::{self, Awake, Enter, Event, Field, File, Screen, Secrets};
+use scramble_ui::system::files::{Choice, Dialog, Photos, Saved};
 use scramble_ui::touch::{Fingertip, Gesture, Gestures};
 use scramble_ui::{desktop, scheme};
 
@@ -85,7 +84,7 @@ enum Message {
     Look(desktop::Look),
     Back,
     Picked(Result<Vec<File>, String>),
-    Created(Result<Option<File>, String>),
+    Created(Result<Option<Saved>, String>),
     Told(String),
     PickFiles,
     PickPhotos,
@@ -109,6 +108,11 @@ struct Sample {
     awake: Option<Awake>,
     typed: String,
     last: String,
+}
+
+/// Its type is left for Android to say.
+fn texts() -> Dialog {
+    Dialog::new("Texts").kind("Text", &["txt"], &[])
 }
 
 fn told(what: impl std::fmt::Display) -> Task<Message> {
@@ -238,7 +242,7 @@ impl Sample {
             }
             Message::System(Event::Opened(files)) => {
                 return Task::batch(files.into_iter().map(|file| {
-                    if let Some(action) = file.address.strip_prefix("sample:") {
+                    if let Some(action) = file.address().strip_prefix("sample:") {
                         if action == "again" {
                             return Task::none();
                         }
@@ -248,7 +252,7 @@ impl Sample {
                         };
                     }
                     if file.is_link() {
-                        return told(format!("opened link {}", file.address));
+                        return told(format!("opened link {}", file.address()));
                     }
                     let shown = if file.media_type.as_deref() == Some("image/heic") {
                         told(picture(&file).unwrap_or_else(|error| format!("failed: {error}")))
@@ -284,24 +288,23 @@ impl Sample {
             }
             Message::Back => mobile::move_to_background(),
             Message::PickFiles => {
-                return Task::perform(mobile::pick_files(&["text/plain"], true), Message::Picked);
+                return Task::perform(texts().several(), Message::Picked);
             }
             Message::PickPhotos => {
-                return Task::perform(
-                    mobile::pick_photos(Photos::Pictures, false),
-                    Message::Picked,
-                );
+                let photo = Dialog::new("Photo").photos(Photos::Pictures).one();
+                return Task::perform(photo, |photo| {
+                    Message::Picked(photo.map(|photo| photo.into_iter().collect()))
+                });
             }
             Message::PickEither => {
                 let choice = Choice {
-                    photos: "Photo library",
-                    files: "Files",
-                    cancel: "Cancel",
+                    photos: "Photo library".into(),
+                    files: "Files".into(),
+                    cancel: "Cancel".into(),
                 };
-                return Task::perform(
-                    mobile::pick_photos_or_files(Photos::Both, &["text/plain"], true, choice),
-                    Message::Picked,
-                );
+                let dialog = texts().photos_or_files(Photos::Both, choice);
+                let dialog = dialog.dark(self.screen.dark);
+                return Task::perform(dialog.several(), Message::Picked);
             }
             Message::Picked(Ok(files)) => {
                 say(&format!("picked {}", files.len()));
@@ -312,12 +315,9 @@ impl Sample {
                 };
             }
             Message::Save => {
-                return Task::perform(
-                    mobile::create_file("sample.txt", "text/plain"),
-                    Message::Created,
-                );
+                return Task::perform(texts().save("sample.txt"), Message::Created);
             }
-            Message::Created(Ok(Some(file))) => {
+            Message::Created(Ok(Some(Saved { file, .. }))) => {
                 let written = file.write().and_then(|mut to| to.write_all(b"saved here"));
                 return told(match written {
                     Ok(()) => format!("saved {:?}", file.name),

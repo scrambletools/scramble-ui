@@ -74,6 +74,24 @@ def shows(name, folders):
     print(f"failed: {name}: {shown!r}", flush=True)
 
 
+def chooses(name, words, keys, expected):
+    """Answers a dialog with the keys that `keys` presses."""
+    process = subprocess.Popen([example("choose"), *words], stdout=subprocess.PIPE, text=True)
+    time.sleep(6)
+    keys()
+    try:
+        told = process.communicate(timeout=20)[0].strip()
+    except subprocess.TimeoutExpired:
+        run("screencapture", os.path.join(shots, f"{name}.png")) if not windows else None
+        process.kill()
+        told = "nothing"
+    told = told.replace('"/var/', '"/private/var/')
+    if told != expected:
+        failed.append(name)
+    print(f"{'ok' if told == expected else 'failed'}: {name}: {told}, expected {expected}", flush=True)
+
+
+shots = os.environ.get("SHOTS", work)
 sees("the first look", lambda line: line.startswith("Look"))
 first = said[-1] if said else ""
 with open(os.path.join(work, "a b.txt"), "w") as file:
@@ -119,6 +137,16 @@ if windows:
     refuses(r"C:\Windows\System32\calc.exe")
     refuses("file:///C:/Windows/System32/calc.exe")
     refuses("calc.exe")
+
+    def keys(text):
+        script = f"(New-Object -ComObject WScript.Shell).AppActivate('Choose for a test'); Start-Sleep 1; (New-Object -ComObject WScript.Shell).SendKeys('{text}')"
+        print("keys:", run("powershell", "-NoProfile", "-Command", script), flush=True)
+
+    told = lambda path: 'Ok(Some("' + path.replace("\\", "\\\\") + '"))'
+    text = os.path.join(work, "a b.txt")
+    chooses("choose a file", ["one", work], lambda: keys("a b.txt{ENTER}"), told(text))
+    chooses("choose nothing", ["one", work], lambda: keys("{ESC}"), "Ok(None)")
+    chooses("save a file", ["save", work, "new.txt"], lambda: keys("{ENTER}"), told(os.path.join(work, "new.txt")))
     list_windows = "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.LocationURL; $_.Document.SelectedItems() | ForEach-Object Name }"
     shows("a folder", lambda: run("powershell", "-NoProfile", "-Command", list_windows))
 else:
@@ -177,6 +205,19 @@ end open'''
     refuses("file:///System/Applications/Calculator.app")
     refuses("/System/Applications/Calculator.app")
     refuses("scramble-nobody:a")
+
+    def keys(*presses):
+        lines = "\n".join(f"keystroke {press}\ndelay 1" for press in presses)
+        run("osascript", "-e", f'tell app "System Events"\nset frontmost of first process whose name is "choose" to true\ndelay 1\n{lines}\nend tell')
+
+    text = os.path.join(work, "a b.txt")
+    go = 'return'
+    chooses("choose a file", ["one", work], lambda: keys('"G" using {command down, shift down}', f'"{text}"', go, go), f'Ok(Some("{text}"))')
+    chooses("choose nothing", ["one", work], lambda: keys('"." using command down'), "Ok(None)")
+    chooses("save a file", ["save", work, "new.txt"], lambda: keys(go), f'Ok(Some("{work}/new.txt"))')
+    chooses("save over a window", ["over", "save", work, "new.txt"], lambda: keys(go), f'Ok(Some("{work}/new.txt"))')
+    chooses("choose nothing over a window", ["over", "one", work], lambda: keys('"." using command down'), "Ok(None)")
+    chooses("choose a folder", ["folder", work], lambda: keys(go), f'Ok(Some("{work}"))')
     shows("a folder", lambda: run("osascript", "-e", 'tell app "Finder" to get POSIX path of (target of front window as alias)'))
 
 print("first look:", first)

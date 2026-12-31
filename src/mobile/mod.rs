@@ -1,11 +1,10 @@
-//! What a phone or tablet's system does for an app: files, pickers, bars, permissions and secrets.
+//! What a phone or tablet's system does for an app: files from other apps, bars, permissions and secrets.
 //! Everything here is there on every system, and does nothing or fails off Android; see docs/ANDROID.md.
 
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)]
 mod android;
 mod field;
-mod file;
 mod focus;
 #[cfg(not(target_os = "android"))]
 mod other;
@@ -28,12 +27,9 @@ pub use android::{AndroidApp, java, start};
 use other as platform;
 
 pub use field::{Enter, Field, Typing};
-pub use file::File;
 pub use focus::scroll_to_focused;
-pub use platform::{
-    allowed, ask, create_file, fonts, move_to_background, permission, pick_files, pick_photos,
-    pick_photos_or_files,
-};
+pub use platform::{allowed, ask, fonts, move_to_background, permission};
+pub use scramble_system::files::File;
 
 pub const CAMERA: &str = "android.permission.CAMERA";
 pub const MICROPHONE: &str = "android.permission.RECORD_AUDIO";
@@ -57,21 +53,6 @@ pub enum Event {
     Turned(u8),
     /// Another app comes to the front, and the system may end this one without a word.
     Leaving,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Photos {
-    Pictures,
-    Videos,
-    Both,
-}
-
-/// The words in the choice between photos and files.
-#[derive(Debug, Clone, Copy)]
-pub struct Choice<'a> {
-    pub photos: &'a str,
-    pub files: &'a str,
-    pub cancel: &'a str,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

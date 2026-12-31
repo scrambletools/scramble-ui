@@ -1,19 +1,21 @@
 //! Pickers, and files and links from other apps.
 
-use std::future::Future;
 use std::os::fd::FromRawFd;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use iced::futures::FutureExt;
-use iced::futures::channel::oneshot;
-use iced::futures::future::BoxFuture;
+use futures_channel::oneshot;
 use jni::JNIEnv;
 use jni::errors::Result as Java;
 use jni::objects::{JObject, JValue};
 
-use super::{java, screen};
-use crate::mobile::{Choice, Event, File, Photos, lock, send};
+use super::{ANY, Choice, Dialog, File, Kind, Library, Photos, Result, Saved, hand_over, lock};
+use crate::android as java;
+
+/// What an activity passes on, from Android's own thread. `ScrambleActivity` does it by itself.
+pub mod activity {
+    pub use super::{answered, chosen, opened};
+}
 
 const PICK: i32 = 0x5c01;
 const CREATE: i32 = 0x5c02;
@@ -23,7 +25,6 @@ const STREAM: &str = "android.intent.extra.STREAM";
 const SEVERAL: &str = "android.intent.extra.ALLOW_MULTIPLE";
 const TO_INTENT: &str = "(Ljava/lang/String;)Landroid/content/Intent;";
 
-type Answer = Result<Vec<File>, String>;
 type Waiting = Mutex<Option<oneshot::Sender<Vec<File>>>>;
 
 static PICKING: Waiting = Mutex::new(None);
@@ -38,14 +39,77 @@ struct Wanted {
     several: bool,
 }
 
-pub fn open(address: &str, write: bool) -> std::io::Result<std::fs::File> {
-    if !address.starts_with("content://") {
-        return if write {
-            std::fs::File::create(address)
-        } else {
-            std::fs::File::open(address)
-        };
+pub async fn files(dialog: Dialog, several: bool) -> Result<Vec<File>> {
+    let wanted = |photos| Wanted {
+        photos,
+        types: types(&dialog.kinds),
+        several,
+    };
+    match dialog.library {
+        None => {
+            let wanted = wanted(Photos::Both);
+            picked(&PICKING, move |env, activity| {
+                show_files(env, activity, &wanted)
+            })
+            .await
+        }
+        Some(Library::Only(photos)) => {
+            let wanted = wanted(photos);
+            picked(&PICKING, move |env, activity| {
+                show_photos(env, activity, &wanted)
+            })
+            .await
+        }
+        Some(Library::Or(photos, ref choice)) => {
+            let (wanted, words, dark) = (wanted(photos), choice.clone(), dialog.dark);
+            picked(&PICKING, move |env, activity| {
+                *lock(&CHOICE) = Some(wanted);
+                ask_which(env, activity, &words, dark)
+            })
+            .await
+        }
     }
+}
+
+pub async fn folder(_: Dialog) -> Result<Option<PathBuf>> {
+    Err("Android gives an app no folder by its path".to_owned())
+}
+
+pub async fn save(dialog: Dialog, name: String) -> Result<Option<Saved>> {
+    let kinds = dialog.kinds.get(..1).unwrap_or_default();
+    let media_type = types(kinds).into_iter().find(|kind| !kind.contains('*'));
+    let media_type = media_type.unwrap_or_else(|| "application/octet-stream".to_owned());
+    let created = picked(&CREATING, move |env, activity| {
+        show_saving(env, activity, &name, &media_type)
+    });
+    Ok(created.await?.into_iter().next().map(|file| Saved {
+        file,
+        menus: Dialog::unchanged(dialog.menus),
+    }))
+}
+
+/// Android filters only by media type, so an extension it has no type for lets every file through.
+fn types(kinds: &[Kind]) -> Vec<String> {
+    let mut types = Vec::new();
+    for kind in kinds {
+        if !kind.media_types.is_empty() {
+            types.extend(kind.media_types.iter().cloned());
+            continue;
+        }
+        for extension in &kind.extensions {
+            let known =
+                (extension != ANY).then(|| translate("getMimeTypeFromExtension", extension));
+            types.push(known.flatten().unwrap_or_else(|| "*/*".to_owned()));
+        }
+    }
+    if types.is_empty() {
+        types.push("*/*".to_owned());
+    }
+    types
+}
+
+/// Opens a `content://` address.
+pub fn open(address: &str, write: bool) -> std::io::Result<std::fs::File> {
     let descriptor = java::with_context(|env, context| {
         let resolver = resolver(env, context)?;
         let address = java::uri(env, address)?;
@@ -79,10 +143,11 @@ fn resolver<'a>(env: &mut JNIEnv<'a>, context: &JObject) -> Java<JObject<'a>> {
 }
 
 /// Android's own decoders know kinds of picture that few others do.
-pub fn save_png(address: &str, to: &Path) -> std::io::Result<()> {
+pub fn save_png(file: &File, to: &Path) -> std::io::Result<()> {
+    let address = file.address();
     let to = to.to_str().ok_or(std::io::ErrorKind::InvalidFilename)?;
     let saved = java::with_context(|env, context| {
-        let address = java::uri(env, address)?;
+        let address = java::uri(env, &address)?;
         let resolver = resolver(env, context)?;
         Ok(java::attempt(env, |env| {
             let source = env
@@ -147,7 +212,7 @@ fn named(address: String) -> File {
         .unwrap_or_default();
     let (name, size) = about.unwrap_or_default();
     File {
-        address,
+        path: address.into(),
         name,
         size,
         media_type,
@@ -169,13 +234,17 @@ fn media_type(env: &mut JNIEnv, context: &JObject, address: &str) -> Option<Stri
 }
 
 pub fn extension(media_type: &str) -> Option<String> {
+    translate("getExtensionFromMimeType", media_type)
+}
+
+fn translate(method: &str, from: &str) -> Option<String> {
     const TYPES: &str = "android/webkit/MimeTypeMap";
     java::with_context(|env, _| {
-        let media_type = env.new_string(media_type)?;
-        let media_type = [JValue::Object(&media_type)];
+        let from = env.new_string(from)?;
+        let from = [JValue::Object(&from)];
         let types = env.call_static_method(TYPES, "getSingleton", format!("()L{TYPES};"), &[])?;
         let to_text = "(Ljava/lang/String;)Ljava/lang/String;";
-        let said = env.call_method(types.l()?, "getExtensionFromMimeType", to_text, &media_type)?;
+        let said = env.call_method(types.l()?, method, to_text, &from)?;
         let said = said.l()?;
         java::text(env, said)
     })
@@ -294,7 +363,7 @@ pub fn opened(env: &mut JNIEnv, intent: &JObject) -> Java<()> {
     addresses.retain(|address| address.as_deref().is_some_and(|address| !is_path(address)));
     let addresses: Vec<_> = addresses.into_iter().flatten().collect();
     if !addresses.is_empty() {
-        tell(addresses, |files| send(Event::Opened(files)));
+        tell(addresses, hand_over);
     }
     Ok(())
 }
@@ -336,79 +405,34 @@ fn answer(request: i32, addresses: Vec<String>) {
                 let _ = waiting.send(files);
             }
             // Android ended the app behind its picker, and started it again with the answer.
-            None if request == PICK && !files.is_empty() => send(Event::Opened(files)),
+            None if request == PICK && !files.is_empty() => hand_over(files),
             None => {}
         }
     });
 }
 
 /// Shows a picker with `show`, and waits for its answer.
-fn picked(
+async fn picked(
     waiting: &'static Waiting,
     show: impl FnOnce(&mut JNIEnv, &JObject) -> Java<()> + Send + 'static,
-) -> BoxFuture<'static, Answer> {
+) -> Result<Vec<File>> {
     let (sender, receiver) = oneshot::channel();
     *lock(waiting) = Some(sender);
-    let shown = java::on_main(show);
-    if !shown {
+    if !java::on_main(show) {
         lock(waiting).take();
+        return Err("Android's picker did not open".to_owned());
     }
-    receiver
-        .map(move |files| {
-            if shown {
-                Ok(files.unwrap_or_default())
-            } else {
-                Err("Android's picker did not open".to_owned())
-            }
-        })
-        .boxed()
-}
-
-fn wanted(photos: Photos, types: &[&str], several: bool) -> Wanted {
-    Wanted {
-        photos,
-        types: types.iter().map(|&kind| kind.to_owned()).collect(),
-        several,
-    }
-}
-
-pub fn pick_files(types: &[&str], several: bool) -> impl Future<Output = Answer> + Send + use<> {
-    let wanted = wanted(Photos::Both, types, several);
-    picked(&PICKING, move |env, activity| {
-        show_files(env, activity, &wanted)
-    })
-}
-
-pub fn pick_photos(photos: Photos, several: bool) -> impl Future<Output = Answer> + Send + use<> {
-    let types: &[&str] = match photos {
-        Photos::Pictures => &["image/*"],
-        Photos::Videos => &["video/*"],
-        Photos::Both => &["image/*", "video/*"],
-    };
-    let wanted = wanted(photos, types, several);
-    picked(&PICKING, move |env, activity| {
-        show_photos(env, activity, &wanted)
-    })
-}
-
-pub fn pick_photos_or_files(
-    photos: Photos,
-    types: &[&str],
-    several: bool,
-    choice: Choice<'_>,
-) -> impl Future<Output = Answer> + Send + use<> {
-    let wanted = wanted(photos, types, several);
-    let words = [choice.photos, choice.files, choice.cancel].map(str::to_owned);
-    picked(&PICKING, move |env, activity| {
-        *lock(&CHOICE) = Some(wanted);
-        ask_which(env, activity, &words)
-    })
+    Ok(receiver.await.unwrap_or_default())
 }
 
 /// The activity hears what is pressed, and passes it to [`chosen`].
-fn ask_which(env: &mut JNIEnv, activity: &JObject, words: &[String; 3]) -> Java<()> {
+fn ask_which(env: &mut JNIEnv, activity: &JObject, words: &Choice, dark: Option<bool>) -> Java<()> {
     const BUILDER: &str = "Landroid/app/AlertDialog$Builder;";
-    let look = if screen::is_dark(env, activity)? {
+    let dark = match dark {
+        Some(dark) => dark,
+        None => java::is_dark(env, activity)?,
+    };
+    let look = if dark {
         "Theme_DeviceDefault_Dialog_Alert"
     } else {
         "Theme_DeviceDefault_Light_Dialog_Alert"
@@ -419,7 +443,7 @@ fn ask_which(env: &mut JNIEnv, activity: &JObject, words: &[String; 3]) -> Java<
         "(Landroid/content/Context;I)V",
         &[JValue::Object(activity), JValue::Int(look)],
     )?;
-    let items = java::strings(env, &[&words[0], &words[1]])?;
+    let items = java::strings(env, &[&words.photos, &words.files])?;
     env.call_method(
         &dialog,
         "setItems",
@@ -428,7 +452,7 @@ fn ask_which(env: &mut JNIEnv, activity: &JObject, words: &[String; 3]) -> Java<
         ),
         &[JValue::Object(&items), JValue::Object(activity)],
     )?;
-    let cancel = env.new_string(&words[2])?;
+    let cancel = env.new_string(&words.cancel)?;
     env.call_method(
         &dialog,
         "setNegativeButton",
@@ -459,29 +483,22 @@ pub fn chosen(env: &mut JNIEnv, activity: &JObject, choice: i32) -> Java<()> {
     }
 }
 
-pub fn create_file(
-    name: &str,
-    media_type: &str,
-) -> impl Future<Output = Result<Option<File>, String>> + Send + use<> {
-    let (name, media_type) = (name.to_owned(), media_type.to_owned());
-    let created = picked(&CREATING, move |env, activity| {
-        let picker = java::intent(env, "android.intent.action.CREATE_DOCUMENT")?;
-        call(env, &picker, "addCategory", OPENABLE)?;
-        call(env, &picker, "setType", &media_type)?;
-        let extra = env.new_string("android.intent.extra.TITLE")?;
-        let name = env.new_string(name)?;
-        env.call_method(
-            &picker,
-            "putExtra",
-            "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
-            &[JValue::Object(&extra), JValue::Object(&name)],
-        )?;
-        if !shows(env, activity, CREATE, &picker) {
-            answer(CREATE, Vec::new());
-        }
-        Ok(())
-    });
-    created.map(|files| files.map(|files| files.into_iter().next()))
+fn show_saving(env: &mut JNIEnv, activity: &JObject, name: &str, media_type: &str) -> Java<()> {
+    let picker = java::intent(env, "android.intent.action.CREATE_DOCUMENT")?;
+    call(env, &picker, "addCategory", OPENABLE)?;
+    call(env, &picker, "setType", media_type)?;
+    let extra = env.new_string("android.intent.extra.TITLE")?;
+    let name = env.new_string(name)?;
+    env.call_method(
+        &picker,
+        "putExtra",
+        "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+        &[JValue::Object(&extra), JValue::Object(&name)],
+    )?;
+    if !shows(env, activity, CREATE, &picker) {
+        answer(CREATE, Vec::new());
+    }
+    Ok(())
 }
 
 /// Calls a method of an intent that takes a text.

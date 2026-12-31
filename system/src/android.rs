@@ -304,6 +304,13 @@ pub fn configuration<'a>(env: &mut JNIEnv<'a>, context: &JObject) -> Result<JObj
         .l()
 }
 
+pub(crate) fn is_dark(env: &mut JNIEnv, context: &JObject) -> Result<bool> {
+    const NIGHT_MASK: i32 = 0x30;
+    const NIGHT: i32 = 0x20;
+    let config = configuration(env, context)?;
+    Ok(env.get_field(&config, "uiMode", "I")?.i()? & NIGHT_MASK == NIGHT)
+}
+
 /// An app's own preferences, which other apps cannot read.
 pub fn preferences<'a>(env: &mut JNIEnv<'a>, context: &JObject, name: &str) -> Result<JObject<'a>> {
     let name = env.new_string(name)?;

@@ -3,9 +3,10 @@
 use jni::JNIEnv;
 use jni::objects::{JIntArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jint};
+use scramble_system::files::activity as files;
 use scramble_system::look;
 
-use super::{files, fonts, java, keyboard, permissions, screen};
+use super::{fonts, java, keyboard, permissions, screen};
 use crate::mobile::{Event, send};
 
 const LAUNCHED_FROM_HISTORY: i32 = 0x0010_0000;

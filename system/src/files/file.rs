@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -6,8 +7,8 @@ const UNKNOWN: &str = "application/octet-stream";
 /// A file the person chose or another app handed over, or a link.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct File {
-    /// `content://` on Android, which only [`File::open`] and scramble-media can read.
-    pub address: String,
+    /// Android gives a `content://` address in place of a path, which only [`File::open`] and scramble-media can read.
+    pub path: PathBuf,
     pub name: Option<String>,
     /// In bytes. The app the file comes from may not know it, or be wrong.
     pub size: Option<u64>,
@@ -16,31 +17,39 @@ pub struct File {
 }
 
 impl File {
-    /// The address as scramble-media takes it.
-    pub fn path(&self) -> PathBuf {
-        PathBuf::from(&self.address)
+    /// The path as text, such as a link.
+    pub fn address(&self) -> Cow<'_, str> {
+        self.path.to_string_lossy()
     }
 
     pub fn is_link(&self) -> bool {
         ["http://", "https://"]
             .iter()
-            .any(|scheme| self.address.starts_with(scheme))
+            .any(|scheme| self.address().starts_with(scheme))
     }
 
     pub fn open(&self) -> io::Result<std::fs::File> {
-        super::platform::open(&self.address, false)
+        #[cfg(target_os = "android")]
+        if self.address().starts_with("content://") {
+            return super::platform::open(&self.address(), false);
+        }
+        std::fs::File::open(&self.path)
     }
 
-    /// Opens a file from [`create_file`](super::create_file) to write it anew.
+    /// Opens a file from [`Dialog::save`](super::Dialog::save) to write it anew.
     pub fn write(&self) -> io::Result<std::fs::File> {
-        super::platform::open(&self.address, true)
+        #[cfg(target_os = "android")]
+        if self.address().starts_with("content://") {
+            return super::platform::open(&self.address(), true);
+        }
+        std::fs::File::create(&self.path)
     }
 
     /// Copies the file into `folder` under its own name, for code that needs a path. It can take long: call it off the interface's thread.
     pub fn copy_to(&self, folder: &Path) -> io::Result<PathBuf> {
         let mut from = self.open()?;
         std::fs::create_dir_all(folder)?;
-        let (path, mut to) = create_unused(folder, &self.whole_name(super::platform::extension))?;
+        let (path, mut to) = create_unused(folder, &self.whole_name(extension))?;
         if let Err(error) = io::copy(&mut from, &mut to) {
             drop(to);
             let _ = std::fs::remove_file(&path);
@@ -49,13 +58,13 @@ impl File {
         Ok(path)
     }
 
-    /// Writes a picture into `folder` as a PNG, for code without a decoder for its kind. Android has them for HEIC and AVIF. It can take long, as [`File::copy_to`] does.
+    /// Writes a picture into `folder` as a PNG, for code without a decoder for its kind. Phones have them for HEIC and AVIF, and elsewhere this is an error. It can take long, as [`File::copy_to`] does.
     pub fn save_png(&self, folder: &Path) -> io::Result<PathBuf> {
         std::fs::create_dir_all(folder)?;
         let name = safe_name(self.name.as_deref().unwrap_or_default());
         let stem = parts(&name).0;
         let (path, _) = create_unused(folder, &format!("{stem}.png"))?;
-        super::platform::save_png(&self.address, &path).inspect_err(|_| {
+        save_png(self, &path).inspect_err(|_| {
             let _ = std::fs::remove_file(&path);
         })?;
         Ok(path)
@@ -75,6 +84,21 @@ impl File {
     }
 }
 
+#[cfg(target_os = "android")]
+use super::platform::extension;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+use super::platform::save_png;
+
+#[cfg(not(target_os = "android"))]
+fn extension(_: &str) -> Option<String> {
+    None
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn save_png(_: &File, _: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 /// The name and its extension; the end of "Minutes 3.12" is none.
 fn parts(name: &str) -> (&str, Option<&str>) {
     match name.rsplit_once('.') {
@@ -91,7 +115,7 @@ fn parts(name: &str) -> (&str, Option<&str>) {
 }
 
 /// Another app gives the name, so it must not lead out of the folder.
-fn safe_name(name: &str) -> String {
+pub(super) fn safe_name(name: &str) -> String {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let clean: String = last.chars().filter(|c| !c.is_control()).collect();
     match clean.trim() {
@@ -117,7 +141,7 @@ fn shortened(name: &str) -> String {
     format!("{}{extension}", &stem[..end])
 }
 
-fn create_unused(folder: &Path, name: &str) -> io::Result<(PathBuf, std::fs::File)> {
+pub(super) fn create_unused(folder: &Path, name: &str) -> io::Result<(PathBuf, std::fs::File)> {
     let (stem, extension) = match name.rsplit_once('.') {
         Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
         _ => (name, String::new()),
@@ -171,7 +195,7 @@ mod tests {
             (None, Some("text/plain"), "file.txt"),
         ] {
             let file = File {
-                address: "content://a".into(),
+                path: "content://a".into(),
                 name: name.map(str::to_owned),
                 size: None,
                 media_type: media_type.map(str::to_owned),
@@ -191,7 +215,7 @@ mod tests {
         let from = folder.path().join("from.txt");
         std::fs::write(&from, "text").unwrap();
         let file = File {
-            address: from.to_str().unwrap().to_owned(),
+            path: from.clone(),
             name: Some("../notes.txt".into()),
             size: Some(4),
             media_type: None,
@@ -207,7 +231,7 @@ mod tests {
     fn links_are_told_from_files() {
         let named = |address: &str| File {
             media_type: None,
-            address: address.into(),
+            path: address.into(),
             name: None,
             size: None,
         };
