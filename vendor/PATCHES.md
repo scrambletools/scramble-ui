@@ -241,7 +241,7 @@ The copy also has prev's macOS changes, described in prev's
 their hooks; the menu bar, cursor and appearance fixes apply to every
 iced app on macOS. The full diff is `winit.patch`.
 
-## Screen readers: iced_winit, iced_widget and winit
+## Screen readers: iced_winit, iced_widget, winit and accesskit_android
 
 **Why:** iced tells screen readers nothing.
 
@@ -255,6 +255,10 @@ iced app on macOS. The full diff is `winit.patch`.
   no difference.
 - `winit/src/platform_impl/android/mod.rs`: a finger exploring for a screen
   reader goes on to the window's view, where AccessKit answers it.
+
+- `accesskit_android/src/inject.rs`: before Android 10 a view can't be asked
+  for its delegate, and asking ended the app. `iced_winit` takes this copy by
+  its path, so an app needs no line for it.
 
 **Updating:** put the same calls in the new version, or drop them once iced
 has its own accessibility support.
