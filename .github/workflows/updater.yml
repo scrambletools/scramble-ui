@@ -2,7 +2,7 @@ name: Updater
 
 on:
   push:
-    branches: [main, update-by-install-method]
+    branches: [main]
     paths: ["src/update/**", "update/**", ".github/windows/**", ".github/workflows/updater.yml", "Cargo.toml", ".gitattributes"]
   workflow_dispatch:
 

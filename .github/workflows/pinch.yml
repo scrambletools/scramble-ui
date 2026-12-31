@@ -2,7 +2,7 @@ name: Trackpads
 
 on:
   push:
-    branches: [main, shared-winit]
+    branches: [main]
     paths: ["src/pinch.rs", "examples/pinch.rs", "scripts/pinch.*", "vendor/iced_winit/**", "vendor/winit/**", ".github/workflows/pinch.yml", "Cargo.toml"]
   workflow_dispatch:
 

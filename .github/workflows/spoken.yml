@@ -2,7 +2,7 @@ name: Screen readers
 
 on:
   push:
-    branches: [main, screen-readers]
+    branches: [main]
     paths: ["src/**", "spoken/**", "examples/spoken.rs", "scripts/spoken.*", "tests/spoken.rs", "vendor/accesskit_android/**", "vendor/iced_winit/**", "vendor/iced_widget/**", "vendor/winit/**", ".github/workflows/spoken.yml", "Cargo.toml"]
   workflow_dispatch:
 

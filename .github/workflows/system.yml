@@ -2,7 +2,7 @@ name: System
 
 on:
   push:
-    branches: [main, shared-system]
+    branches: [main]
     paths: ["system/**", "scripts/sandbox.sh", ".github/workflows/system.yml", "Cargo.toml"]
   workflow_dispatch:
 

@@ -2,7 +2,7 @@ name: Control
 
 on:
   push:
-    branches: [main, shared-control]
+    branches: [main]
     paths: ["control/**", "system/**", "scripts/control-sandbox.sh", ".github/workflows/control.yml", "Cargo.toml"]
   workflow_dispatch:
 
