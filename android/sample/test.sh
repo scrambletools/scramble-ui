@@ -421,8 +421,9 @@ listen
 touches $spot 1
 hears 'hovers Keep a secret'
 sleep 1
+# Android 9 doesn't take two touches less than 40 ms apart for a double tap.
 # shellcheck disable=SC2086
-{ touches $spot 0; touches $spot 0; }
+{ touches $spot 0; sleep 0.06; touches $spot 0; }
 hears 'secrets good'
 shot reader
 stop_reader
@@ -454,6 +455,7 @@ sleep 2
 [ "$("$adb" shell pidof "$app")" = "$process" ] || fail "the process is another"
 listen
 "$adb" shell input tap 540 "$(down 150)"
+hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
 "$adb" shell input text more
 hears 'typed "hello.*more"'
 shot anew
