@@ -1,6 +1,7 @@
 //! How other programs call the running app: JSON-RPC 2.0, a line for each request and each answer, on a socket or a named pipe that only the person can use.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
+#[cfg(unix)]
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -17,7 +18,8 @@ const LONGEST: usize = 64 << 20;
 #[derive(Debug, Clone)]
 pub struct Address {
     name: Name<'static>,
-    file: Option<PathBuf>,
+    #[cfg(unix)]
+    file: PathBuf,
 }
 
 impl Address {
@@ -40,7 +42,7 @@ impl Address {
         use interprocess::local_socket::{GenericFilePath, ToFsName};
         Ok(Self {
             name: file.clone().to_fs_name::<GenericFilePath>()?,
-            file: Some(file),
+            file,
         })
     }
 
@@ -49,7 +51,6 @@ impl Address {
         use interprocess::local_socket::{GenericNamespaced, ToNsName};
         Ok(Self {
             name: name.to_ns_name::<GenericNamespaced>()?,
-            file: None,
         })
     }
 }
@@ -57,7 +58,7 @@ impl Address {
 /// Hands each request to `on_call`, on threads of its own. Only the one running copy of an app may serve, as it takes the address over.
 pub fn serve(address: Address, on_call: impl Fn(Call) + Send + Sync + 'static) -> io::Result<()> {
     #[cfg(unix)]
-    if let Some(folder) = address.file.as_ref().and_then(|file| file.parent()) {
+    if let Some(folder) = address.file.parent() {
         use std::os::unix::fs::DirBuilderExt;
         std::fs::DirBuilder::new()
             .recursive(true)
@@ -69,9 +70,9 @@ pub fn serve(address: Address, on_call: impl Fn(Call) + Send + Sync + 'static) -
         .try_overwrite(true)
         .create_sync()?;
     #[cfg(unix)]
-    if let Some(file) = &address.file {
+    {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600))?;
+        std::fs::set_permissions(&address.file, std::fs::Permissions::from_mode(0o600))?;
     }
     let on_call = Arc::new(on_call);
     let thread = |name: &str| std::thread::Builder::new().name(name.into());
@@ -306,7 +307,7 @@ mod tests {
     fn a_new_copy_takes_over_from_one_that_is_gone_and_only_the_person_can_connect() {
         use std::os::unix::fs::PermissionsExt;
         let place = place();
-        let file = place.address.file.clone().unwrap();
+        let file = place.address.file.clone();
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         drop(std::os::unix::net::UnixListener::bind(&file).unwrap());
         assert!(Client::connect(&place.address).is_err());
