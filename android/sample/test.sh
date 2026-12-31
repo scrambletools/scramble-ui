@@ -406,8 +406,10 @@ for graphics in vulkan gl; do
     listen
     "$adb" shell am start -W -n "$activity" >/dev/null
     hears "graphics $graphics"
-    hears 'drawing: Selected: '
-    said | grep 'drawing: ' | cut -c1-900
+    # Before Android 12 the emulator's Vulkan is one that wgpu refuses.
+    if [ $graphics = gl ] || [ "${ANDROID_API:-35}" -gt 31 ]; then
+        hears 'drawing: Ready: '
+    fi
     hears 'insets top [1-9]'
     sleep 2
     for way in 1 0; do
