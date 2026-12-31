@@ -44,7 +44,8 @@ fail() {
     failed=1
     "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
     "$adb" shell cat /sdcard/window.xml 2>/dev/null | tr '>' '\n' |
-        grep -oE ' (text|content-desc)="[^"]+"' | head -30 | tr '\n' ' ' >&2 || true
+        grep -oE ' (text|content-desc)="[^"]+"|enabled="false"|selected="true"|bounds="[^"]*"' | grep -B1 -A3 -E '^ (text|content)' |
+        grep -v '^--' | head -90 | tr '\n' ' ' >&2 || true
     echo >&2
 }
 shot() { "$adb" exec-out screencap -p >"$shots/$1.png"; }
@@ -69,6 +70,8 @@ hears() {
     done
     shot "missing-$(tr -c 'a-z0-9\n' - <<<"$1")"
     fail "the sample did not say: $1"
+    echo "it said:" >&2
+    said | tail -8 >&2
 }
 # Android has an accent color from version 12.
 colored() { [ "${ANDROID_API:-35}" -lt 31 ] || hears 'accent Some'; }
@@ -91,15 +94,17 @@ two_fingers() {
     local device most width height y
     read -r device most <<<"$("$adb" shell su 0 getevent -p | tr -d '\r' | awk '
         /^add device/ { device = $NF }
-        / 0035 / { sub(/.*max /, ""); sub(/,.*/, ""); print device, $0; exit }')"
+        /^ +name:/ { first = /multi_touch_1"/ }
+        /0035 +: value/ && (first || !most) { sub(/.*max /, ""); sub(/,.*/, ""); most = device " " $0 }
+        END { print most }')"
     IFS=x read -r width height <<<"$("$adb" shell wm size | tr -d '\r' | sed 's/.*: //' | tail -1)"
     echo "two fingers on $device of $most over ${width}x$height"
     y=$(($1 * most / height))
     x() { echo $(($1 * most / width)); }
     {
         echo "e() { sendevent $device \$1 \$2 \$3; }"
-        echo "e 3 47 0; e 3 57 100; e 3 53 $(x 500); e 3 54 $y; e 1 330 1; e 0 0 0"
-        echo "e 3 47 1; e 3 57 101; e 3 53 $(x 600); e 3 54 $y; e 0 0 0"
+        echo "e 3 47 0; e 3 57 100; e 3 58 512; e 3 53 $(x 500); e 3 54 $y; e 1 330 1; e 0 0 0"
+        echo "e 3 47 1; e 3 57 101; e 3 58 512; e 3 53 $(x 600); e 3 54 $y; e 0 0 0"
         for by in 40 80 120 160 200; do
             echo "sleep 0.05; e 3 47 1; e 3 53 $(x $((600 + by))); e 3 54 $((y + by * most / height)); e 0 0 0"
         done
@@ -115,7 +120,8 @@ tap_on() {
         # Android drops a tap while its window still moves in.
         if [ -n "$spot" ] && [ "$spot" = "$before" ]; then
             read -r left top right bottom <<<"$spot"
-            "$adb" shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+            set -- $(((left + right) / 2)) $(((top + bottom) / 2))
+            "$adb" shell input swipe "$1" "$2" "$1" "$2" 60
             return
         fi
         before=$spot
