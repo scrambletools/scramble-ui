@@ -2,6 +2,7 @@
 
 use std::future::Future;
 use std::os::fd::FromRawFd;
+use std::path::Path;
 use std::sync::Mutex;
 
 use iced::futures::FutureExt;
@@ -77,21 +78,85 @@ fn resolver<'a>(env: &mut JNIEnv<'a>, context: &JObject) -> Java<JObject<'a>> {
         .l()
 }
 
-/// Another app may take long to name its files, so call it on no thread that anything waits for.
-fn named(address: String) -> File {
-    let name = address
-        .starts_with("content://")
-        .then(|| java::with_context(|env, context| Ok(name(env, context, &address))))
-        .flatten()
-        .flatten();
-    File { address, name }
+/// Android's own decoders know kinds of picture that few others do.
+pub fn save_png(address: &str, to: &Path) -> std::io::Result<()> {
+    let to = to.to_str().ok_or(std::io::ErrorKind::InvalidFilename)?;
+    let saved = java::with_context(|env, context| {
+        let address = java::uri(env, address)?;
+        let resolver = resolver(env, context)?;
+        Ok(java::attempt(env, |env| {
+            let source = env
+                .call_static_method(
+                    "android/graphics/ImageDecoder",
+                    "createSource",
+                    "(Landroid/content/ContentResolver;Landroid/net/Uri;)Landroid/graphics/ImageDecoder$Source;",
+                    &[JValue::Object(&resolver), JValue::Object(&address)],
+                )?
+                .l()?;
+            let picture = env
+                .call_static_method(
+                    "android/graphics/ImageDecoder",
+                    "decodeBitmap",
+                    "(Landroid/graphics/ImageDecoder$Source;)Landroid/graphics/Bitmap;",
+                    &[JValue::Object(&source)],
+                )?
+                .l()?;
+            let kind = env
+                .get_static_field(
+                    "android/graphics/Bitmap$CompressFormat",
+                    "PNG",
+                    "Landroid/graphics/Bitmap$CompressFormat;",
+                )?
+                .l()?;
+            let to = env.new_string(to)?;
+            let to = env.new_object(
+                "java/io/FileOutputStream",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&to)],
+            )?;
+            let saved = java::attempt(env, |env| {
+                let to_compress =
+                    "(Landroid/graphics/Bitmap$CompressFormat;ILjava/io/OutputStream;)Z";
+                let how = [JValue::Object(&kind), JValue::Int(100), JValue::Object(&to)];
+                env.call_method(&picture, "compress", to_compress, &how)?.z()
+            });
+            env.call_method(&to, "close", "()V", &[])?;
+            Ok(saved == Some(true))
+        })
+        .unwrap_or(false))
+    });
+    if saved == Some(true) {
+        Ok(())
+    } else {
+        Err(std::io::Error::other("Android did not read the picture"))
+    }
 }
 
-fn name(env: &mut JNIEnv, context: &JObject, address: &str) -> Option<String> {
+/// Another app may take long to name its files, so call it on no thread that anything waits for.
+fn named(address: String) -> File {
+    let (name, size) = address
+        .starts_with("content://")
+        .then(|| java::with_context(|env, context| Ok(about(env, context, &address))))
+        .flatten()
+        .flatten()
+        .unwrap_or_default();
+    File {
+        address,
+        name,
+        size,
+    }
+}
+
+/// The file's name and its size.
+fn about(
+    env: &mut JNIEnv,
+    context: &JObject,
+    address: &str,
+) -> Option<(Option<String>, Option<u64>)> {
     java::attempt(env, |env| {
         let resolver = resolver(env, context)?;
         let address = java::uri(env, address)?;
-        let columns = java::strings(env, &["_display_name"])?;
+        let columns = java::strings(env, &["_display_name", "_size"])?;
         let nothing = JObject::null();
         let rows = env
             .call_method(
@@ -108,20 +173,36 @@ fn name(env: &mut JNIEnv, context: &JObject, address: &str) -> Option<String> {
             )?
             .l()?;
         if rows.is_null() {
-            return Ok(None);
+            return Ok((None, None));
         }
-        let name = if env.call_method(&rows, "moveToFirst", "()Z", &[])?.z()? {
-            let first = [JValue::Int(0)];
-            let name = env.call_method(&rows, "getString", "(I)Ljava/lang/String;", &first)?;
-            let name = name.l()?;
-            java::text(env, name)?
-        } else {
-            None
-        };
+        let mut found = [None, None];
+        if env.call_method(&rows, "moveToFirst", "()Z", &[])?.z()? {
+            for (column, found) in columns_of(env, &rows)?.into_iter().zip(&mut found) {
+                if column >= 0 {
+                    let column = [JValue::Int(column)];
+                    let to_text = "(I)Ljava/lang/String;";
+                    let said = env.call_method(&rows, "getString", to_text, &column)?.l()?;
+                    *found = java::text(env, said)?;
+                }
+            }
+        }
         env.call_method(&rows, "close", "()V", &[])?;
-        Ok(name)
+        let [name, size] = found;
+        Ok((name, size.and_then(|size| size.parse().ok())))
     })
-    .flatten()
+}
+
+/// An app may leave a column out.
+fn columns_of(env: &mut JNIEnv, rows: &JObject) -> Java<[i32; 2]> {
+    let mut found = [-1; 2];
+    for (name, found) in ["_display_name", "_size"].into_iter().zip(&mut found) {
+        let name = env.new_string(name)?;
+        let name = [JValue::Object(&name)];
+        *found = env
+            .call_method(rows, "getColumnIndex", "(Ljava/lang/String;)I", &name)?
+            .i()?;
+    }
+    Ok(found)
 }
 
 fn tell(addresses: Vec<String>, to: impl FnOnce(Vec<File>) + Send + 'static) {

@@ -4,14 +4,14 @@ An app keeps what only it does. Whatever a second app needs moves into one of th
 
 | Crate | Repository | Holds |
 | --- | --- | --- |
-| `scramble-ui` | scramble-ui | Everything drawn: theme, widgets, settings rows, the assistant panel, touch gestures, and what a screen reader says and presses. It also holds the patched iced, winit, smithay-clipboard and zbus. |
+| `scramble-ui` | scramble-ui | Everything drawn: theme, widgets, settings rows, the assistant panel, touch gestures, and what a screen reader says and presses. It also holds the patched iced, winit and smithay-clipboard. |
 | `scramble-system` | scramble-ui, `system/` | What an app asks of the system, with no iced in it. The list is below. |
-| `scramble-agents` | scramble-ui, `agents/` | The control channel, `--mcp`, asking the person before an agent acts, and talking to language models. It draws nothing: the prompts and the panel are in `scramble-ui`. |
+| `scramble-control` | scramble-ui, `control/` | The control channel, `--mcp`, asking the person before another program acts, and talking to language models. It draws nothing: the prompts and the panel are in `scramble-ui`. |
 | `scramble-update` | scramble-ui, `update/` | Updates. |
 | `scramble-media` | scramble-media | Cameras, screens, sound, decoding, recording, joining, export, calls, and the FFmpeg builds for phones. Recording, joining and playing a clip will also work with the system's own codecs, for an app that leaves FFmpeg out. |
 | `scramble-media-view` | scramble-media, `view/` | The iced widget that draws a `scramble-media` picture. |
 
-`scramble-system`, `scramble-agents` and `scramble-media-view` are planned. Until `scramble-system` is there, its phone parts are in `scramble_ui::mobile`, and `scramble_ui::mobile` stays as another name for them.
+`scramble-system` has folders, whole-file writes, the App Sandbox, one running copy and languages so far, see SYSTEM.md. `scramble-control` and `scramble-media-view` are on their way. Until `scramble-system` has them, the phone parts are in `scramble_ui::mobile`, and `scramble_ui::mobile` stays as another name for them.
 
 ## What `scramble-system` holds
 
