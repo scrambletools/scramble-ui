@@ -26,6 +26,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 pub use file::File;
 #[cfg(target_os = "android")]
 pub use platform::activity;
+#[cfg(target_os = "ios")]
+pub use platform::scene;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -193,7 +195,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Tells of the files and links that other apps hand over on Android, also of those that started this app.
+/// Tells of the files and links that other apps hand over on a phone, also of those that started this app.
 pub fn on_opened(mut tell: impl FnMut(Vec<File>) + Send + 'static) {
     let mut handed = lock(&HANDED);
     for files in std::mem::take(&mut handed.early) {
@@ -202,7 +204,7 @@ pub fn on_opened(mut tell: impl FnMut(Vec<File>) + Send + 'static) {
     handed.tell = Some(Box::new(tell));
 }
 
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
 fn hand_over(files: Vec<File>) {
     let mut handed = lock(&HANDED);
     match &mut handed.tell {

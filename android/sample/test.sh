@@ -287,7 +287,7 @@ hears 'typed "hello"'
 shot keyboard
 listen
 "$adb" shell input tap 540 "$(down 60)"
-hears 'insets top [0-9.]+ bottom [0-9]{1,2}(\.|$)'
+hears 'insets top [0-9.]+ bottom [0-9]{1,2}(\.| |$)'
 
 echo "== pickers"
 act either

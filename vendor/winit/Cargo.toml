@@ -446,6 +446,7 @@ features = [
     "UITextInputTraits",
     "UIOrientation",
     "UIPanGestureRecognizer",
+    "UIPasteboard",
     "UIPinchGestureRecognizer",
     "UIResponder",
     "UIRotationGestureRecognizer",

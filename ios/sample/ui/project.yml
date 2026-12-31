@@ -1,0 +1,21 @@
+name: Touch
+options:
+  bundleIdPrefix: tools.scramble
+targets:
+  Touch:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Touch.swift]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: tools.scramble.touch
+        SWIFT_VERSION: "5"
+schemes:
+  Touch:
+    build:
+      targets:
+        Touch: [test]
+    test:
+      targets: [Touch]

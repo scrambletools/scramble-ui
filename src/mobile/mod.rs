@@ -1,12 +1,15 @@
 //! What a phone or tablet's system does for an app: files from other apps, bars and the keyboard.
-//! Everything here is there on every system, and does nothing off Android; see docs/ANDROID.md.
+//! Everything here is there on every system, and does nothing on a desktop; see docs/ANDROID.md and docs/IPHONE.md.
 
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)]
 mod android;
 mod field;
 mod focus;
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "ios")]
+#[allow(unsafe_code)]
+mod ios;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod other;
 #[cfg(any(target_os = "android", test))]
 mod typing;
@@ -22,12 +25,16 @@ use iced::{Padding, Subscription};
 use android as platform;
 #[cfg(target_os = "android")]
 pub use android::{AndroidApp, java, start};
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "ios")]
+use ios as platform;
+#[cfg(target_os = "ios")]
+pub use ios::start;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use other as platform;
 
 pub use field::{Enter, Field, Typing};
 pub use focus::scroll_to_focused;
-pub use platform::{fonts, move_to_background};
+pub use platform::{fonts, move_to_background, prefer_languages};
 pub use scramble_system::files::File;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,7 +74,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
 fn send(event: Event) {
     let mut queue = lock(&QUEUE);
     queue.events.push_back(event);
@@ -77,7 +84,7 @@ fn send(event: Event) {
 }
 
 /// Only the last of several in a row matters.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
 fn send_insets(insets: Padding) {
     *lock(&INSETS) = insets;
     lock(&QUEUE)
@@ -101,7 +108,7 @@ fn queued() -> impl Stream<Item = Event> {
 
 /// What happens is kept until the app listens. Listen in one place only.
 pub fn events() -> Subscription<Event> {
-    Subscription::run(queued)
+    Subscription::batch([Subscription::run(queued), platform::window()])
 }
 
 /// The last [`Event::Insets`].

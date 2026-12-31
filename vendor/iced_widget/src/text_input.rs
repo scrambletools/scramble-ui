@@ -424,7 +424,7 @@ where
         let value = secure_value.as_ref().unwrap_or(value);
 
         // ANDROID: tell soft keyboards what surrounds the cursor. Password fields pass their masked text, so the keyboard knows what Backspace can delete without seeing the password.
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         {
             let (start, end) = match state.cursor.state(value) {
                 cursor::State::Index(position) => (position, position),

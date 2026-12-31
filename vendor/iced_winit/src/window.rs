@@ -85,7 +85,7 @@ where
                 ime_state: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 reader,
-                #[cfg(target_os = "android")]
+                #[cfg(any(target_os = "android", target_os = "ios"))]
                 reshow_keyboard: false,
                 #[cfg(target_os = "android")]
                 unfocused: false,
@@ -183,7 +183,7 @@ where
     ime_state: Option<(Rectangle, input_method::Purpose)>,
     #[cfg(not(target_arch = "wasm32"))]
     pub reader: crate::reader::Reader,
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     reshow_keyboard: bool,
     /// ANDROID: the window gave its focus to a system window, e.g. the keyboard's language picker.
     #[cfg(target_os = "android")]
@@ -306,7 +306,13 @@ where
             }
         }
 
-        #[cfg(not(target_os = "android"))]
+        #[cfg(target_os = "ios")]
+        if std::mem::take(&mut self.reshow_keyboard) || self.ime_state.is_none()
+        {
+            self.raw.set_ime_allowed(true);
+        }
+
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if self.ime_state.is_none() {
             self.raw.set_ime_allowed(true);
         }
@@ -322,8 +328,8 @@ where
         }
     }
 
-    /// ANDROID: shows the keyboard again on the next IME request, in case the user dismissed it.
-    #[cfg(target_os = "android")]
+    /// ANDROID, iOS: shows the keyboard again on the next IME request, in case the user dismissed it.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     pub fn reshow_keyboard(&mut self) {
         self.reshow_keyboard = true;
     }
@@ -341,7 +347,7 @@ where
             return;
         }
 
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         {
             self.reshow_keyboard = false;
         }

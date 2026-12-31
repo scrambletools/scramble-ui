@@ -2,13 +2,14 @@
 use std::cell::{Cell, RefCell};
 
 use objc2::rc::Retained;
-use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject, Sel};
 use objc2::{declare_class, msg_send, msg_send_id, mutability, sel, ClassType, DeclaredClass};
 use objc2_foundation::{CGFloat, CGPoint, CGRect, MainThreadMarker, NSObject, NSSet, NSString};
 use objc2_ui_kit::{
     UICoordinateSpace, UIEvent, UIForceTouchCapability, UIGestureRecognizer,
     UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyInput, UIPanGestureRecognizer,
-    UIPinchGestureRecognizer, UIResponder, UIRotationGestureRecognizer, UITapGestureRecognizer,
+    UIKeyboardType, UIPasteboard, UIPinchGestureRecognizer, UIResponder, UIReturnKeyType,
+    UIRotationGestureRecognizer, UITapGestureRecognizer,
     UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitCollection,
     UITraitEnvironment, UIView,
 };
@@ -17,7 +18,7 @@ use super::app_state::{self, EventWrapper};
 use super::window::{theme, WinitUIWindow};
 use crate::dpi::PhysicalPosition;
 use crate::event::{ElementState, Event, Force, KeyEvent, Touch, TouchPhase, WindowEvent};
-use crate::keyboard::{Key, KeyCode, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey};
+use crate::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey};
 use crate::platform_impl::platform::DEVICE_ID;
 use crate::platform_impl::KeyEventExtra;
 use crate::window::{WindowAttributes, WindowId as RootWindowId};
@@ -32,6 +33,15 @@ pub struct WinitViewState {
     rotation_last_delta: Cell<CGFloat>,
     pinch_last_delta: Cell<CGFloat>,
     pan_last_delta: Cell<CGPoint>,
+    keyboard: Cell<Keyboard>,
+    has_selection: Cell<bool>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Keyboard {
+    kind: UIKeyboardType,
+    return_key: UIReturnKeyType,
+    secure: bool,
 }
 
 declare_class!(
@@ -351,6 +361,44 @@ declare_class!(
         fn can_become_first_responder(&self) -> bool {
             true
         }
+
+        #[method(canPerformAction:withSender:)]
+        fn can_perform_action(&self, action: Sel, sender: Option<&AnyObject>) -> bool {
+            if action == sel!(cut:) || action == sel!(copy:) {
+                self.ivars().has_selection.get()
+            } else if action == sel!(paste:) {
+                unsafe { UIPasteboard::generalPasteboard().hasStrings() }
+            } else if action == sel!(selectAll:) {
+                true
+            } else {
+                unsafe { msg_send![super(self), canPerformAction: action, withSender: sender] }
+            }
+        }
+
+        #[method(cut:)]
+        fn cut(&self, _sender: Option<&AnyObject>) {
+            self.press_shortcut("x", KeyCode::KeyX);
+        }
+
+        #[method(copy:)]
+        fn copy(&self, _sender: Option<&AnyObject>) {
+            self.press_shortcut("c", KeyCode::KeyC);
+        }
+
+        #[method(paste:)]
+        fn paste(&self, _sender: Option<&AnyObject>) {
+            self.press_shortcut("v", KeyCode::KeyV);
+        }
+
+        #[method(selectAll:)]
+        fn select_all(&self, _sender: Option<&AnyObject>) {
+            self.press_shortcut("a", KeyCode::KeyA);
+        }
+
+        #[method(setHasSelection:)]
+        fn set_has_selection(&self, has_selection: bool) {
+            self.ivars().has_selection.set(has_selection);
+        }
     }
 
     unsafe impl NSObjectProtocol for WinitView {}
@@ -363,6 +411,30 @@ declare_class!(
     }
 
     unsafe impl UITextInputTraits for WinitView {
+        #[method(keyboardType)]
+        fn keyboard_type(&self) -> UIKeyboardType {
+            self.ivars().keyboard.get().kind
+        }
+
+        #[method(setKeyboardType:)]
+        fn set_keyboard_type(&self, kind: UIKeyboardType) {
+            self.set_keyboard(Keyboard { kind, ..self.ivars().keyboard.get() });
+        }
+
+        #[method(returnKeyType)]
+        fn return_key_type(&self) -> UIReturnKeyType {
+            self.ivars().keyboard.get().return_key
+        }
+
+        #[method(setReturnKeyType:)]
+        fn set_return_key_type(&self, return_key: UIReturnKeyType) {
+            self.set_keyboard(Keyboard { return_key, ..self.ivars().keyboard.get() });
+        }
+
+        #[method(isSecureTextEntry)]
+        fn is_secure_text_entry(&self) -> bool {
+            self.ivars().keyboard.get().secure
+        }
     }
 
     unsafe impl UIKeyInput for WinitView {
@@ -398,6 +470,12 @@ impl WinitView {
             rotation_last_delta: Cell::new(0.0),
             pinch_last_delta: Cell::new(0.0),
             pan_last_delta: Cell::new(CGPoint { x: 0.0, y: 0.0 }),
+            keyboard: Cell::new(Keyboard {
+                kind: UIKeyboardType::Default,
+                return_key: UIReturnKeyType::UIReturnKeyDefault,
+                secure: false,
+            }),
+            has_selection: Cell::new(false),
         });
         let this: Retained<Self> = unsafe { msg_send_id![super(this), initWithFrame: frame] };
 
@@ -413,6 +491,20 @@ impl WinitView {
     fn window(&self) -> Option<Retained<WinitUIWindow>> {
         // SAFETY: `WinitView`s are always installed in a `WinitUIWindow`
         (**self).window().map(|window| unsafe { Retained::cast(window) })
+    }
+
+    pub(crate) fn set_secure(&self, secure: bool) {
+        self.set_keyboard(Keyboard { secure, ..self.ivars().keyboard.get() });
+    }
+
+    fn set_keyboard(&self, keyboard: Keyboard) {
+        if self.ivars().keyboard.replace(keyboard) != keyboard {
+            unsafe {
+                if self.isFirstResponder() {
+                    self.reloadInputViews();
+                }
+            }
+        }
     }
 
     pub(crate) fn recognize_pinch_gesture(&self, should_recognize: bool) {
@@ -568,6 +660,34 @@ impl WinitView {
         }
         let mtm = MainThreadMarker::new().unwrap();
         app_state::handle_nonuser_events(mtm, touch_events);
+    }
+
+    fn press_shortcut(&self, letter: &str, code: KeyCode) {
+        let window_id = RootWindowId(self.window().unwrap().id());
+        let modifiers = |state: ModifiersState| WindowEvent::ModifiersChanged(state.into());
+        let key = |state| WindowEvent::KeyboardInput {
+            device_id: DEVICE_ID,
+            event: KeyEvent {
+                state,
+                logical_key: Key::Character(letter.into()),
+                physical_key: PhysicalKey::Code(code),
+                platform_specific: KeyEventExtra {},
+                repeat: false,
+                location: KeyLocation::Standard,
+                text: None,
+            },
+            is_synthetic: false,
+        };
+        app_state::handle_nonuser_events(
+            MainThreadMarker::new().unwrap(),
+            [
+                modifiers(ModifiersState::CONTROL),
+                key(ElementState::Pressed),
+                key(ElementState::Released),
+                modifiers(ModifiersState::empty()),
+            ]
+            .map(|event| EventWrapper::StaticEvent(Event::WindowEvent { window_id, event })),
+        );
     }
 
     fn handle_insert_text(&self, text: &NSString) {

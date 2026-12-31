@@ -1,5 +1,5 @@
-//! Each button tries one thing and says in Android's log how it went, for test.sh to read.
-#![cfg(target_os = "android")]
+//! Each button tries one thing and says how it went, for test.sh to read: in Android's log, or an iPhone's `Documents/said.txt`.
+#![cfg(any(target_os = "android", target_os = "ios"))]
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -21,13 +21,25 @@ const SECRETS: Secrets = Secrets {
     file: "secrets",
 };
 
+#[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: mobile::AndroidApp) {
     mobile::start(app);
+    choose_graphics();
+    run();
+}
+
+#[cfg(target_os = "ios")]
+pub fn main() {
+    let _ = std::fs::remove_file(said());
+    mobile::start();
+    run();
+}
+
+fn run() {
     if log::set_logger(&Drawing).is_ok() {
         log::set_max_level(log::LevelFilter::Info);
     }
-    choose_graphics();
     let result = iced::application(Sample::new, Sample::update, Sample::view)
         .settings(iced::Settings {
             fonts: scramble_ui::font::files().chain(mobile::fonts()).collect(),
@@ -42,7 +54,13 @@ fn android_main(app: mobile::AndroidApp) {
     }
 }
 
+#[cfg(target_os = "ios")]
+fn said() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Documents/said.txt")
+}
+
 /// `setprop debug.sample.graphics gl` before the start tries OpenGL, and `vulkan` Vulkan.
+#[cfg(target_os = "android")]
 fn choose_graphics() {
     let asked = std::process::Command::new("getprop")
         .arg("debug.sample.graphics")
@@ -79,6 +97,14 @@ impl log::Log for Drawing {
 
 fn say(what: &str) {
     println!("sample: {what}");
+    #[cfg(target_os = "ios")]
+    {
+        let said = std::fs::File::options()
+            .create(true)
+            .append(true)
+            .open(said());
+        let _ = said.and_then(|mut said| writeln!(said, "{what}"));
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -116,7 +142,11 @@ struct Sample {
 
 /// Its type is left for Android to say.
 fn texts() -> Dialog {
-    Dialog::new("Texts").kind("Text", &["txt"], &[])
+    let folder = std::env::var_os("HOME").filter(|_| cfg!(target_os = "ios"));
+    let folder = folder.map(|home| PathBuf::from(home).join("Documents"));
+    Dialog::new("Texts")
+        .kind("Text", &["txt"], &[])
+        .folder(folder)
 }
 
 fn told(what: impl std::fmt::Display) -> Task<Message> {
@@ -159,11 +189,14 @@ fn secrets() -> Result<(), String> {
     if SECRETS.get("password")?.as_deref() != Some("påsswörd") {
         return Err("the secret came back wrong".into());
     }
-    let folder = std::env::var("HOME").map_err(|error| error.to_string())?;
-    let file = PathBuf::from(folder).join("../shared_prefs/secrets.xml");
-    let kept = std::fs::read_to_string(file).map_err(|error| error.to_string())?;
-    if kept.contains("påsswörd") {
-        return Err("the secret is kept as it is".into());
+    #[cfg(target_os = "android")]
+    {
+        let folder = std::env::var("HOME").map_err(|error| error.to_string())?;
+        let file = PathBuf::from(folder).join("../shared_prefs/secrets.xml");
+        let kept = std::fs::read_to_string(file).map_err(|error| error.to_string())?;
+        if kept.contains("påsswörd") {
+            return Err("the secret is kept as it is".into());
+        }
     }
     SECRETS.delete("password")
 }
@@ -191,9 +224,12 @@ impl Sample {
             mobile::fonts().len(),
             std::env::var("SSL_CERT_FILE").is_ok_and(|file| std::fs::metadata(file).is_ok()),
         ));
-        let pointers = mobile::java::pointers()
-            .is_some_and(|(vm, context)| !vm.is_null() && !context.is_null());
-        say(&format!("java {pointers}"));
+        #[cfg(target_os = "android")]
+        {
+            let pointers = mobile::java::pointers()
+                .is_some_and(|(vm, context)| !vm.is_null() && !context.is_null());
+            say(&format!("java {pointers}"));
+        }
         let dark = iced::system::theme().map(|mode| Message::Dark(mode == iced::theme::Mode::Dark));
         (Self::default(), dark)
     }
@@ -237,8 +273,8 @@ impl Sample {
                 let grew = insets.bottom > self.insets.bottom;
                 self.insets = insets;
                 say(&format!(
-                    "insets top {} bottom {}",
-                    insets.top, insets.bottom
+                    "insets top {} bottom {} left {} right {}",
+                    insets.top, insets.bottom, insets.left, insets.right
                 ));
                 if grew {
                     return mobile::scroll_to_focused();
@@ -355,6 +391,7 @@ impl Sample {
                     Some(_) => None,
                     None => awake::hold(Awake::Screen, "sample", "Testing").ok(),
                 };
+                say(&format!("awake {}", self.awake.is_some()));
             }
             Message::Link => {
                 return Task::perform(desktop::open_uri("https://example.com/".into()), |done| {

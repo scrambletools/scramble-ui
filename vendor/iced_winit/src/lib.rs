@@ -1345,6 +1345,15 @@ async fn run_instance<P>(
                                 }
                             }
 
+                            #[cfg(target_os = "ios")]
+                            if let winit::event::WindowEvent::Touch(touch) =
+                                &window_event
+                                && touch.phase
+                                    == winit::event::TouchPhase::Ended
+                            {
+                                window.reshow_keyboard();
+                            }
+
                             window.state.update(
                                 &program,
                                 &window.raw,

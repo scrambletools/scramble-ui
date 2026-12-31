@@ -108,6 +108,16 @@ default-features = false
 path = "../accesskit_android"
 features = ["embedded-dex"]
 
+[target.'cfg(target_os = "ios")'.dependencies.objc2-foundation]
+version = "0.3"
+features = ["NSString"]
+default-features = false
+
+[target.'cfg(target_os = "ios")'.dependencies.objc2-ui-kit]
+version = "0.3"
+features = ["UIPasteboard"]
+default-features = false
+
 [target.'cfg(target_arch = "wasm32")'.dependencies.wasm-bindgen-futures]
 version = "0.4"
 

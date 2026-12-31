@@ -32,20 +32,22 @@ use super::{ANY, Choice, Dialog, File, Kind, Library, Photos, Result, Saved, on_
 const NOT_SHOWN: &str = "the picker did not open";
 
 pub async fn files(dialog: Dialog, several: bool) -> Result<Vec<File>> {
+    let folder = dialog.folder;
     let paths = match dialog.library {
         Some(Library::Only(photos)) => from_library(photos, several).await?,
         Some(Library::Or(photos, choice)) => match which(choice, dialog.dark).await? {
             Some(From::Library) => from_library(photos, several).await?,
-            Some(From::Files) => pick(Wanted::Files(dialog.kinds), several).await?,
+            Some(From::Files) => pick(Wanted::Files(dialog.kinds), several, folder).await?,
             None => Vec::new(),
         },
-        None => pick(Wanted::Files(dialog.kinds), several).await?,
+        None => pick(Wanted::Files(dialog.kinds), several, folder).await?,
     };
     Ok(paths.into_iter().map(on_disk).collect())
 }
 
-pub async fn folder(_: Dialog) -> Result<Option<PathBuf>> {
-    Ok(pick(Wanted::Folder, false).await?.into_iter().next())
+pub async fn folder(dialog: Dialog) -> Result<Option<PathBuf>> {
+    let picked = pick(Wanted::Folder, false, dialog.folder).await?;
+    Ok(picked.into_iter().next())
 }
 
 pub async fn save(dialog: Dialog, name: String) -> Result<Option<Saved>> {
@@ -177,7 +179,7 @@ enum Wanted {
     Folder,
 }
 
-async fn pick(wanted: Wanted, several: bool) -> Result<Vec<PathBuf>> {
+async fn pick(wanted: Wanted, several: bool, folder: Option<PathBuf>) -> Result<Vec<PathBuf>> {
     let (answer, answered) = oneshot::channel();
     show(move |front, main| {
         let types = match wanted {
@@ -190,6 +192,10 @@ async fn pick(wanted: Wanted, several: bool) -> Result<Vec<PathBuf>> {
             &NSArray::from_retained_slice(&types),
         );
         picker.setAllowsMultipleSelection(several);
+        if let Some(folder) = folder {
+            let folder = NSString::from_str(&folder.to_string_lossy());
+            picker.setDirectoryURL(Some(&NSURL::fileURLWithPath(&folder)));
+        }
         let picked = FilesPicked::alloc(main).set_ivars(RefCell::new(Some(answer)));
         // SAFETY: NSObject's plain initializer.
         let picked: Retained<FilesPicked> = unsafe { msg_send![super(picked), init] };
@@ -365,4 +371,77 @@ fn keep(from: &Path) -> Option<PathBuf> {
         .or_else(|_| std::fs::copy(from, &to).map(drop))
         .ok()?;
     Some(to)
+}
+
+/// What other apps open with this one. An app with scramble-ui calls `mobile::start` instead.
+pub mod scene {
+    use objc2::ClassType;
+    use objc2_foundation::NSSet;
+    use objc2_ui_kit::{
+        UIOpenURLContext, UIScene, UISceneConnectionOptions, UISceneDelegate, UISceneSession,
+        UIWindowSceneDelegate,
+    };
+
+    use super::*;
+
+    define_class!(
+        // SAFETY: UIResponder has no rules for its subclasses, and this has no Drop.
+        #[unsafe(super(UIResponder, NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "ScrambleScene"]
+        struct Scene;
+
+        // SAFETY: the protocol has no rules.
+        unsafe impl NSObjectProtocol for Scene {}
+
+        // SAFETY: the methods have the signatures of the protocol.
+        unsafe impl UISceneDelegate for Scene {
+            #[unsafe(method(scene:willConnectToSession:options:))]
+            fn connects(
+                &self,
+                _: &UIScene,
+                _: &UISceneSession,
+                options: &UISceneConnectionOptions,
+            ) {
+                // SAFETY: the property's own type, but null where nothing is opened.
+                let opened: Option<Retained<NSSet<UIOpenURLContext>>> =
+                    unsafe { msg_send![options, URLContexts] };
+                if let Some(opened) = opened {
+                    hand_over(&opened);
+                }
+            }
+
+            #[unsafe(method(scene:openURLContexts:))]
+            fn opens(&self, _: &UIScene, opened: &NSSet<UIOpenURLContext>) {
+                hand_over(opened);
+            }
+        }
+
+        // SAFETY: as above.
+        unsafe impl UIWindowSceneDelegate for Scene {}
+    );
+
+    fn hand_over(opened: &NSSet<UIOpenURLContext>) {
+        let files = opened.iter().filter_map(|context| {
+            let url = context.URL();
+            if url.isFileURL() {
+                return lasting(&url).map(on_disk);
+            }
+            Some(File {
+                path: url.absoluteString()?.to_string().into(),
+                name: None,
+                size: None,
+                media_type: None,
+            })
+        });
+        let files: Vec<_> = files.collect();
+        if !files.is_empty() {
+            super::super::hand_over(files);
+        }
+    }
+
+    /// Call it first in `main`. Info.plist names `ScrambleScene` as the class of the scene's delegate, which iOS looks up as the app starts.
+    pub fn start() {
+        Scene::class();
+    }
 }

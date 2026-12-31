@@ -1,0 +1,54 @@
+name: iPhone
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", "android/sample/src/**", "spoken/**", "system/**", "src/assistant/**", "src/mobile/**", "src/touch/**", "src/desktop.rs", "vendor/iced_wgpu/**", "vendor/iced_winit/**", "vendor/iced_widget/**", "vendor/winit/**", ".github/workflows/iphone.yml", "Cargo.toml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ios/sample
+          cache-on-failure: true
+      - run: ios/sample/build.sh iphonesimulator
+      - run: |
+          brew install --quiet xcodegen
+          ios/sample/test.sh ios/sample/target/iphonesimulator/Sample.app shots ${{ matrix.kind }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.kind }}
+          path: shots/
+      - if: failure()
+        name: Pictures and logs, in the log
+        run: |
+          shopt -s nullglob
+          for shot in shots/*.png; do
+            sips -Z 700 -s format jpeg -s formatOptions 50 "$shot" --out "$shot.jpg" >/dev/null
+            echo "shot $(basename "$shot" .png) $(base64 -i "$shot.jpg" | tr -d '\n')"
+          done
+          tail -n 80 shots/*said.txt
+          for crash in shots/*.ips; do
+            echo "crash $(basename "$crash")"
+            head -c 6000 "$crash"
+          done

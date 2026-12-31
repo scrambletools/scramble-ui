@@ -138,7 +138,7 @@ let chosen: Vec<File> = dialog.several().await?;
 
 `File::path` is a path everywhere but on Android, where it is a `content://` address. `File::open`, `write` and `copy_to` work with both. An iPhone lets the app use a chosen file until the app ends. Chosen photos are copied to `files::copies()`, which an app may empty as it starts.
 
-`files::on_opened` hands over the files and links that other apps open with this one on Android. An app with scramble-ui gets them as `mobile::Event::Opened`. `files::path_of` gives the path of a `file:` address, such as a dropped file's.
+`files::on_opened` hands over the files and links that other apps open with this one on Android and on an iPhone, where `files::scene::start` comes first in `main` and `Info.plist` names `ScrambleScene`, see IPHONE.md. An app with scramble-ui gets them as `mobile::Event::Opened`. `files::path_of` gives the path of a `file:` address, such as a dropped file's.
 
 ## The tray
 

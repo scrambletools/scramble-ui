@@ -5,6 +5,7 @@ mod screen;
 
 use std::path::Path;
 
+use iced::Subscription;
 use jni::objects::JValue;
 
 use super::{Event, send};
@@ -63,6 +64,13 @@ fn trust(bundle: &Path) {
         Ok(()) => unsafe { std::env::set_var("SSL_CERT_FILE", bundle) },
         Err(error) => eprintln!("scramble-ui: {}: {error}", bundle.display()),
     }
+}
+
+/// Android has the letters of each language in one font, and iced takes the ones of the system's language.
+pub fn prefer_languages(_: &[String]) {}
+
+pub fn window() -> Subscription<Event> {
+    Subscription::none()
 }
 
 pub fn move_to_background() {

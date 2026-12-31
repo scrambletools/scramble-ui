@@ -61,6 +61,17 @@ impl Clipboard {
             };
         }
 
+        // iOS: `window_clipboard` has no backend for it either.
+        #[cfg(target_os = "ios")]
+        #[allow(unsafe_code)]
+        if kind == Kind::Standard {
+            // SAFETY: iced reads the clipboard on the main thread.
+            return unsafe {
+                objc2_ui_kit::UIPasteboard::generalPasteboard().string()
+            }
+            .map(|text| text.to_string());
+        }
+
         match &self.state {
             State::Connected { clipboard, .. } => match kind {
                 Kind::Standard => clipboard.read().ok(),
@@ -79,6 +90,18 @@ impl Clipboard {
                 platform.write_clipboard(contents);
             }
 
+            return;
+        }
+
+        #[cfg(target_os = "ios")]
+        #[allow(unsafe_code)]
+        if kind == Kind::Standard {
+            let contents = objc2_foundation::NSString::from_str(&contents);
+            // SAFETY: as in `read`.
+            unsafe {
+                objc2_ui_kit::UIPasteboard::generalPasteboard()
+                    .setString(Some(&contents));
+            }
             return;
         }
 

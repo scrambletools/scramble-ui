@@ -32,7 +32,7 @@ components' own labels in the app's language with
 listens. `scramble_ui::redraw::soon()` draws the windows again from any
 thread, once the app has returned `redraw::start()` from its start.
 
-Android and touch are in [docs/ANDROID.md](docs/ANDROID.md).
+Android and touch are in [docs/ANDROID.md](docs/ANDROID.md), and the iPhone in [docs/IPHONE.md](docs/IPHONE.md).
 Screen readers are in [docs/SCREEN_READERS.md](docs/SCREEN_READERS.md).
 The settings dialog and following the system's look are in [docs/SETTINGS.md](docs/SETTINGS.md).
 Which code belongs here, in scramble-media or in an app is in [docs/STRUCTURE.md](docs/STRUCTURE.md).

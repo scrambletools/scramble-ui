@@ -1,0 +1,23 @@
+[package]
+name = "scramble-sample-ios"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Tries what scramble-ui does on an iPhone"
+publish = false
+
+[workspace]
+
+[dependencies]
+iced = { version = "0.14", features = ["advanced", "image-without-codecs"] }
+log = "0.4"
+scramble-system = { path = "../../system", features = ["awake", "permissions", "secrets"] }
+scramble-ui = { path = "../..", features = ["assistant"] }
+
+# As every app that uses scramble-ui on an iPhone, see docs/IPHONE.md.
+[patch.crates-io]
+iced_graphics = { path = "../../vendor/iced_graphics" }
+iced_wgpu = { path = "../../vendor/iced_wgpu" }
+iced_widget = { path = "../../vendor/iced_widget" }
+iced_winit = { path = "../../vendor/iced_winit" }
+winit = { path = "../../vendor/winit" }

@@ -360,7 +360,7 @@ where
         let translation = text_bounds.position() - Point::ORIGIN;
 
         // ANDROID: tell soft keyboards what surrounds the cursor or selection, from the neighbouring lines only.
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         {
             let cursor = internal.editor.cursor();
             let (start, end) = match cursor.selection {

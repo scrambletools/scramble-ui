@@ -27,7 +27,7 @@ pub enum Enter {
     Send,
 }
 
-/// Tells Android's keyboard what the text field in it is for.
+/// Tells a phone's keyboard what the text field in it is for.
 pub struct Field<'a, Message> {
     content: Element<'a, Message>,
     typing: Typing,

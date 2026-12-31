@@ -30,6 +30,8 @@ It never draws and never names an iced type, so an app with a Kotlin or Swift sh
 
 There is no Java, neither here nor in the apps. What Android lets Rust do is Rust. The rest is a little Kotlin that every app shares, in scramble-ui's `android/kotlin`. It runs from Android 9 on.
 
+An iPhone has the same calls, all in Rust; see IPHONE.md.
+
 ## What stays in an app
 
 Its screens, menus, words, icons, manifests, signing, store listings and file formats, and system features no other app uses.

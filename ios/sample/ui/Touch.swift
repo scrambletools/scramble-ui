@@ -1,0 +1,248 @@
+import XCTest
+
+final class Touch: XCTestCase {
+    let given = ProcessInfo.processInfo.environment
+    let sample = XCUIApplication(bundleIdentifier: "tools.scramble.sample")
+    let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    var heard = 0
+
+    var isPhone: Bool { given["KIND"] == "iPhone" }
+
+    override func setUp() {
+        continueAfterFailure = true
+        XCUIDevice.shared.orientation = .portrait
+        end()
+        start()
+        hears("^insets top [1-9]")
+    }
+
+    override func tearDown() {
+        shot(name.filter { $0.isLetter })
+        XCTAssertNotEqual(sample.state, .notRunning, "the sample ended")
+    }
+
+    /// A simulator now and then takes too long to start an app.
+    func start() {
+        let slow = XCTExpectedFailure.Options()
+        slow.isStrict = false
+        slow.issueMatcher = { $0.compactDescription.contains("Timed out attempting to launch") }
+        XCTExpectFailure("the simulator was slow", options: slow) { sample.launch() }
+        if sample.state != .runningForeground {
+            sample.launch()
+        }
+    }
+
+    func end() {
+        sample.terminate()
+        _ = sample.wait(for: .notRunning, timeout: 10)
+        try? FileManager.default.removeItem(atPath: given["SAID"]!)
+        heard = 0
+    }
+
+    func said() -> [String] {
+        let file = given["SAID"]!
+        let said = (try? String(contentsOfFile: file, encoding: .utf8)) ?? ""
+        return said.split(separator: "\n").map(String.init)
+    }
+
+    /// Waits for a line since the last one it found.
+    @discardableResult
+    func hears(_ what: String, _ wait: Double = 20, line: UInt = #line) -> String {
+        let until = Date().addingTimeInterval(wait)
+        repeat {
+            let lines = said()
+            if let found = lines.dropFirst(heard).firstIndex(where: { $0.range(of: what, options: .regularExpression) != nil }) {
+                heard = found + 1
+                return lines[found]
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+        } while Date() < until
+        shot("line-\(line)")
+        XCTFail("the sample did not say \(what), but \(said().suffix(12))", line: line)
+        return ""
+    }
+
+    func shot(_ name: String) {
+        let file = "\(given["SHOTS"]!)/\(given["KIND"]!)-\(name).png"
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: file))
+    }
+
+    func rest(_ time: Double) { Thread.sleep(forTimeInterval: time) }
+
+    /// By the names a screen reader tells.
+    func press(_ button: String, line: UInt = #line) {
+        let button = sample.buttons[button].firstMatch
+        if !button.waitForExistence(timeout: 10) {
+            shot("line-\(line)")
+            XCTFail("a screen reader finds no \(button): \(sample.debugDescription)", line: line)
+            return
+        }
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    func field() -> XCUICoordinate {
+        let name = sample.descendants(matching: .any).matching(NSPredicate(format: "label == 'Type here'")).firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "a screen reader finds no field: \(sample.debugDescription)")
+        return name.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 25, dy: 0))
+    }
+
+    func choose(_ item: String, line: UInt = #line) {
+        field().press(forDuration: 1)
+        let choice = sample.descendants(matching: .any).matching(NSPredicate(format: "label == %@", item)).firstMatch
+        if !choice.waitForExistence(timeout: 5) {
+            shot("line-\(line)")
+            XCTFail("the menu has no \(item): \(sample.debugDescription)", line: line)
+            return
+        }
+        choice.tap()
+    }
+
+    func testTyping() {
+        field().tap()
+        hears("^insets top [0-9.]+ bottom [2-9][0-9]{2}")
+        rest(1)
+        shot("keyboard")
+        let search = sample.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'search'")).firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "Enter does not say Search")
+        sample.typeText("Hello")
+        hears("^typed \"Hello\"")
+        choose("Cut")
+        hears("^typed \"\"")
+        choose("Paste")
+        hears("^typed \"Hello\"")
+        choose("Copy")
+        sample.typeText("a")
+        hears("^typed \"a\"")
+    }
+
+    func testTurning() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        hears("^event Turned")
+        hears(isPhone ? "^insets top 0 bottom [0-9.]+ left [1-9][0-9.]* right [1-9]" : "^window [0-9]{4}")
+        rest(1)
+        shot("turned")
+        XCUIDevice.shared.orientation = .portrait
+        hears("^event Turned\\(0\\)")
+    }
+
+    func testFullScreen() {
+        press("Full screen")
+        rest(1)
+        shot("full")
+        press("Full screen")
+        rest(1)
+        // An iPad turns only as it is held.
+        guard isPhone else { return }
+        press("Sideways")
+        hears("^event Turned\\([13]\\)")
+        rest(1)
+        shot("sideways")
+        press("Sideways")
+    }
+
+    func testColors() {
+        heard = 0
+        hears("^dark false")
+    }
+
+    func testSmallParts() {
+        press("Keep a secret")
+        hears("^secrets good")
+        press("Stay awake")
+        hears("^awake true")
+        press("Stay awake")
+        hears("^awake false")
+        press("Save")
+        hears("^saved Some\\(\"sample")
+        press("Open a link")
+        let before = heard
+        hears("^link Ok")
+        heard = before
+        hears("^event Leaving")
+        sample.activate()
+    }
+
+    func testAsking() {
+        press("Ask for the camera")
+        hears("^had camera NotAsked")
+        let allow = system.alerts.buttons.element(boundBy: 1)
+        XCTAssertTrue(allow.waitForExistence(timeout: 10), "iOS does not ask")
+        allow.tap()
+        hears("^camera true Allowed")
+    }
+
+    func testOpened() {
+        sample.open(URL(string: "sample:awake")!)
+        hears("^awake true")
+        end()
+        sample.open(URL(string: "sample:awake")!)
+        hears("^started")
+        hears("^awake true")
+    }
+
+    func testPhotos() {
+        press("Pick a photo")
+        let photo = sample.images["PXGGridLayout-Info"].firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 30), "the photo library shows nothing")
+        rest(1)
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        hears("^picked 1")
+        hears("^opened Some.* of [1-9][0-9]* bytes")
+    }
+
+    private func cell(_ name: String) -> XCUIElement {
+        sample.cells.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+
+    private func enabled(_ button: XCUIElement) -> Bool {
+        let there = NSPredicate(format: "exists == true AND enabled == true")
+        let wait = XCTNSPredicateExpectation(predicate: there, object: button)
+        return XCTWaiter.wait(for: [wait], timeout: 10) == .completed
+    }
+
+    private func openSaved(_ name: String) -> Bool {
+        press("Pick either")
+        shot("either")
+        press("Files")
+        let file = cell(name)
+        for _ in 0..<3 where !file.waitForExistence(timeout: 15) && cell("Sample").exists {
+            cell("Sample").tap()
+        }
+        XCTAssertTrue(file.waitForExistence(timeout: 15), "the files show no \(name): \(sample.debugDescription)")
+        rest(2)
+        file.tap()
+        let open = sample.buttons["Open"].firstMatch
+        if !enabled(open) {
+            file.tap()
+        }
+        XCTAssertTrue(enabled(open), "no Open: \(sample.debugDescription)")
+        shot("files")
+        open.tap()
+        return open.waitForNonExistence(timeout: 10)
+    }
+
+    /// A new simulator hands no app the first files that are picked.
+    func testFiles() {
+        for number in 1...6 {
+            let name = number == 1 ? "sample" : "sample \(number)"
+            press("Save")
+            hears("^saved Some\\(\"\(name).txt\"\\)")
+            if openSaved(name) {
+                hears("^picked 1")
+                hears("^opened Some\\(\"\(name).txt\"\\) of 10 bytes")
+                return
+            }
+            end()
+            start()
+        }
+        XCTFail("the picker hands over no file")
+    }
+
+    func testNothingPicked() {
+        press("Pick files")
+        let cancel = sample.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), "the files have no Cancel")
+        cancel.tap()
+        hears("^picked 0")
+    }
+}

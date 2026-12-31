@@ -148,7 +148,8 @@ Apps that play or record media also use scramble-media, whose
 - `mobile::java` helps an app call Android, or classes of its own. It is
   `scramble_system::android`, for code without iced.
 
-Off Android all of this compiles. `mobile` does nothing there.
+All of this compiles on every system. `mobile` does the same on an iPhone, see
+IPHONE.md, and nothing on a desktop.
 
 ## Testing
 

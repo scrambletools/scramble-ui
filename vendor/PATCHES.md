@@ -249,6 +249,11 @@ the side an empty text field starts on.
 - `src/platform_impl/ios/window.rs`, `event_loop.rs` and `view.rs`: apps
   learn whether iOS is light or dark, also as it changes. winit gave no
   theme there.
+- `src/platform_impl/ios/view.rs` and `window.rs`: an app sets the kind of
+  keyboard and what its Enter key says, a password field keeps what is typed
+  from the keyboard, and Cut, Copy, Paste and Select all, from iOS's menu or a
+  keyboard's Command, come as the shortcuts iced's fields know. winit's view
+  had none of it.
 - `src/platform_impl/ios/view_controller.rs`: the status bar goes on an
   iPhone on its side, as UIKit has it, and an app can set the bars and the
   ways up through the window's view controller, as iced keeps winit's
@@ -368,6 +373,9 @@ author's fork of `android-activity`, which lets an app outlive its activity.
 On iOS, `iced_winit/src/conversion.rs` takes keys as it does on Android:
 winit gives no key without its modifiers there, and names Enter, Tab and
 Space by their characters. It also asks for no size, as winit makes a
-window of the size asked for in a corner of the screen. `src/lib.rs` sets
+window of the size asked for in a corner of the screen. `src/clipboard.rs` uses
+iOS's clipboard, which `window_clipboard` leaves out, and `src/window.rs` shows
+the keyboard again as on Android. `iced_widget/src/ime_context.rs` tells when a
+field with the focus was drawn, for the kind of keyboard. `src/lib.rs` sets
 the time of the next redraw as a window draws: UIKit draws after winit's
 `AboutToWait`, so iced set it only once something else woke the app.
