@@ -1,0 +1,33 @@
+// What every app shares; see docs/ANDROID.md. The app sets `ext.cargoManifest` first.
+def metadata = providers.exec {
+    commandLine 'cargo', 'metadata', '--format-version', '1',
+        '--filter-platform', 'aarch64-linux-android', '--manifest-path', cargoManifest.toString()
+}.standardOutput.asText.get()
+def crates = new groovy.json.JsonSlurper().parseText(metadata).packages
+def kit = new File(crates.find { it.name == 'scramble-ui' }.manifest_path).parentFile
+
+android {
+    compileSdk 36
+    ndkVersion '28.2.13676358'
+
+    defaultConfig {
+        minSdk 28
+        targetSdk 36
+    }
+
+    sourceSets.main.kotlin.srcDirs += new File(kit, 'android/kotlin')
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// The shared Kotlin does without Kotlin's own library, which would be over a megabyte in the app.
+kotlin.compilerOptions {
+    jvmTarget = jvmTarget.get().class.fromTarget('17')
+    freeCompilerArgs.addAll('-Xno-param-assertions', '-Xno-call-assertions', '-Xno-receiver-assertions')
+}
+configurations.matching { it.name.endsWith('RuntimeClasspath') }.configureEach {
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib'
+}

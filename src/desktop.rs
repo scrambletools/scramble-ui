@@ -130,6 +130,7 @@ mod linux {
 mod other {
     /// Opens `uri` in the default app: through the URL handler every
     /// Windows version has, or `open` on macOS.
+    #[cfg(not(target_os = "android"))]
     pub async fn open_uri(uri: String) -> Result<(), String> {
         #[cfg(windows)]
         let mut command = std::process::Command::new("rundll32");
@@ -143,6 +144,11 @@ mod other {
             .spawn()
             .map(|_| ())
             .map_err(|error| error.to_string())
+    }
+
+    #[cfg(target_os = "android")]
+    pub async fn open_uri(uri: String) -> Result<(), String> {
+        crate::mobile::open_link(&uri)
     }
 
     /// Whether Windows animates controls and elements, its "Animation
@@ -169,11 +175,11 @@ mod other {
         Some(!workspace.accessibilityDisplayShouldReduceMotion())
     }
 
-    /// Not read from the system here; animations stay on unless the
-    /// settings turn them off.
+    /// Read from the system on Android only; elsewhere animations stay on
+    /// unless the settings turn them off.
     #[cfg(not(any(windows, target_os = "macos")))]
     pub async fn animations_enabled() -> Option<bool> {
-        None
+        crate::mobile::animations_enabled()
     }
 
     /// Windows' accent color, as Settings, Personalization, Colors sets it:
@@ -227,7 +233,7 @@ mod other {
 
     #[cfg(not(any(windows, target_os = "macos")))]
     fn read_accent() -> Option<(u8, u8, u8)> {
-        None
+        crate::mobile::accent_color()
     }
 
     /// The system's accent color.
@@ -237,10 +243,15 @@ mod other {
 
     /// How often the accent color is looked at again: neither Windows nor
     /// macOS tells iced's apps when it changes.
+    #[cfg(not(target_os = "android"))]
     const ACCENT_POLL: std::time::Duration = std::time::Duration::from_secs(2);
+
+    #[cfg(target_os = "android")]
+    pub use crate::mobile::accent_changes;
 
     /// The accent color each time it changes, from a thread that looks at
     /// it every [`ACCENT_POLL`].
+    #[cfg(not(target_os = "android"))]
     pub fn accent_changes() -> impl iced::futures::Stream<Item = Option<(u8, u8, u8)>> {
         let (mut sender, receiver) = iced::futures::channel::mpsc::channel(1);
         let _ = std::thread::Builder::new()

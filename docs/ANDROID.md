@@ -1,0 +1,150 @@
+# Android
+
+scramble-ui runs an iced app on Android 9 and later, on `arm64-v8a` and
+`x86_64`. `scramble_ui::mobile` has what the system does for the app, and
+`scramble_ui::touch` what fingers do. `android/sample` is a whole app that
+uses all of it; copy from it.
+
+There is no Java. Everything Android lets Rust do is Rust. Two short Kotlin
+files in `android/kotlin` pass on what Android tells only to a class: the
+activity and the keyboard's view. They do without Kotlin's own library, so
+they add about 13 KB to an app.
+
+## What is shared and what is the app's
+
+| Shared here | Each app's own |
+|---|---|
+| `ScrambleActivity`: files from other apps, pickers, permissions, links, bars, accent color, keeping the screen on | The manifest: its name, icon, permissions and the file types it opens |
+| Secrets in the system's keystore | The names they are kept under |
+| Insets, fonts, certificates, the back gesture | Its screens |
+| `android/app.gradle`, `android/cargo.sh` | Its version, signing and store listing |
+| `Gestures` and `Fingertip` | What a gesture does |
+
+Apps that play or record media also use scramble-media, whose
+`android/ffmpeg.sh` builds FFmpeg for Android.
+
+## Setting an app up
+
+1. **Cargo.toml.** Take every patch line `android/sample/Cargo.toml` has,
+   pointing at this repository and the same commit as `scramble-ui`:
+
+   ```toml
+   [patch.crates-io]
+   iced_graphics = { git = "https://github.com/scrambletools/scramble-ui", rev = "…" }
+   iced_wgpu = { git = "https://github.com/scrambletools/scramble-ui", rev = "…" }
+   iced_widget = { git = "https://github.com/scrambletools/scramble-ui", rev = "…" }
+   iced_winit = { git = "https://github.com/scrambletools/scramble-ui", rev = "…" }
+   winit = { git = "https://github.com/scrambletools/scramble-ui", rev = "…" }
+   android-activity = { git = "https://github.com/Santuzius/android-activity", tag = "iced_android-v0.1.2" }
+   ```
+
+   An app with its own copy of winit needs this copy's change to
+   `src/platform_impl/android/mod.rs` if it does anything while another
+   app shows.
+
+2. **The library.** Android loads the app as a `cdylib`. An app whose code
+   is a program can build it as an example with
+   `crate-type = ["cdylib"]` and `path = "src/main.rs"`.
+
+   ```rust
+   #[cfg(target_os = "android")]
+   #[unsafe(no_mangle)]
+   fn android_main(app: scramble_ui::mobile::AndroidApp) {
+       scramble_ui::mobile::start(app);
+       let _ = run();
+   }
+   ```
+
+   `start` comes first: it sets `HOME`, `TMPDIR` and `SSL_CERT_FILE`.
+   Add `mobile::fonts()` to the fonts iced starts with.
+
+3. **Gradle.** Copy `android/sample`'s files. They take Kotlin's plugin.
+   `app/build.gradle` sets `ext.cargoManifest` and applies this repository's
+   `android/app.gradle`, which leaves Kotlin's library out. An app with
+   Kotlin of its own that needs the library adds it as a dependency and
+   clears that exclusion.
+   An app that takes scramble-ui from git finds it with `cargo metadata`:
+
+   ```groovy
+   ext.cargoManifest = file('../../../Cargo.toml')
+   def metadata = providers.exec {
+       commandLine 'cargo', 'metadata', '--format-version', '1', '--locked', '--manifest-path', cargoManifest.toString()
+   }.standardOutput.asText.get()
+   def kit = new groovy.json.JsonSlurper().parseText(metadata).packages.find { it.name == 'scramble-ui' }
+   apply from: new File(new File(kit.manifest_path).parentFile, 'android/app.gradle')
+   ```
+
+4. **The manifest.** Use `tools.scramble.ui.ScrambleActivity`, or a
+   subclass, with the attributes the sample gives it, and the library's name
+   in `android.app.lib_name`. `VIEW` and `SEND` filters say which files the
+   app takes. A permission the app asks for must be listed.
+
+5. **An older name.** A home screen's shortcuts keep the name of the activity
+   an app had before. Give that name to an `activity-alias` whose
+   `targetActivity` is `tools.scramble.ui.ScrambleActivity`, as the sample
+   does:
+
+   - Android reads `android.app.lib_name` from the name an app is started
+     by, so the alias has its own `meta-data` with it.
+   - An alias has its own intent filters and `android:exported="true"`. Put
+     the launcher's filter and those for opening files only on the alias, or
+     the app shows twice.
+   - Icon, label, theme, launch mode and `configChanges` stay on the real
+     activity.
+   - Code that opens the app, such as a notification's, names the alias.
+   - Before shipping, install the last version in an emulator, add a
+     shortcut to the home screen and update. The shortcut, a file and the
+     notification must each still open the app.
+
+6. **Building.** `android/cargo.sh arm64-v8a build --release` runs cargo
+   with the NDK's tools. The library goes in
+   `app/src/main/jniLibs/arm64-v8a`. Use NDK r28 or later, for 16 KB pages.
+
+## In the app
+
+- Listen to `mobile::events()` in one place. Files that started the app
+  wait there. Pad the view by `Event::Insets`, and when its bottom grows, as
+  the keyboard opens, return `mobile::scroll_to_focused()`. Save on
+  `Event::Leaving`: Android may end the app without another word.
+- A file's address is `content://`, not a path. `File::open` reads it, and
+  scramble-media plays `File::path()`. For code that needs a path,
+  `File::copy_to` makes a copy; call it off the interface's thread and
+  remove the copy later. `File::size` tells a file that is too large before
+  anything reads it. `File::save_png` reads a HEIC or AVIF picture with
+  Android's own decoders and writes it as a PNG; Android 11 and older leave
+  out a crop that the file asks for.
+- Files chosen when nobody waits any more come as `Event::Opened`: Android
+  may end an app behind its picker and start it again with the answer.
+- Back comes as the key `BrowserBack`. Where there is nothing left to
+  close, call `mobile::move_to_background()`.
+- Call `mobile::dress` after each update. Only changes reach the system.
+- `mobile::permission` tells a refusal from a question not asked yet. Say why
+  the app needs it before asking again.
+- `Secrets` names a key and a preferences file. An app that changes either
+  loses what it kept.
+- `desktop::accent_color`, `accent_changes`, `animations_enabled` and
+  `open_uri` work here as elsewhere.
+- `Gestures` also has the pinches of a trackpad. `scramble_ui::pinch::area`
+  is for a page that otherwise works as usual. Both tell how far two fingers
+  resize, turn and move in one step.
+- With scramble-media, after `start`:
+
+  ```rust
+  if let Some((vm, context)) = scramble_ui::mobile::java::pointers() {
+      // SAFETY: both live as long as the process.
+      unsafe { scramble_media::android::set_java(vm, context) };
+  }
+  ```
+
+  Give each file's name to `scramble_media::android::set_name`, and each
+  `Event::Turned` to `set_display_rotation`.
+- `mobile::java` helps an app call Android, or classes of its own.
+
+Off Android all of this compiles. Pickers and secrets return an error, and
+the rest does nothing.
+
+## Testing
+
+`android/sample/build.sh x86_64` makes the sample's APK, and
+`android/sample/test.sh APK SHOTS` tries it in an emulator. GitHub runs both
+on Android 9, 11 and 15.

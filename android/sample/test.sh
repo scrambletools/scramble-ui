@@ -1,0 +1,403 @@
+#!/bin/bash
+# Tries the sample in an emulator: test.sh APK SHOTS
+set -euo pipefail
+
+apk=${1:?usage: test.sh APK SHOTS}
+shots=${2:?usage: test.sh APK SHOTS}
+mkdir -p "$shots"
+image="system-images;android-${ANDROID_API:-35};google_apis;x86_64"
+bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+adb="$ANDROID_HOME/platform-tools/adb"
+app=tools.scramble.sample
+activity=$app/tools.scramble.ui.ScrambleActivity
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+failed=0
+
+printf 'y\n%.0s' {1..50} | "$bin/sdkmanager" --install emulator platform-tools "$image" >/dev/null
+echo no | "$bin/avdmanager" create avd --force --name sample --package "$image" --device pixel_7
+"$ANDROID_HOME/emulator/emulator" -avd sample -no-window -no-audio -no-snapshot \
+    -no-boot-anim -gpu swiftshader_indirect >"$shots/emulator.txt" 2>&1 &
+emulator=$!
+finish() {
+    timeout 20 "$adb" logcat -d >"$shots/log.txt" 2>/dev/null || true
+    grep -E 'sample:|scramble-ui|RustStd|AndroidRuntime|DEBUG  ' "$shots/log.txt" | tail -n 150 || true
+    kill "$emulator" 2>/dev/null || true
+}
+trap finish EXIT
+timeout 300 "$adb" wait-for-device
+for _ in $(seq 150); do
+    [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
+    sleep 2
+done
+for _ in $(seq 60); do
+    "$adb" shell 'mkdir -p /sdcard/Download' 2>/dev/null && break
+    sleep 2
+done
+"$adb" install "$apk"
+"$adb" shell settings put secure show_ime_with_hard_keyboard 1
+# Android's own first note on full screen would take the Back press.
+"$adb" shell settings put secure immersive_mode_confirmations confirmed
+# After a touch by two fingers, Google's keyboard opens a lesson on the stylus over the app.
+for table in global secure; do
+    "$adb" shell settings put $table stylus_handwriting_enabled 0
+done
+
+# Android at times gives no picture at first.
+pixels() {
+    for _ in 1 2 3 4 5; do
+        "$adb" exec-out screencap >"$shots/pixels" || true
+        [ "$(wc -c <"$shots/pixels")" -gt 1000 ] && break
+        sleep 1
+    done
+    cat "$shots/pixels"
+    rm "$shots/pixels"
+}
+fail() {
+    echo "FAILED: $1" >&2
+    failed=1
+    "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+    "$adb" shell cat /sdcard/window.xml 2>/dev/null | tr '>' '\n' |
+        grep -oE ' (text|content-desc)="[^"]+"|enabled="false"|selected="true"|bounds="[^"]*"' | grep -B1 -A3 -E '^ (text|content)' |
+        grep -v '^--' | head -90 | tr '\n' ' ' >&2 || true
+    echo >&2
+    pixels | python3 -c '
+import base64, struct, sys, zlib
+data = sys.stdin.buffer.read()
+width, height = struct.unpack("<II", data[:8])
+start = len(data) - width * height * 4
+rows = b"".join(b"\0" + b"".join(data[start + 4 * (y * width + x):start + 4 * (y * width + x) + 3] for x in range(0, width, 4)) for y in range(0, height, 4))
+part = lambda name, body: struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+size = struct.pack(">IIBBBBB", len(range(0, width, 4)), len(range(0, height, 4)), 8, 2, 0, 0, 0)
+print("picture", base64.b64encode(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", size) + part(b"IDAT", zlib.compress(rows, 9)) + part(b"IEND", b"")).decode())' || true
+    "$adb" shell dumpsys input | grep -A 25 -E 'TouchStates|FocusedWindows|FocusRequests' | cut -c1-200 | head -60 || true
+    "$adb" logcat -d | grep -vE 'AndroidRuntime|chatty|Finsky|GoogleApi|Gms' | tail -n 70 | cut -c1-220 || true
+}
+shot() { "$adb" exec-out screencap -p >"$shots/$1.png"; }
+# What the sample said since the last `listen`; clearing the log can fail without a word.
+marks=0
+listen() {
+    marks=$((marks + 1))
+    "$adb" shell log -t Sample "sample: mark $marks"
+}
+said() {
+    "$adb" logcat -d | sed -n 's/.* sample: //p' | tr -d '\r' |
+        awk -v mark="mark $marks" '$0 == mark { kept = ""; next } { kept = kept $0 "\n" } END { printf "%s", kept }'
+}
+# Waits until the sample says something that matches.
+hears() {
+    for _ in $(seq 20); do
+        if said | grep -qE "$1"; then
+            echo "ok: $1"
+            return
+        fi
+        sleep 1
+    done
+    shot "missing-$(tr -c 'a-z0-9\n' - <<<"$1")"
+    fail "the sample did not say: $1"
+    echo "it said:" >&2
+    said | tail -8 >&2
+}
+# Android has an accent color from version 12.
+colored() { [ "${ANDROID_API:-35}" -lt 31 ] || hears 'accent Some'; }
+# The insets keep clear of a camera also where the bars are away, so look at where the clock was.
+clock_colors() {
+    pixels | python3 -c '
+import struct, sys
+data = sys.stdin.buffer.read()
+width, height = struct.unpack("<II", data[:8])
+start = len(data) - width * height * 4
+places = (start + 4 * (y * width + x) for y in range(40, 100) for x in range(40, 300))
+print(len({data[at:at + 3] for at in places}))'
+}
+# A tap on the page shows as another picture, below the status bar.
+draws() {
+    local before after
+    before=$(middle)
+    "$adb" shell input tap $((${2:-1080} / 2)) "$(down 60)"
+    for _ in 1 2 3 4 5; do
+        sleep 1
+        after=$(middle)
+        if [ "$before" != "$after" ]; then echo "ok: drawn $1"; return; fi
+    done
+    fail "nothing is drawn $1"
+}
+middle() {
+    pixels | python3 -c '
+import struct, sys, zlib
+data = sys.stdin.buffer.read()
+width, height = struct.unpack("<II", data[:8])
+start = len(data) - width * height * 4
+print(zlib.crc32(data[start + width * (height // 6) * 4:start + width * (height * 4 // 5) * 4]))'
+}
+act() {
+    listen
+    "$adb" shell am start -W -a android.intent.action.VIEW -d "sample:$1" -n "$activity" >/dev/null
+}
+# Two fingers that move apart at a height, as only the screen's own events have them.
+two_fingers() {
+    local device most width height y
+    read -r device most <<<"$("$adb" shell su 0 getevent -p | tr -d '\r' | awk '
+        /^add device/ { device = $NF }
+        /^ +name:/ { first = /multi_touch_1"/ }
+        /0035 +: value/ && (first || !most) { sub(/.*max /, ""); sub(/,.*/, ""); most = device " " $0 }
+        END { print most }')"
+    IFS=x read -r width height <<<"$("$adb" shell wm size | tr -d '\r' | sed 's/.*: //' | tail -1)"
+    echo "two fingers on $device of $most over ${width}x$height"
+    y=$(($1 * most / height))
+    x() { echo $(($1 * most / width)); }
+    {
+        echo "e() { sendevent $device \$1 \$2 \$3; }"
+        echo "e 3 47 0; e 3 57 100; e 3 58 512; e 3 53 $(x 500); e 3 54 $y; e 1 330 1; e 0 0 0"
+        echo "e 3 47 1; e 3 57 101; e 3 58 512; e 3 53 $(x 600); e 3 54 $y; e 0 0 0"
+        for by in 40 80 120 160 200; do
+            echo "sleep 0.05; e 3 47 1; e 3 53 $(x $((600 + by))); e 3 54 $((y + by * most / height)); e 0 0 0"
+        done
+        echo "e 3 47 0; e 3 57 4294967295; e 3 47 1; e 3 57 4294967295; e 1 330 0; e 0 0 0"
+    } | "$adb" shell su 0 sh
+}
+tap_on() {
+    local spot left top right bottom before=""
+    for _ in $(seq 15); do
+        "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+        spot=$("$adb" shell cat /sdcard/window.xml | tr '>' '\n' | grep -iE "(text|content-desc)=\"$1" | head -1 |
+            sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p') || true
+        # Android drops a tap while its window still moves in.
+        if [ -n "$spot" ] && [ "$spot" = "$before" ]; then
+            read -r left top right bottom <<<"$spot"
+            set -- $(((left + right) / 2)) $(((top + bottom) / 2))
+            "$adb" shell input swipe "$1" "$2" "$1" "$2" 60
+            return
+        fi
+        before=$spot
+        sleep 1
+    done
+    shot "no-$(tr -c 'A-Za-z0-9\n' - <<<"$1")"
+    fail "$1 is not on the screen"
+}
+
+"$adb" shell 'echo -n "ten bytes." >/sdcard/Download/notes.txt'
+"$adb" push "$(dirname "$0")/two.heic" /sdcard/Download/two.heic >/dev/null
+if [ "${ANDROID_API:-35}" -ge 29 ]; then
+    "$adb" shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
+fi
+# The address of a file in Download, by its name, media type and size.
+listed() {
+    local id
+    if [ "${ANDROID_API:-35}" -lt 29 ]; then
+        "$adb" shell content insert --uri content://media/external/file \
+            --bind "_data:s:/storage/emulated/0/Download/$1" --bind "_display_name:s:$1" \
+            --bind "title:s:${1%.*}" --bind "mime_type:s:$2" --bind "_size:i:$3"
+    fi
+    id=$("$adb" shell content query --uri content://media/external/file --projection _id \
+        --where "_display_name=\\'$1\\'" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
+    echo "content://media/external/file/$id"
+}
+note=$(listed notes.txt text/plain 10)
+picture=$(listed two.heic image/heic 425)
+[ "${note##*/}" ] && [ "${picture##*/}" ] || fail "the test files are not in the phone's library"
+
+echo "== a file starts the app"
+listen
+"$adb" shell am start -W -a android.intent.action.VIEW -t text/plain -d "$note" \
+    --grant-read-uri-permission -n "$activity" >/dev/null
+hears 'started, fonts [0-9]{2,}, certificates true, animations Some\(true\)'
+hears 'java true'
+hears 'insets top [1-9]'
+hears 'dark false'
+colored
+hears 'opened Some\("notes.txt"\) of 10 bytes as "notes'
+sleep 2
+shot start
+
+echo "== another app shares a file and a link"
+listen
+"$adb" shell am start -W -a android.intent.action.SEND -t text/plain \
+    --eu android.intent.extra.STREAM "$note" --grant-read-uri-permission -n "$activity" >/dev/null
+hears 'opened Some\("notes.txt"\) of 10 bytes as "notes 2.txt"'
+"$adb" shell am start -W -a android.intent.action.VIEW -d https://example.com/a -n "$activity" >/dev/null
+hears 'opened link https://example.com/a'
+sleep 2
+listen
+"$adb" shell am start -W -a android.intent.action.VIEW \
+    -d "file:///data/data/$app/shared_prefs/secrets.xml" -n "$activity" >/dev/null || true
+sleep 3
+if said | grep 'secrets.xml'; then fail "a file's own path was opened"; fi
+
+"$adb" shell am start -W -a android.intent.action.VIEW -t image/heic -d "$picture" \
+    --grant-read-uri-permission -n "$activity" >/dev/null
+hears 'opened Some\("two.heic"\) of 425 bytes as "two.heic"'
+hears 'picture 128 by 64 as "two.png"'
+
+echo "== touch, keyboard"
+density=$("$adb" shell wm density | tr -d '\r' | sed 's/.*: //' | tail -1)
+top=$("$adb" shell dumpsys window | tr -d '\r' |
+    sed -n 's/.*type=statusBars frame=\[0,0\]\[[0-9]*,\([0-9]*\)\].*/\1/p' | head -1)
+down() { echo $((${top:-100} + $1 * density / 160)); }
+listen
+"$adb" shell input tap 540 "$(down 60)"
+hears 'gesture Tap'
+"$adb" shell input swipe 540 "$(down 100)" 540 "$(down 30)" 200
+hears 'gesture Scroll'
+for _ in 1 2 3; do
+    "$adb" shell input swipe 540 "$(down 60)" 540 "$(down 60)" 1000
+    sleep 1
+    if said | grep -q 'gesture HoldStart'; then break; fi
+done
+hears 'gesture HoldStart'
+two_fingers "$(down 60)"
+hears 'gesture Pinch . factor: 1.*turned: Radians\(0\.[0-9]*[1-9]'
+hears 'gesture Pinched'
+"$adb" shell input tap 540 "$(down 150)"
+hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
+"$adb" shell input text hello
+hears 'typed "hello"'
+shot keyboard
+listen
+"$adb" shell input tap 540 "$(down 60)"
+hears 'insets top [0-9.]+ bottom [0-9]{1,2}(\.|$)'
+
+echo "== pickers"
+act either
+tap_on 'Files'
+# The recent files these show first ignore a tap at times.
+if [ "${ANDROID_API:-35}" -lt 31 ]; then
+    tap_on 'Show roots'
+    tap_on 'Downloads'
+fi
+for try in 1 2 3; do
+    tap_on 'notes.txt'
+    sleep 3
+    if said | grep -q 'picked 1'; then break; fi
+    echo "tap $try on the file did nothing"
+    "$adb" logcat -d -t 400 | grep -iE 'documentsui|InputDispatcher|InputReader|InputManager' | tail -n 12 || true
+    if [ "$try" = 1 ]; then tap_on 'List view'; fi
+    if [ "$try" = 2 ]; then
+        "$adb" shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_ENTER
+        sleep 3
+        if said | grep -q 'picked 1'; then echo "the keys did it"; break; fi
+    fi
+done
+hears 'picked 1'
+hears 'opened Some\("notes.txt"\) of 10 bytes'
+act either
+sleep 2
+shot either
+tap_on 'Cancel'
+hears 'picked 0'
+act photo
+sleep 4
+shot photo
+"$adb" shell input keyevent KEYCODE_BACK
+hears 'picked 0'
+act save
+sleep 3
+shot save
+tap_on 'SAVE'
+hears 'saved Some\("sample.txt"\)'
+[ "$("$adb" shell cat /sdcard/Download/sample.txt)" = "saved here" ] || fail "the saved file is not right"
+
+echo "== permissions, secrets, links"
+no='Don.t allow'
+yes='While using the app'
+if [ "${ANDROID_API:-35}" -lt 31 ]; then no='Deny"'; fi
+if [ "${ANDROID_API:-35}" -lt 30 ]; then yes='Allow"'; fi
+act ask
+hears 'had camera NotAsked'
+tap_on "$no"
+hears 'camera false Refused'
+act ask
+hears 'had camera Refused'
+tap_on "$yes"
+hears 'camera true Allowed'
+act secret
+hears 'secrets good'
+
+echo "== screen"
+held() { "$adb" shell dumpsys window windows | grep -A 30 "Window{.*$activity" | grep -c KEEP_SCREEN_ON || true; }
+act awake
+sleep 2
+[ "$(held)" -gt 0 ] || fail "the screen may go off"
+act awake
+sleep 2
+[ "$(held)" = 0 ] || fail "the screen still stays on"
+act full
+if [ "${ANDROID_API:-35}" -lt 31 ]; then
+    hears 'insets top 0'
+else
+    sleep 3
+    [ "$(clock_colors)" -le 2 ] || fail "the clock is still there"
+fi
+shot full
+listen
+"$adb" shell input keyevent KEYCODE_BACK
+hears 'back to the whole'
+hears 'insets top [1-9]'
+act sideways
+hears 'event Turned\([13]\)'
+hears 'window [6-9][0-9]{2} by [34][0-9]{2}'
+sleep 1
+draws sideways 2400
+shot sideways
+"$adb" shell input keyevent KEYCODE_BACK
+hears 'event Turned\(0\)'
+hears 'window [34][0-9]{2} by [6-9][0-9]{2}'
+sleep 1
+draws upright
+
+echo "== the system's look"
+if [ "${ANDROID_API:-35}" -ge 29 ]; then
+    listen
+    "$adb" shell cmd uimode night yes
+    hears 'dark true'
+    shot dark
+    "$adb" shell cmd uimode night no
+    hears 'dark false'
+    "$adb" shell settings put secure theme_customization_overlay_packages \
+        "'{\"android.theme.customization.system_palette\":\"00B050\",\"android.theme.customization.accent_color\":\"00B050\",\"android.theme.customization.color_source\":\"preset\",\"android.theme.customization.theme_style\":\"VIBRANT\"}'"
+    colored
+fi
+
+echo "== leaving"
+act link
+hears 'link Ok'
+hears 'event Leaving'
+sleep 2
+front=$("$adb" shell dumpsys activity activities | grep -m1 ResumedActivity || true)
+echo "$front"
+if grep -q "$app" <<<"$front"; then fail "the link opened nothing"; fi
+"$adb" shell am start -W -n "$activity" >/dev/null
+sleep 2
+draws 'after another app'
+shot again
+process=$("$adb" shell pidof "$app")
+"$adb" shell input keyevent KEYCODE_BACK
+sleep 2
+[ "$("$adb" shell pidof "$app")" = "$process" ] || fail "Back ended the app"
+
+echo "== a new activity in the same process"
+listen
+"$adb" shell am start -W --activity-clear-task -a android.intent.action.VIEW -d sample:secret \
+    -n "$activity" >/dev/null
+hears 'secrets good'
+hears 'insets top [1-9]'
+sleep 2
+[ "$("$adb" shell pidof "$app")" = "$process" ] || fail "the process is another"
+listen
+"$adb" shell input tap 540 "$(down 150)"
+"$adb" shell input text more
+hears 'typed "hello.*more"'
+shot anew
+
+echo "== the name a version before used"
+"$adb" shell am force-stop "$app"
+listen
+"$adb" shell am start -W -a android.intent.action.VIEW -t text/plain -d "$note" \
+    --grant-read-uri-permission -n "$app/$app.OldActivity" >/dev/null
+hears 'started'
+hears 'opened Some\("notes.txt"\) of 10 bytes'
+hears 'insets top [1-9]'
+
+if "$adb" logcat -d | grep -E 'a call to Java|sample: failed|panicked'; then failed=1; fi
+if [ "$failed" = 0 ]; then echo "everything works"; fi
+exit "$failed"

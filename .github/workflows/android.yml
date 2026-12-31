@@ -1,0 +1,70 @@
+name: Android
+
+on:
+  push:
+    branches: [main, android-support]
+    paths: ["android/**", "src/mobile/**", "src/touch/**", "src/desktop.rs", "vendor/iced_winit/**", "vendor/iced_widget/**", "vendor/winit/**", ".github/workflows/android.yml", "Cargo.toml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "ndk;28.2.13676358" "platforms;android-36" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >>"$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android,aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: android/sample
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+          cache-read-only: false
+      - run: |
+          for wait in 60 180 0; do
+            android/sample/build.sh x86_64 arm64-v8a && exit
+            sleep $wait
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample
+          path: android/sample/app/build/outputs/apk/debug/*.apk
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 30, 35]
+    env:
+      ANDROID_API: ${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: sample
+      - run: |
+          sudo chmod 666 /dev/kvm
+          android/sample/test.sh ./*.apk shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.api }}
+          path: shots/

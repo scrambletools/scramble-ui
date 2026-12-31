@@ -132,11 +132,74 @@ struct State {
     fingers: Vec<(Finger, Point)>,
     /// The content lost its finger, and hears of none until all are gone.
     taken: bool,
-    /// How far the fingers turned, until that is enough to tell of.
-    twist: f32,
+    twist: Twist,
+    steps: Steps,
+}
+
+/// How far the fingers turned, until that is enough to tell of.
+#[derive(Debug, Default)]
+pub(crate) struct Twist(f32);
+
+impl Twist {
+    /// The factor and the turn between two ways from one finger to the other.
+    pub(crate) fn step(&mut self, from: Vector, to: Vector) -> (f32, Radians) {
+        let length = |way: Vector| way.x.hypot(way.y);
+        if length(from) <= 1.0 || length(to) <= 1.0 {
+            return (1.0, Radians(0.0));
+        }
+        let turned = (from.x * to.y - from.y * to.x).atan2(from.x * to.x + from.y * to.y);
+        (length(to) / length(from), Radians(self.beyond(turned)))
+    }
+
+    /// What is left of a turn once there is enough of it.
+    fn beyond(&mut self, turned: f32) -> f32 {
+        if self.0.abs() >= TWIST {
+            return turned;
+        }
+        self.0 += turned;
+        if self.0.abs() < TWIST {
+            return 0.0;
+        }
+        self.0 - TWIST.copysign(self.0)
+    }
+}
+
+/// The steps of the pinch under way.
+#[derive(Debug, Default)]
+pub(crate) struct Steps {
     /// The middle at the step before, and when that was.
     last: Option<(Point, Instant)>,
     told: bool,
+}
+
+impl Steps {
+    pub(crate) fn step(
+        &mut self,
+        factor: f32,
+        turned: Radians,
+        middle: Point,
+        bounds: Rectangle,
+    ) -> Pinch {
+        let before = self.last.replace((middle, Instant::now()));
+        self.told = true;
+        Pinch {
+            factor,
+            turned,
+            around: middle - Vector::new(bounds.x, bounds.y),
+            moved: before.map_or(Vector::ZERO, |(before, _)| middle - before),
+        }
+    }
+
+    /// When a pinch without fingers ends, if there is one.
+    pub(crate) fn due(&self) -> Option<Instant> {
+        self.last.map(|(_, when)| when + PAUSE)
+    }
+
+    /// Whether there was a pinch that anyone was told of.
+    pub(crate) fn end(&mut self) -> bool {
+        self.last = None;
+        std::mem::take(&mut self.told)
+    }
 }
 
 impl State {
@@ -157,9 +220,11 @@ impl State {
                 if self.fingers.len() != 2 {
                     return quiet;
                 }
-                self.last = self.spread().map(|(middle, _)| (middle, Instant::now()));
-                self.told = false;
-                self.twist = 0.0;
+                self.steps = Steps {
+                    last: self.spread().map(|(middle, _)| (middle, Instant::now())),
+                    told: false,
+                };
+                self.twist = Twist::default();
                 if std::mem::replace(&mut self.taken, true) {
                     Finds::Kept
                 } else {
@@ -175,14 +240,8 @@ impl State {
                 *place = cursor.land().position().unwrap_or(*place);
                 match (before, self.spread()) {
                     (Some((old, from)), Some((middle, to))) if (old, from) != (middle, to) => {
-                        let (factor, turned) = if length(from) > 1.0 && length(to) > 1.0 {
-                            let turned = (from.x * to.y - from.y * to.x)
-                                .atan2(from.x * to.x + from.y * to.y);
-                            (length(to) / length(from), self.beyond_twist(turned))
-                        } else {
-                            (1.0, 0.0)
-                        };
-                        Finds::Step(factor, Radians(turned), middle)
+                        let (factor, turned) = self.twist.step(from, to);
+                        Finds::Step(factor, turned, middle)
                     }
                     _ => quiet,
                 }
@@ -198,22 +257,10 @@ impl State {
                 if !pinched {
                     return quiet;
                 }
-                self.twist = 0.0;
+                self.twist = Twist::default();
                 Finds::Ends
             }
         }
-    }
-
-    /// What is left of a turn once the fingers have turned enough.
-    fn beyond_twist(&mut self, turned: f32) -> f32 {
-        if self.twist.abs() >= TWIST {
-            return turned;
-        }
-        self.twist += turned;
-        if self.twist.abs() < TWIST {
-            return 0.0;
-        }
-        self.twist - TWIST.copysign(self.twist)
     }
 
     /// The middle of the first two fingers, and the way from the first to the second.
@@ -225,32 +272,14 @@ impl State {
         Some((middle, b - a))
     }
 
-    fn step(&mut self, factor: f32, turned: Radians, middle: Point, bounds: Rectangle) -> Pinch {
-        let before = self.last.replace((middle, Instant::now()));
-        self.told = true;
-        Pinch {
-            factor,
-            turned,
-            around: middle - Vector::new(bounds.x, bounds.y),
-            moved: before.map_or(Vector::ZERO, |(before, _)| middle - before),
-        }
-    }
-
-    /// When a pinch without fingers ends, if there is one.
     fn due(&self) -> Option<Instant> {
-        let (_, when) = self.last?;
-        (self.fingers.len() < 2).then_some(when + PAUSE)
+        self.steps.due().filter(|_| self.fingers.len() < 2)
     }
-}
-
-fn length(way: Vector) -> f32 {
-    way.x.hypot(way.y)
 }
 
 impl<Message> Area<'_, Message> {
     fn end(&self, state: &mut State, shell: &mut Shell<'_, Message>) {
-        state.last = None;
-        if std::mem::take(&mut state.told)
+        if state.steps.end()
             && let Some(on_end) = &self.on_end
         {
             shell.publish(on_end());
@@ -379,7 +408,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Area<'_, Message> {
         if let Some(((factor, turned), middle)) = step
             && let Some(on_pinch) = &self.on_pinch
         {
-            shell.publish(on_pinch(state.step(factor, turned, middle, bounds)));
+            shell.publish(on_pinch(state.steps.step(factor, turned, middle, bounds)));
             shell.capture_event();
         }
         if let Some(due) = state.due() {

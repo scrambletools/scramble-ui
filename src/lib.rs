@@ -15,6 +15,7 @@ pub mod font;
 pub mod icon;
 pub mod input;
 pub mod labels;
+pub mod mobile;
 pub mod motion;
 pub mod omarchy;
 pub mod pinch;
@@ -25,6 +26,7 @@ pub mod scheme;
 pub mod smooth;
 pub mod source_editor;
 pub mod style;
+pub mod touch;
 #[cfg(feature = "update")]
 pub mod update;
 
