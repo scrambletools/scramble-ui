@@ -1,13 +1,4 @@
-//! The assistant's models, shared by the Scramble Tools apps: set up in
-//! one, they are there in the others, and a change one makes reaches the
-//! others while they run. Each model's API key is in the system keychain
-//! under [`keychain_service`], the same for every app.
-//!
-//! The file is `scramble/assistant.toml` in the config folder: under
-//! `$XDG_CONFIG_HOME` (`~/.config`) on Linux, `%APPDATA%` on Windows and
-//! `~/Library/Application Support` on macOS and iOS. Development builds use
-//! `assistant-dev.toml` beside it, so they never disturb installed apps.
-//! Which model an app uses is the app's own setting.
+//! The models, in a file the apps share.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -82,7 +73,7 @@ pub fn file(production: bool) -> Option<PathBuf> {
 }
 
 /// The keychain service the models' keys are under.
-pub fn keychain_service(production: bool) -> &'static str {
+pub const fn keychain_service(production: bool) -> &'static str {
     if production {
         "scramble-assistant"
     } else {

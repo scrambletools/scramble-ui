@@ -84,13 +84,12 @@ shrinks as it lands:
 | winit gives the keyboard layout (rust-windowing/winit#2678) | This crate reads it from winit again |
 | smithay-clipboard takes prev's changes | plaa and prev drop that patch |
 
-## Assistant models
+## The assistant
 
-`scramble_ui::assistant` keeps the assistant's models in a file the apps
-share, `scramble/assistant.toml` in the config folder, so a model set up
-in one app is there in the others, and `changes` tells a running app
-when another saved it. The keys are in the system keychain, under
-`keychain_service`.
+`scramble_ui::assistant` is a chat with a language model that works the app
+through its tools, and the settings where its models are added. A model set
+up in one app is there in the others. See
+[docs/ASSISTANT.md](docs/ASSISTANT.md).
 
 ## Icons
 

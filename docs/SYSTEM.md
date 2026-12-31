@@ -83,6 +83,8 @@ fn the_translations_fit() {
 }
 ```
 
+A library, whose texts must come along without the app's help, has them in `words::BuiltIn` in place of `Texts`.
+
 ## The system's look
 
 ```rust

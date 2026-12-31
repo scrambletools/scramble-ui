@@ -47,6 +47,16 @@ pub use scramble_spoken as spoken;
 #[cfg(not(target_family = "wasm"))]
 pub use scramble_system as system;
 
+/// Shows the texts that come with the kit, the assistant's and the updater's, in `tag`'s language, such as `de` or
+/// `pt-BR`, or else in English.
+#[cfg(any(feature = "assistant", feature = "update"))]
+pub fn set_language(tag: &str) {
+    #[cfg(feature = "assistant")]
+    assistant::set_language(tag);
+    #[cfg(feature = "update")]
+    update::set_language(tag);
+}
+
 /// A message from a panel the app puts in a window's side, such as the
 /// assistant, carried through the window's own messages untouched for the
 /// app to take back.

@@ -3,7 +3,7 @@ name: Control
 on:
   push:
     branches: [main]
-    paths: ["control/**", "system/**", "scripts/control-sandbox.sh", ".github/workflows/control.yml", "Cargo.toml"]
+    paths: ["control/**", "system/**", "src/assistant/**", "i18n/**", "examples/assistant.rs", "scripts/control-sandbox.sh", ".github/workflows/control.yml", "Cargo.toml"]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +24,8 @@ jobs:
       - run: cargo clippy -p scramble-control --features channel -- -D warnings
       - run: cargo clippy -p scramble-control --features tools -- -D warnings
       - run: cargo test -p scramble-control --all-features
+      - run: cargo clippy --all-targets --features assistant,update -- -D warnings
+      - run: cargo test --lib --features assistant assistant
       - if: runner.os == 'macOS'
         run: |
           rustup target add aarch64-apple-ios

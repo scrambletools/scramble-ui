@@ -36,6 +36,21 @@ impl Provider {
         Provider::OpenAiCompatible,
     ];
 
+    /// Its name in settings.
+    pub fn id(self) -> &'static str {
+        match self {
+            Provider::Anthropic => "anthropic",
+            Provider::OpenAi => "open-ai",
+            Provider::Gemini => "gemini",
+            Provider::Ollama => "ollama",
+            Provider::OpenAiCompatible => "open-ai-compatible",
+        }
+    }
+
+    pub fn of(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|provider| provider.id() == id)
+    }
+
     /// The others refuse a picture in a tool's result.
     pub(super) fn takes_pictures_in_results(self) -> bool {
         self.needs_key()
@@ -183,6 +198,14 @@ pub fn example_model(provider: Provider) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ids_are_the_names_in_settings() {
+        for provider in Provider::ALL {
+            assert_eq!(serde_json::to_value(provider).unwrap(), provider.id());
+            assert_eq!(Provider::of(provider.id()), Some(provider));
+        }
+    }
 
     #[test]
     fn choices_round_trip_through_settings() {

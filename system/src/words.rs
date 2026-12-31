@@ -1,5 +1,6 @@
 //! An app's texts in the person's language, from `i18n/<language>/<app>.ftl`, which stay in the app. See docs/SYSTEM.md.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
 use std::sync::{Mutex, PoisonError};
@@ -18,6 +19,22 @@ pub struct Words {
     files: &'static Files,
     file: String,
     source: LanguageIdentifier,
+}
+
+/// Texts a library has built in with `include_str!`, each with its path, such as `de/kit.ftl`.
+pub struct BuiltIn(pub &'static [(&'static str, &'static str)]);
+
+impl I18nAssets for BuiltIn {
+    fn get_files(&self, path: &str) -> Vec<Cow<'_, [u8]>> {
+        let found = self.0.iter().filter(|(name, _)| *name == path);
+        found
+            .map(|(_, text)| Cow::Borrowed(text.as_bytes()))
+            .collect()
+    }
+
+    fn filenames_iter(&self) -> Box<dyn Iterator<Item = String> + '_> {
+        Box::new(self.0.iter().map(|(name, _)| (*name).to_owned()))
+    }
 }
 
 /// A language an app is shown in.
@@ -265,27 +282,11 @@ fn in_inline(inline: &InlineExpression<&str>, values: &mut BTreeSet<String>) {
 
 #[cfg(test)]
 mod tests {
-    use std::borrow::Cow;
     use std::collections::HashMap;
 
     use super::*;
 
-    struct Texts(&'static [(&'static str, &'static str)]);
-
-    impl I18nAssets for Texts {
-        fn get_files(&self, path: &str) -> Vec<Cow<'_, [u8]>> {
-            let found = self.0.iter().filter(|(name, _)| *name == path);
-            found
-                .map(|(_, text)| Cow::Borrowed(text.as_bytes()))
-                .collect()
-        }
-
-        fn filenames_iter(&self) -> Box<dyn Iterator<Item = String> + '_> {
-            Box::new(self.0.iter().map(|(name, _)| (*name).to_owned()))
-        }
-    }
-
-    static GOOD: Texts = Texts(&[
+    static GOOD: BuiltIn = BuiltIn(&[
         (
             "en/app.ftl",
             "language-name = English\nhello = Hello, { $name }\nonly-source = Source",
@@ -350,7 +351,7 @@ mod tests {
     #[test]
     fn problems_are_found() {
         assert!(Words::new(&GOOD, "app", "en").problems().is_empty());
-        static BAD: Texts = Texts(&[
+        static BAD: BuiltIn = BuiltIn(&[
             (
                 "en/app.ftl",
                 "a = { $one }\nb = { $n ->\n    *[other] { NUMBER($two) }\n }",

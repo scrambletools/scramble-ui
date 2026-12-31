@@ -15,7 +15,7 @@ crate-type = ["cdylib"]
 iced = { version = "0.14", features = ["advanced", "image-without-codecs"] }
 log = "0.4"
 scramble-system = { path = "../../system", features = ["awake", "permissions", "secrets"] }
-scramble-ui = { path = "../.." }
+scramble-ui = { path = "../..", features = ["assistant"] }
 
 # As every app that uses scramble-ui on Android, see docs/ANDROID.md.
 [patch.crates-io]

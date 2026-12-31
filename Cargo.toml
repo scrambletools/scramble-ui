@@ -6,7 +6,7 @@ rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 description = "Material Design 3 Expressive components, theming and desktop integration for iced"
 repository = "https://github.com/scrambletools/scramble-ui"
-include = ["src/**", "assets/**", "android/kotlin/**", "LICENSE-*", "README.md"]
+include = ["src/**", "assets/**", "android/kotlin/**", "i18n/**", "LICENSE-*", "README.md"]
 exclude = ["vendor"]
 
 [workspace]
@@ -26,11 +26,16 @@ material-colors = { version = "0.4", default-features = false, features = ["std"
 scramble-spoken = { path = "spoken" }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
+# The `assistant` feature, see docs/ASSISTANT.md.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"], optional = true }
+scramble-control = { path = "control", features = ["chat"], optional = true }
+serde_json = { version = "1", optional = true }
 # The `update` feature, see docs/UPDATES.md.
 fluent-bundle = { version = "0.16", optional = true }
 scramble-update = { path = "update", optional = true }
 
 [features]
+assistant = ["iced/markdown", "dep:image", "dep:scramble-control", "dep:serde_json", "scramble-system/secrets", "scramble-system/words"]
 update = ["dep:fluent-bundle", "dep:scramble-update"]
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
@@ -57,6 +62,10 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["NSG
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse"] }
+
+[[example]]
+name = "assistant"
+required-features = ["assistant"]
 
 [dev-dependencies]
 iced_test = "0.14"

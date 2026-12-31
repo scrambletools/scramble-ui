@@ -115,6 +115,15 @@ pub fn horizontal_start() -> iced::alignment::Horizontal {
     }
 }
 
+/// The side the interface's lines end at.
+pub fn horizontal_end() -> iced::alignment::Horizontal {
+    if rtl() {
+        iced::alignment::Horizontal::Left
+    } else {
+        iced::alignment::Horizontal::Right
+    }
+}
+
 /// Whether `text` reads right to left: its first letter with a direction
 /// is in a right to left script (Hebrew, Arabic, Syriac, Thaana, N'Ko,
 /// Samaritan, Mandaic and the historic ones). For text from documents,
