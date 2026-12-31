@@ -291,7 +291,21 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                  let event = event::Event::WindowEvent {
                      window_id: window::WindowId(WindowId),
                      event: event::WindowEvent::RedrawRequested,
-@@ -549,7 +567,7 @@
+@@ -384,6 +402,13 @@
+                     MotionAction::Up | MotionAction::PointerUp => Some(event::TouchPhase::Ended),
+                     MotionAction::Move => Some(event::TouchPhase::Moved),
+                     MotionAction::Cancel => Some(event::TouchPhase::Cancelled),
++                    // A finger exploring for a screen reader, which the window's view answers.
++                    MotionAction::HoverEnter
++                    | MotionAction::HoverMove
++                    | MotionAction::HoverExit => {
++                        input_status = InputStatus::Unhandled;
++                        None
++                    },
+                     _ => {
+                         None // TODO mouse events
+                     },
+@@ -549,7 +574,7 @@
          self.pending_redraw |= self.redraw_flag.get_and_reset();
  
          timeout =
@@ -300,7 +314,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                  // If we already have work to do then we don't want to block on the next poll
                  Some(Duration::ZERO)
              } else {
-@@ -577,10 +595,10 @@
+@@ -577,10 +602,10 @@
                      //
                      // For now, user_events and redraw_requests are the only reasons to expect
                      // a wake up here so we can ignore the wake up if there are no events/requests.
@@ -314,7 +328,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                      {
                          return;
                      }
-@@ -610,6 +628,10 @@
+@@ -610,6 +635,10 @@
          });
      }
  
@@ -325,7 +339,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
      pub fn window_target(&self) -> &event_loop::ActiveEventLoop {
          &self.window_target
      }
-@@ -1082,7 +1104,9 @@
+@@ -1082,7 +1111,9 @@
  
      pub fn size(&self) -> PhysicalSize<u32> {
          if let Some(native_window) = self.app.native_window() {
