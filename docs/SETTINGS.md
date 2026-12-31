@@ -53,7 +53,7 @@ stack![
 | `slider_row` | A title and a note with a value and a slider, which goes below them on a phone |
 | `field_row` | A title and a note over a field |
 | `appearance_row` | System, light or dark, as icons where the words don't fit |
-| `accent_row` | The app's own colors and the shared ones to pick from |
+| `accent_row` | The app's own colors and the shared ones to pick from, without a shared one that looks like one of the app's |
 | `titled`, `note`, `error`, `footnote` | The texts by themselves |
 
 Each control is called what its title says by a screen reader.

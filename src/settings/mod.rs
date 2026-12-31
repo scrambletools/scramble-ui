@@ -240,23 +240,36 @@ pub fn appearance_row<'a, Message: Clone + 'a>(
 }
 
 /// The app's `own` colors and [`ACCENTS`], with the one in use ringed. The person's pick comes as `#RRGGBB`.
+/// Of two that look the same only the first is there.
 pub fn accent_row<'a, Message: Clone + 'a>(
     own: &[Color],
     now: Color,
     picked: impl Fn(String) -> Message + 'a,
 ) -> Element<'a, Message> {
-    let mut hexes: Vec<String> = Vec::new();
-    let mut swatches = Vec::new();
-    for &color in own.iter().chain(&ACCENTS) {
-        let hex = color_to_hex(color);
-        if hexes.contains(&hex) {
-            continue;
-        }
-        let chosen = hex == color_to_hex(now);
-        swatches.push(accent_swatch(color, chosen, picked(hex.clone())));
-        hexes.push(hex);
-    }
+    let colors = accents(own);
+    let chosen = colors.iter().position(|&color| alike(color, now));
+    let swatches = colors
+        .iter()
+        .enumerate()
+        .map(|(at, &color)| accent_swatch(color, chosen == Some(at), picked(color_to_hex(color))));
     dir::wrapping(swatches, 3.0)
+}
+
+fn accents(own: &[Color]) -> Vec<Color> {
+    let mut colors: Vec<Color> = Vec::new();
+    for &color in own.iter().chain(&ACCENTS) {
+        if !colors.iter().any(|&other| alike(color, other)) {
+            colors.push(color);
+        }
+    }
+    colors
+}
+
+fn alike(one: Color, other: Color) -> bool {
+    let (one, other) = (one.into_rgba8(), other.into_rgba8());
+    one.iter()
+        .zip(other)
+        .all(|(one, other)| one.abs_diff(other) <= 4)
 }
 
 fn accent_swatch<'a, Message: Clone + 'a>(
@@ -337,6 +350,16 @@ mod tests {
     fn at(width: f32, height: f32) -> iced_test::Simulator<'static, Message> {
         let size = Size::new(width, height);
         iced_test::Simulator::with_size(iced::Settings::default(), size, page())
+    }
+
+    #[test]
+    fn colors_that_look_the_same_are_there_once() {
+        assert_eq!(accents(&[]), ACCENTS);
+        let teal = Color::from_rgb8(0x00, 0x87, 0x7a);
+        let colors = accents(&[teal]);
+        assert_eq!(colors.len(), ACCENTS.len());
+        assert_eq!(colors[0], teal);
+        assert!(!colors.contains(&ACCENTS[1]));
     }
 
     #[test]
