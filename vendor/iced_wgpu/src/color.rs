@@ -104,8 +104,10 @@ pub fn convert(
 
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("iced_wgpu.offscreen.blit.shader"),
-        source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(include_str!(
-            "shader/blit.wgsl"
+        source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(concat!(
+            include_str!("shader/vertex.wgsl"),
+            "\n",
+            include_str!("shader/blit.wgsl"),
         ))),
     });
 

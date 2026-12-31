@@ -153,6 +153,12 @@ without half floats in hardware.
   of OpenGL ES 3.0. Neither other set fits a GPU that can't compute, so iced
   drew on the CPU there, in Android 11's emulator for one, and showed no
   video. The log tells which driver is ready, or why none is.
+- `src/window/compositor.rs`: a driver that refuses one of iced's shaders
+  leaves the drawing to the CPU, where it ended the app.
+- `src/shader/blit.wgsl`: it works out its corners as the other shaders do.
+  The emulator's OpenGL refused the struct of one field it had, and drew
+  nothing from its table of corners.
+- `Cargo.toml`: text is drawn by the copy of cryoglyph below.
 - `src/window/compositor.rs`: on Wayland, unless `ICED_PRESENT_MODE`
   says otherwise, the surface presents in mailbox mode when it can. The
   compositor's frame callbacks still pace drawing, so this only lets a
@@ -167,9 +173,27 @@ call it.
 
 The full diff is `iced_wgpu.patch`.
 
+**Tested:** `libGLESv2.so` of the Android emulator's `gles_swiftshader` also
+runs on Linux, where it shows what Android 11's emulator draws.
+
 **Updating:** re-apply it to the new version, or drop the copy once iced
 falls back on a surface it cannot set up, asks for the GPU's texture
 size and reads gradients without `unpack2x16float`.
+
+
+## cryoglyph 0.1.0
+
+Copied from crates.io. License: MIT, Apache-2.0 or Zlib. `iced_wgpu` takes
+this copy by its path, so an app needs no line for it.
+
+**Why:** the Android emulator's OpenGL reads `0xff000000` in a shader as
+`0x7fffffff`, so text showed at half its strength.
+
+- `src/shader.wgsl`: the color's highest byte is read without that number.
+
+The full diff is `cryoglyph.patch`.
+
+**Updating:** re-apply it, or drop the copy once iced has its own fix.
 
 
 ## winit 0.30.13

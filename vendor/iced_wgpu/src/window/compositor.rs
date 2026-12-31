@@ -26,6 +26,9 @@ pub enum Error {
     /// The surface is not compatible.
     #[error("the surface is not compatible")]
     IncompatibleSurface,
+    /// The driver refused one of iced's shaders.
+    #[error("the driver refused a shader")]
+    RefusedShader,
     /// No adapter was found for the options requested.
     #[error("no adapter was found for the options requested: {0:?}")]
     NoAdapterFound(String),
@@ -238,8 +241,8 @@ impl Compositor {
                         }
                     }
 
-                    log::info!("Ready: {:?}", adapter.get_info().backend);
-
+                    device.push_error_scope(wgpu::ErrorFilter::Validation);
+                    device.push_error_scope(wgpu::ErrorFilter::Internal);
                     let engine = Engine::new(
                         &adapter,
                         device,
@@ -248,6 +251,14 @@ impl Compositor {
                         settings.antialiasing,
                         shell,
                     );
+                    let internal = engine.device.pop_error_scope().await;
+                    let invalid = engine.device.pop_error_scope().await;
+                    if let Some(error) = internal.or(invalid) {
+                        log::warn!("A shader was refused: {error}");
+                        return Err(Error::RefusedShader);
+                    }
+
+                    log::info!("Ready: {:?}", adapter.get_info().backend);
 
                     return Ok(Compositor {
                         instance,

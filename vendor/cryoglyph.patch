@@ -1,0 +1,21 @@
+diff -ruN a/src/shader.wgsl b/src/shader.wgsl
+--- a/src/shader.wgsl
++++ b/src/shader.wgsl
+@@ -78,7 +78,7 @@
+                 f32((color & 0x00ff0000u) >> 16u) / 255.0,
+                 f32((color & 0x0000ff00u) >> 8u) / 255.0,
+                 f32(color & 0x000000ffu) / 255.0,
+-                f32((color & 0xff000000u) >> 24u) / 255.0,
++                f32(color >> 24u) / 255.0,
+             );
+         }
+         case 1u: {
+@@ -86,7 +86,7 @@
+                 srgb_to_linear(f32((color & 0x00ff0000u) >> 16u) / 255.0),
+                 srgb_to_linear(f32((color & 0x0000ff00u) >> 8u) / 255.0),
+                 srgb_to_linear(f32(color & 0x000000ffu) / 255.0),
+-                f32((color & 0xff000000u) >> 24u) / 255.0,
++                f32(color >> 24u) / 255.0,
+             );
+         }
+         default: {}
