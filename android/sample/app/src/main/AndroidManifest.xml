@@ -40,7 +40,6 @@
 
         <service
             android:name=".Reader"
-            android:process=":reader"
             android:exported="true"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>

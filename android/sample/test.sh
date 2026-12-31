@@ -34,6 +34,7 @@ for _ in $(seq 60); do
     "$adb" shell 'mkdir -p /sdcard/Download' 2>/dev/null && break
     sleep 2
 done
+"$adb" shell settings put global hidden_api_policy 1
 ADB_WAIT=180 "$adb" install "$apk"
 "$adb" shell settings put secure show_ime_with_hard_keyboard 1
 # Android's own first note on full screen would take the Back press.
@@ -269,7 +270,7 @@ probe() {
     "$adb" shell settings delete secure enabled_accessibility_services >/dev/null
     "$adb" shell settings put secure accessibility_enabled 0
     sleep 2
-    echo "## probe $1: $("$adb" logcat -d | grep -aE "probe $1 at|VIEW_CLICKED|now active|FOCUS_CLEARED|ACTION_CLICK failed" | sed -n "/probe $1 at/,\$p" | sed 's/.*sample: //; s/.*TouchExplorer: //' | tr -d '\r' | cut -c1-110 | tr '\n' ';')"
+    echo "## probe $1: $("$adb" logcat -d | grep -aE "probe $1 at|VIEW_CLICKED|now active|FOCUS_CLEARED|ACTION_CLICK failed" | sed -n "/probe $1 at/,\$p" | sed 's/.*sample: //; s/.*TouchExplorer: //' | tr -d '\r' | cut -c1-330 | tr '\n' ';')"
 }
 echo "== a file starts the app"
 listen
@@ -366,16 +367,19 @@ for try in 1 2 3; do
 done
 hears 'picked 1'
 hears 'opened Some\("notes.txt"\) of 10 bytes'
+probe files
 act either
 sleep 2
 shot either
 tap_on 'Cancel'
 hears 'picked 0'
+probe dialog
 act photo
 sleep 4
 shot photo
 "$adb" shell input keyevent KEYCODE_BACK
 hears 'picked 0'
+probe photo
 act save
 sleep 3
 shot save
@@ -384,6 +388,7 @@ hears 'saved Some\("sample.txt"\)'
 [ "$("$adb" shell cat /sdcard/Download/sample.txt)" = "saved here" ] || fail "the saved file is not right"
 
 probe pickers
+"$adb" shell am kill-all; [ "$TRY" != 7 ] || exit 0
 echo "== permissions, secrets, links"
 no='Don.t allow'
 yes='While using the app'
