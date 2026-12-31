@@ -432,6 +432,9 @@ mod platform {
     use winit::event_loop::ActiveEventLoop;
     use winit::window::Window;
 
+    /// `android.R.id.content`
+    const CONTENT: i32 = 0x0102_0002;
+
     /// Reads for the view of the activity that shows now.
     pub struct Adapter {
         reading: InjectingAdapter,
@@ -473,7 +476,7 @@ mod platform {
         }
     }
 
-    // ANDROID: the surface fills the whole window, as its outermost view does.
+    // ANDROID: windows share the id of their outermost view, and a closing one ends it for all.
     #[allow(unsafe_code)]
     fn with_view<T>(
         f: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<T>,
@@ -485,20 +488,12 @@ mod platform {
             let activity = unsafe {
                 JObject::from_raw(env, app.activity_as_ptr().cast())
             };
-            let window = env
-                .call_method(
-                    &activity,
-                    jni_str!(jni = jni, "getWindow"),
-                    jni_sig!(jni = jni, "()Landroid/view/Window;"),
-                    &[],
-                )?
-                .l()?;
             let view = env
                 .call_method(
-                    &window,
-                    jni_str!(jni = jni, "getDecorView"),
-                    jni_sig!(jni = jni, "()Landroid/view/View;"),
-                    &[],
+                    &activity,
+                    jni_str!(jni = jni, "findViewById"),
+                    jni_sig!(jni = jni, "(I)Landroid/view/View;"),
+                    &[CONTENT.into()],
                 )?
                 .l()?;
 

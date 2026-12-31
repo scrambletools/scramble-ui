@@ -208,6 +208,11 @@ listed() {
         [ "$id" ] && break
         sleep 2
     done
+    # The scanner leaves out the name and type of a file that is no picture or sound.
+    if [ "$id" ] && [ "${ANDROID_API:-35}" -lt 29 ]; then
+        "$adb" shell content update --uri content://media/external/file \
+            --bind "_display_name:s:$1" --bind "mime_type:s:$2" --where "_id=$id"
+    fi
     echo "content://media/external/file/$id"
 }
 note=$(listed notes.txt text/plain 10)
@@ -392,13 +397,6 @@ start_reader() {
     "$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
     "$adb" shell settings put secure accessibility_enabled 1
     hears 'reader ready'
-    # After uiautomator, Android 9 knows a window again only once it opens.
-    if [ "${ANDROID_API:-35}" -lt 29 ]; then
-        "$adb" shell input keyevent KEYCODE_HOME
-        sleep 2
-        "$adb" shell am start -W -n "$activity" >/dev/null
-        sleep 2
-    fi
     ask_reader ""
     sleep 2
     listen
