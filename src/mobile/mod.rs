@@ -2,10 +2,14 @@
 //! Everything here is there on every system, and does nothing or fails off Android; see docs/ANDROID.md.
 
 #[cfg(target_os = "android")]
+#[allow(unsafe_code)]
 mod android;
 mod file;
+mod focus;
 #[cfg(not(target_os = "android"))]
 mod other;
+#[cfg(any(target_os = "android", test))]
+mod typing;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -23,9 +27,10 @@ pub use android::{AndroidApp, accent_changes, java, start};
 use other as platform;
 
 pub use file::File;
+pub use focus::scroll_to_focused;
 pub use platform::{
     accent_color, allowed, animations_enabled, ask, create_file, fonts, move_to_background,
-    open_link, permission, pick_files, pick_photos, pick_photos_or_files, scroll_to_focused,
+    open_link, permission, pick_files, pick_photos, pick_photos_or_files,
 };
 
 pub const CAMERA: &str = "android.permission.CAMERA";
@@ -125,6 +130,16 @@ fn send(event: Event) {
     }
 }
 
+/// Only the last of several in a row matters.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn send_insets(insets: Padding) {
+    *lock(&INSETS) = insets;
+    lock(&QUEUE)
+        .events
+        .pop_back_if(|last| matches!(last, Event::Insets(_)));
+    send(Event::Insets(insets));
+}
+
 fn queued() -> impl Stream<Item = Event> {
     stream::poll_fn(|context| {
         let mut queue = lock(&QUEUE);
@@ -140,11 +155,7 @@ fn queued() -> impl Stream<Item = Event> {
 
 /// What happens is kept until the app listens. Listen in one place only.
 pub fn events() -> Subscription<Event> {
-    let insets = platform::insets().map(|insets| {
-        *lock(&INSETS) = insets;
-        Event::Insets(insets)
-    });
-    Subscription::batch([Subscription::run(queued), insets])
+    Subscription::run(queued)
 }
 
 /// The last [`Event::Insets`].
@@ -201,6 +212,12 @@ mod tests {
         let mut second = Box::pin(queued());
         assert_eq!(second.next().now_or_never(), Some(Some(Event::Turned(1))));
         assert_eq!(second.next().now_or_never(), None);
+        send_insets(Padding::new(1.0));
+        send_insets(Padding::new(2.0));
+        let last = Some(Event::Insets(Padding::new(2.0)));
+        assert_eq!(second.next().now_or_never(), Some(last));
+        assert_eq!(second.next().now_or_never(), None);
+        assert_eq!(insets(), Padding::new(2.0));
         let waiting = std::thread::spawn(move || iced::futures::executor::block_on(second.next()));
         std::thread::sleep(std::time::Duration::from_millis(50));
         send(Event::Turned(2));

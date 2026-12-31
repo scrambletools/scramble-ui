@@ -4,9 +4,7 @@ def metadata = providers.exec {
         '--filter-platform', 'aarch64-linux-android', '--manifest-path', cargoManifest.toString()
 }.standardOutput.asText.get()
 def crates = new groovy.json.JsonSlurper().parseText(metadata).packages
-def java = { name, folder ->
-    new File(new File(crates.find { it.name == name }.manifest_path).parentFile, folder).toString()
-}
+def kit = new File(crates.find { it.name == 'scramble-ui' }.manifest_path).parentFile
 
 android {
     compileSdk 36
@@ -17,10 +15,19 @@ android {
         targetSdk 36
     }
 
-    sourceSets.main.java.srcDirs += [java('scramble-ui', 'android/java'), java('iced_android', 'java')]
+    sourceSets.main.kotlin.srcDirs += new File(kit, 'android/kotlin')
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+// The shared Kotlin does without Kotlin's own library, which would be over a megabyte in the app.
+kotlin.compilerOptions {
+    jvmTarget = jvmTarget.get().class.fromTarget('17')
+    freeCompilerArgs.addAll('-Xno-param-assertions', '-Xno-call-assertions', '-Xno-receiver-assertions')
+}
+configurations.matching { it.name.endsWith('RuntimeClasspath') }.configureEach {
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib'
 }
