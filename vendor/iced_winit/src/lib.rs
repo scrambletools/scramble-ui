@@ -1618,6 +1618,7 @@ async fn run_instance<P>(
                         window.surface_version = window.state.surface_version();
                     }
 
+                    window.reader.follow();
                     window.raw.request_redraw();
                 }
             }

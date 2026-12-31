@@ -131,6 +131,11 @@ impl Reader {
         platform::process_event(&mut self.adapter, window, event);
     }
 
+    #[cfg(target_os = "android")]
+    pub fn follow(&mut self) {
+        self.adapter.follow();
+    }
+
     /// Tells of what the window shows now.
     pub fn tell(
         &mut self,
@@ -417,26 +422,66 @@ mod platform {
 mod platform {
     use super::Service;
 
-    pub use accesskit_android::InjectingAdapter as Adapter;
-    use accesskit_android::jni::{
-        self, JavaVM, jni_sig, jni_str, objects::JObject,
-    };
+    use accesskit::TreeUpdate;
+    use accesskit_android::InjectingAdapter;
+    use accesskit_android::jni::errors::Result;
+    use accesskit_android::jni::objects::JObject;
+    use accesskit_android::jni::refs::Weak;
+    use accesskit_android::jni::{self, Env, JavaVM, jni_sig, jni_str};
     use winit::event::WindowEvent;
     use winit::event_loop::ActiveEventLoop;
-    use winit::platform::android::ActiveEventLoopExtAndroid;
     use winit::window::Window;
+
+    /// Reads for the view of the activity that shows now.
+    pub struct Adapter {
+        reading: InjectingAdapter,
+        view: Weak<JObject<'static>>,
+        service: Service,
+    }
+
+    impl Adapter {
+        fn new(service: Service) -> Self {
+            with_view(|env, view| {
+                Ok(Self {
+                    reading: InjectingAdapter::new(
+                        env,
+                        view,
+                        service.clone(),
+                        service.clone(),
+                    ),
+                    view: env.new_weak_ref(view)?,
+                    service,
+                })
+            })
+        }
+
+        /// Android can put a new activity in the place of the old one, with a view of its own.
+        pub fn follow(&mut self) {
+            let is_same = with_view(|env, view| {
+                self.view
+                    .upgrade_local(env)?
+                    .map_or(Ok(false), |known| env.is_same_object(known, view))
+            });
+
+            if !is_same {
+                *self = Self::new(self.service.clone());
+            }
+        }
+
+        pub fn update_if_active(&mut self, update: impl FnOnce() -> TreeUpdate) {
+            self.reading.update_if_active(update);
+        }
+    }
 
     // ANDROID: the surface fills the whole window, as its outermost view does.
     #[allow(unsafe_code)]
-    pub fn adapter(
-        event_loop: &ActiveEventLoop,
-        _window: &Window,
-        service: Service,
-    ) -> Adapter {
-        let app = event_loop.android_app();
+    fn with_view<T>(
+        f: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<T>,
+    ) -> T {
+        let app = crate::android::app();
         let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
 
-        vm.attach_current_thread(|env| -> jni::errors::Result<_> {
+        vm.attach_current_thread(|env| -> Result<_> {
             let activity = unsafe {
                 JObject::from_raw(env, app.activity_as_ptr().cast())
             };
@@ -457,9 +502,17 @@ mod platform {
                 )?
                 .l()?;
 
-            Ok(Adapter::new(env, &view, service.clone(), service))
+            f(env, &view)
         })
         .expect("Reach the window's view")
+    }
+
+    pub fn adapter(
+        _event_loop: &ActiveEventLoop,
+        _window: &Window,
+        service: Service,
+    ) -> Adapter {
+        Adapter::new(service)
     }
 
     pub fn process_event(

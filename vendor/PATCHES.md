@@ -241,7 +241,8 @@ iced app on macOS. The full diff is `winit.patch`.
 
 - `iced_winit/src/reader.rs` (new), called from `lib.rs`: each window tells
   AccessKit what it last drew, found by `scramble-spoken`'s `Listener`, and
-  does what a screen reader's user asks.
+  does what a screen reader's user asks. On Android it follows the app to a
+  new activity, as Android starts one when the phone's colors change.
 - `iced_widget`: `operate` of the button, checkbox, toggler, radio, sliders,
   progress bar, pick list, menu, text input, text editor, rich text and
   tooltip says what each is with `scramble_spoken::tell`. Other operations see

@@ -361,14 +361,21 @@ fi
 echo "== a screen reader"
 ask_reader() { "$adb" shell "am broadcast -a tools.scramble.sample.READ $1" >/dev/null; }
 touches() { [ "$#" = 3 ] || { fail "there is no spot to touch"; return; }; "$adb" emu event mouse "$1" "$2" 0 1 >/dev/null; sleep "$3"; "$adb" emu event mouse "$1" "$2" 0 0 >/dev/null; }
-listen
-"$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
-"$adb" shell settings put secure accessibility_enabled 1
-hears 'reader ready'
-ask_reader ""
-sleep 2
-listen
-ask_reader ""
+start_reader() {
+    listen
+    "$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
+    "$adb" shell settings put secure accessibility_enabled 1
+    hears 'reader ready'
+    ask_reader ""
+    sleep 2
+    listen
+    ask_reader ""
+}
+stop_reader() {
+    "$adb" shell settings delete secure enabled_accessibility_services
+    "$adb" shell settings put secure accessibility_enabled 0
+}
+start_reader
 hears 'reads Type here, android.widget.EditText.* editable'
 hears 'reads Keep a secret, android.widget.Button clickable'
 listen
@@ -385,8 +392,7 @@ sleep 1
 { touches $spot 0; touches $spot 0; }
 hears 'secrets good'
 shot reader
-"$adb" shell settings delete secure enabled_accessibility_services
-"$adb" shell settings put secure accessibility_enabled 0
+stop_reader
 
 echo "== leaving"
 act link
@@ -418,6 +424,9 @@ listen
 "$adb" shell input text more
 hears 'typed "hello.*more"'
 shot anew
+start_reader
+hears 'reads Keep a secret, android.widget.Button clickable'
+stop_reader
 
 echo "== the name a version before used"
 "$adb" shell am force-stop "$app"
