@@ -17,7 +17,10 @@ app using this crate adds the same patch section as this crate's
 ```toml
 [patch.crates-io]
 iced_graphics = { path = "../scramble-ui/vendor/iced_graphics" }
+iced_wgpu = { path = "../scramble-ui/vendor/iced_wgpu" }
 iced_widget = { path = "../scramble-ui/vendor/iced_widget" }
+iced_winit = { path = "../scramble-ui/vendor/iced_winit" }
+smithay-clipboard = { path = "../scramble-ui/vendor/smithay-clipboard" }
 winit = { path = "../scramble-ui/vendor/winit" }
 ```
 

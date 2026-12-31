@@ -139,6 +139,9 @@ pub struct ViewState {
 
     /// The state of the `Option` as `Alt`.
     option_as_alt: Cell<OptionAsAlt>,
+
+    /// How large the pinch under way is, against where it began.
+    pinch: Cell<f64>,
 }
 
 declare_class!(
@@ -738,9 +741,14 @@ declare_class!(
                 _ => return,
             };
 
+            // AppKit's steps add up, and winit's are each against the one before.
+            let before = if phase == TouchPhase::Started { 1.0 } else { self.ivars().pinch.get() };
+            let now = (before + unsafe { event.magnification() }).max(0.05);
+            self.ivars().pinch.set(now);
+
             self.queue_event(WindowEvent::PinchGesture {
                 device_id: DEVICE_ID,
-                delta: unsafe { event.magnification() },
+                delta: now / before - 1.0,
                 phase,
             });
         }
@@ -875,6 +883,7 @@ impl WinitView {
             accepts_first_mouse,
             _ns_window: WeakId::new(&window.retain()),
             option_as_alt: Cell::new(option_as_alt),
+            pinch: Cell::new(1.0),
         });
         let this: Retained<Self> = unsafe { msg_send_id![super(this), init] };
 

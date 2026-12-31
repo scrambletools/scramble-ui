@@ -66,5 +66,6 @@ iced_graphics = { path = "vendor/iced_graphics" }
 iced_wgpu = { path = "vendor/iced_wgpu" }
 iced_widget = { path = "vendor/iced_widget" }
 iced_winit = { path = "vendor/iced_winit" }
+smithay-clipboard = { path = "vendor/smithay-clipboard" }
 winit = { path = "vendor/winit" }
 android-activity = { git = "https://github.com/Santuzius/android-activity", tag = "iced_android-v0.1.2" }

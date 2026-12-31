@@ -1,0 +1,48 @@
+name: Trackpads
+
+on:
+  push:
+    branches: [main, shared-winit]
+    paths: ["src/pinch.rs", "examples/pinch.rs", "scripts/pinch.*", "vendor/iced_winit/**", "vendor/winit/**", ".github/workflows/pinch.yml", "Cargo.toml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pinch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y xserver-xorg-core xserver-xorg-video-dummy x11-utils libxkbcommon-x11-0
+      - run: cargo build --example pinch
+      - run: sudo timeout 60 python3 scripts/pinch.py target/debug/examples/pinch
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --example pinch
+      - shell: powershell
+        timeout-minutes: 5
+        run: scripts/pinch.ps1 target/debug/examples/pinch.exe
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: rustup target add aarch64-apple-ios
+      - run: cargo clippy --lib --example pinch
+      - run: cargo clippy --lib --target aarch64-apple-ios

@@ -502,6 +502,10 @@ impl UnownedWindow {
                 | xinput::XIEventMask::TOUCH_END;
             leap!(xconn.select_xinput_events(window.xwindow, super::ALL_MASTER_DEVICES, mask))
                 .ignore_error();
+            // A server before XInput 2.4 refuses this one, and keeps to the one above.
+            let mask = mask | xinput::XIEventMask::from(super::gestures::PINCHES);
+            leap!(xconn.select_xinput_events(window.xwindow, super::ALL_MASTER_DEVICES, mask))
+                .ignore_error();
 
             // Set visibility (map window)
             if window_attrs.visible {
