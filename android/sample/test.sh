@@ -7,7 +7,7 @@ shots=${2:?usage: test.sh APK SHOTS}
 mkdir -p "$shots"
 image="system-images;android-${ANDROID_API:-35};google_apis;x86_64"
 bin="$ANDROID_HOME/cmdline-tools/latest/bin"
-adb="$ANDROID_HOME/platform-tools/adb"
+adb="$(cd "$(dirname "$0")/.." && pwd)/adb.sh"
 app=tools.scramble.sample
 activity=$app/tools.scramble.ui.ScrambleActivity
 export ANDROID_AVD_HOME="$HOME/.android/avd"
@@ -25,16 +25,16 @@ finish() {
     kill "$emulator" 2>/dev/null || true
 }
 trap finish EXIT
-timeout 300 "$adb" wait-for-device
+ADB_WAIT=300 "$adb" wait-for-device
 for _ in $(seq 150); do
-    [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
+    [ "$(ADB_WAIT=10 "$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
     sleep 2
 done
 for _ in $(seq 60); do
     "$adb" shell 'mkdir -p /sdcard/Download' 2>/dev/null && break
     sleep 2
 done
-"$adb" install "$apk"
+ADB_WAIT=180 "$adb" install "$apk"
 "$adb" shell settings put secure show_ime_with_hard_keyboard 1
 # Android's own first note on full screen would take the Back press.
 "$adb" shell settings put secure immersive_mode_confirmations confirmed
