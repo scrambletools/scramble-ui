@@ -278,11 +278,22 @@ fn delegate_class(env: &mut Env) -> &'static JClass<'static> {
                 env.new_direct_byte_buffer(dex_bytes.as_ptr() as *mut u8, dex_bytes.len())
             }
             .unwrap();
+            // Before Android 10, a loader without a parent finds none of Android's classes.
+            let boot_class_loader = env
+                .call_method(
+                    &dex_class_loader_class,
+                    jni_str!("getClassLoader"),
+                    jni_sig!("()Ljava/lang/ClassLoader;"),
+                    &[],
+                )
+                .unwrap()
+                .l()
+                .unwrap();
             let dex_class_loader = env
                 .new_object(
                     &dex_class_loader_class,
                     jni_sig!("(Ljava/nio/ByteBuffer;Ljava/lang/ClassLoader;)V"),
-                    &[(&dex_buffer).into(), (&JObject::null()).into()],
+                    &[(&dex_buffer).into(), (&boot_class_loader).into()],
                 )
                 .unwrap();
             let class_name = env.new_string("dev.accesskit.android.Delegate").unwrap();

@@ -299,9 +299,11 @@ iced app on macOS. The full diff is `winit.patch`.
 - `winit/src/platform_impl/android/mod.rs`: a finger exploring for a screen
   reader goes on to the window's view, where AccessKit answers it.
 
-- `accesskit_android/src/inject.rs`: before Android 10 a view can't be asked
-  for its delegate, and asking ended the app. `iced_winit` takes this copy by
-  its path, so an app needs no line for it.
+- `accesskit_android/src/inject.rs`: before Android 10 its class, loaded from
+  memory with no parent loader, found none of Android's own classes, which
+  ended the app; the parent is now Android's loader. A view can't be asked for
+  its delegate there either. `iced_winit` takes this copy by its path, so an
+  app needs no line for it.
 
 **Updating:** put the same calls in the new version, or drop them once iced
 has its own accessibility support.
