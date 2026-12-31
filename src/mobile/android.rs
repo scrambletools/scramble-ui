@@ -188,9 +188,10 @@ pub fn dress(screen: Screen) -> bool {
     .is_some()
 }
 
-pub fn keep_screen_on(on: bool) {
+/// Has Java ask `nativeAwake`, which an activity made later does by itself.
+pub fn keep_screen_on() {
     java::with_activity(|env, activity| {
-        env.call_method(activity, "keepScreenOn", "(Z)V", &[JValue::Bool(on.into())])?;
+        env.call_method(activity, "keepScreenOn", "()V", &[])?;
         Ok(())
     });
 }
@@ -594,4 +595,12 @@ extern "system" fn Java_tools_scramble_ui_ScrambleActivity_nativeAccent(
         let now = accent_color();
         lock(&ACCENT_CHANGES).retain(|changes| changes.unbounded_send(now).is_ok());
     }
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_tools_scramble_ui_ScrambleActivity_nativeAwake(
+    _: JNIEnv,
+    _: JClass,
+) -> jni::sys::jboolean {
+    super::is_awake().into()
 }

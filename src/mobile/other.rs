@@ -15,7 +15,7 @@ pub fn dress(_: Screen) -> bool {
     false
 }
 
-pub fn keep_screen_on(_: bool) {}
+pub fn keep_screen_on() {}
 
 pub fn open(address: &str, write: bool) -> std::io::Result<std::fs::File> {
     if write {

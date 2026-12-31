@@ -25,6 +25,8 @@ Load the fonts at startup with `scramble_ui::font::files()`, and set the
 components' own labels in the app's language with
 `scramble_ui::labels::set`.
 
+Android and touch are in [docs/ANDROID.md](docs/ANDROID.md).
+
 ## Patches, and how they go away
 
 prev, triib and plaa patch `iced_graphics`, `iced_widget` and `winit`

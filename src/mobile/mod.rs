@@ -159,15 +159,20 @@ pub struct Awake(());
 
 pub fn keep_awake() -> Awake {
     if AWAKE.fetch_add(1, Ordering::SeqCst) == 0 {
-        platform::keep_screen_on(true);
+        platform::keep_screen_on();
     }
     Awake(())
+}
+
+#[cfg(target_os = "android")]
+fn is_awake() -> bool {
+    AWAKE.load(Ordering::SeqCst) > 0
 }
 
 impl Drop for Awake {
     fn drop(&mut self) {
         if AWAKE.fetch_sub(1, Ordering::SeqCst) == 1 {
-            platform::keep_screen_on(false);
+            platform::keep_screen_on();
         }
     }
 }

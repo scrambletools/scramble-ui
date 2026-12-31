@@ -30,6 +30,10 @@ for _ in $(seq 150); do
     [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
     sleep 2
 done
+for _ in $(seq 60); do
+    "$adb" shell 'mkdir -p /sdcard/Download' 2>/dev/null && break
+    sleep 2
+done
 "$adb" install "$apk"
 "$adb" shell settings put secure show_ime_with_hard_keyboard 1
 

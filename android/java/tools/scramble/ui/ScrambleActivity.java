@@ -41,12 +41,13 @@ public class ScrambleActivity extends IcedActivity {
 
     static native void nativeLeaving();
 
+    static native boolean nativeAwake();
+
     private static final int PICK = 0x5c01;
     private static final int CREATE = 0x5c02;
     private static final int ASK = 0x5c03;
 
     // Android may make the activity anew while the app runs on.
-    private static boolean awake;
     private static boolean full;
     private static boolean sideways;
     private static Boolean dark;
@@ -299,11 +300,8 @@ public class ScrambleActivity extends IcedActivity {
         });
     }
 
-    void keepScreenOn(boolean on) {
-        runOnUiThread(() -> {
-            awake = on;
-            dress();
-        });
+    void keepScreenOn() {
+        runOnUiThread(this::dress);
     }
 
     void dress(boolean full, boolean sideways, boolean dark) {
@@ -321,7 +319,7 @@ public class ScrambleActivity extends IcedActivity {
     }
 
     private void dress() {
-        if (awake) {
+        if (nativeAwake()) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } else {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
