@@ -503,20 +503,20 @@ pub mod secrets {
 
 /// Java gives each file as its address and then its name.
 fn files(env: &mut JNIEnv, pairs: &JObjectArray) -> Vec<File> {
+    let count = env.get_array_length(pairs).unwrap_or(0);
     let mut text = |index| {
         let text = JString::from(env.get_object_array_element(pairs, index).ok()?);
-        let read = env.get_string(&text).ok().map(String::from);
+        let read = (!text.is_null()).then(|| env.get_string(&text).ok().map(String::from));
         let _ = env.delete_local_ref(text);
-        read
+        read.flatten()
     };
-    let mut files = Vec::new();
-    let mut index = 0;
-    while let Some(address) = text(index) {
-        let name = text(index + 1);
-        files.push(File { address, name });
-        index += 2;
-    }
-    files
+    (0..count / 2)
+        .filter_map(|file| {
+            let address = text(file * 2)?;
+            let name = text(file * 2 + 1);
+            Some(File { address, name })
+        })
+        .collect()
 }
 
 #[unsafe(no_mangle)]
