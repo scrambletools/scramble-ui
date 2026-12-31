@@ -208,10 +208,10 @@ listed() {
         [ "$id" ] && break
         sleep 2
     done
-    # The scanner leaves out the name of a file that is no picture or sound.
+    # The scanner leaves out the name and type of a file that is no picture or sound.
     if [ "${ANDROID_API:-35}" -lt 29 ]; then
         "$adb" shell content update --uri content://media/external/file \
-            --bind "_display_name:s:$1" --where "_id=$id"
+            --bind "_display_name:s:$1" --bind "mime_type:s:$2" --where "_id=$id"
     fi
     echo "content://media/external/file/$id"
 }
@@ -229,13 +229,13 @@ if [ "$TRY" = 3 ]; then "$adb" shell input keyevent KEYCODE_HOME; sleep 2; "$adb
 for _ in 1 2; do "$adb" shell am broadcast -a tools.scramble.sample.READ --es name "'Keep a secret'" >/dev/null; sleep 5; done
 spot=$("$adb" logcat -d | sed -n 's/.*found Keep a secret //p' | tr -d '\r' | tail -1)
 echo "## spot $spot"
-now() { "$adb" shell am broadcast -a tools.scramble.sample.READ --ez focus true >/dev/null; sleep 1; "$adb" shell log -t Sample "'sample: ## $1'"; }
+now() { "$adb" shell dumpsys window windows | grep -E "mCurrentFocus|mFocusedApp|Not Responding" | cut -c1-200 | tr '\n' ' '; echo; "$adb" shell am broadcast -a tools.scramble.sample.READ --ez focus true >/dev/null; sleep 1; "$adb" shell log -t Sample "'sample: ## $1'"; }
 down() { "$adb" emu event mouse $spot 0 1 >/dev/null; }
 up() { "$adb" emu event mouse $spot 0 0 >/dev/null; }
 now start
 down; sleep 1; up; sleep 2
 now touched
-gaps="0 0.06 0.06"; [ "$TRY" = 1 ] && gaps="0.06 0.06 0.06"
+gaps="0 0.06 0.06"; [ "$TRY" != 2 ] && gaps="0.06 0.06 0.06"
 for gap in $gaps touch 0.06; do
 if [ "$gap" = touch ]; then down; sleep 1; up; else down; up; sleep $gap; down; up; fi
 sleep 4
