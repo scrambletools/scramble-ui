@@ -195,7 +195,7 @@ mod tests {
         regain_folders(&app);
         forget_folder(&app, "recordings").unwrap();
         forget_folder(&app, "recordings").unwrap();
-        assert!(keep_folder(&app, "recordings", Path::new("/Library")).is_err());
+        assert!(keep_folder(&app, "recordings", alone.parent().unwrap()).is_err());
     }
 
     #[test]
