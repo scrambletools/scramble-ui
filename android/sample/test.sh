@@ -223,20 +223,22 @@ start_reader() {
 }
 "$adb" shell am start -W -n "$activity"; sleep 6
 start_reader
-"$adb" shell am broadcast -a tools.scramble.sample.READ --es name "'Keep a secret'"; sleep 6
-"$adb" logcat -d | grep -aE "Reader  " | cut -c1-300 | tail
-spot=$("$adb" logcat -d | sed -n 's/.*found Keep a secret //p' | head -1)
-echo "spot $spot"
-down() { "$adb" emu event mouse $spot 0 1; }
-up() { "$adb" emu event mouse $spot 0 0; }
-for gap in 0 0.05 0.1; do
-"$adb" logcat -c || true
+for _ in 1 2; do "$adb" shell am broadcast -a tools.scramble.sample.READ --es name "'Keep a secret'" >/dev/null; sleep 5; done
+spot=$("$adb" logcat -d | sed -n 's/.*found Keep a secret //p' | tr -d '\r' | tail -1)
+echo "## spot $spot"
+down() { "$adb" emu event mouse $spot 0 1 >/dev/null; }
+up() { "$adb" emu event mouse $spot 0 0 >/dev/null; }
 down; sleep 1; up; sleep 2
-date +%s.%N; down; up; sleep $gap; down; up; date +%s.%N
-sleep 3
-echo "## double tap $gap"; "$adb" logcat -d | grep -aE "sample: |TouchExpl|panicked|Accessib" | cut -c1-420 | tail -30
-"$adb" shell dumpsys input | grep -A 14 RecentQueue | cut -c1-300
+for round in 1 2 3; do
+for gap in 0 0.06 0.1; do
+"$adb" shell log -t Sample "sample: gap $gap"
+sleep 1
+t0=$(date +%s%N); down; up; t1=$(date +%s%N); sleep $gap; down; t2=$(date +%s%N); up
+sleep 4
+echo "## double tap $gap: $(((t1 - t0) / 1000000)) ms for one, $(((t2 - t1) / 1000000)) ms up to down: $("$adb" logcat -d | sed -n "/sample: gap $gap/h;//!H;\${x;p}" | grep -c "secrets good")"
 done
+done
+"$adb" logcat -d | grep -aE "sample: |TouchExpl|panicked" | grep -av "reads" | cut -c1-200 | tail -60
 exit 0
 fi
 echo "== a file starts the app"
@@ -446,8 +448,9 @@ listen
 touches $spot 1
 hears 'hovers Keep a secret'
 sleep 1
+# Android 9 doesn't take two touches less than 40 ms apart for a double tap.
 # shellcheck disable=SC2086
-{ touches $spot 0; touches $spot 0; }
+{ touches $spot 0; sleep 0.06; touches $spot 0; }
 hears 'secrets good'
 shot reader
 stop_reader
@@ -479,6 +482,7 @@ sleep 2
 [ "$("$adb" shell pidof "$app")" = "$process" ] || fail "the process is another"
 listen
 "$adb" shell input tap 540 "$(down 150)"
+hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
 "$adb" shell input text more
 hears 'typed "hello.*more"'
 shot anew
