@@ -191,8 +191,12 @@ listed() {
             --bind "_data:s:/storage/emulated/0/Download/$1" --bind "_display_name:s:$1" \
             --bind "title:s:${1%.*}" --bind "mime_type:s:$2" --bind "_size:i:$3"
     fi
-    id=$("$adb" shell content query --uri content://media/external/file --projection _id \
-        --where "_display_name=\\'$1\\'" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
+    for _ in 1 2 3 4 5; do
+        id=$("$adb" shell content query --uri content://media/external/file --projection _id \
+            --where "_display_name=\\'$1\\'" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
+        [ "$id" ] && break
+        sleep 2
+    done
     echo "content://media/external/file/$id"
 }
 note=$(listed notes.txt text/plain 10)
