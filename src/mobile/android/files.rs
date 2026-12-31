@@ -12,7 +12,7 @@ use jni::JNIEnv;
 use jni::errors::Result as Java;
 use jni::objects::{JObject, JValue};
 
-use super::{intent, java, screen};
+use super::{java, screen};
 use crate::mobile::{Choice, Event, File, Photos, lock, send};
 
 const PICK: i32 = 0x5c01;
@@ -465,7 +465,7 @@ pub fn create_file(
 ) -> impl Future<Output = Result<Option<File>, String>> + Send + use<> {
     let (name, media_type) = (name.to_owned(), media_type.to_owned());
     let created = picked(&CREATING, move |env, activity| {
-        let picker = intent(env, "android.intent.action.CREATE_DOCUMENT")?;
+        let picker = java::intent(env, "android.intent.action.CREATE_DOCUMENT")?;
         call(env, &picker, "addCategory", OPENABLE)?;
         call(env, &picker, "setType", &media_type)?;
         let extra = env.new_string("android.intent.extra.TITLE")?;
@@ -516,7 +516,7 @@ fn shows(env: &mut JNIEnv, activity: &JObject, request: i32, picker: &JObject) -
 }
 
 fn show_files(env: &mut JNIEnv, activity: &JObject, wanted: &Wanted) -> Java<()> {
-    let picker = intent(env, "android.intent.action.OPEN_DOCUMENT")?;
+    let picker = java::intent(env, "android.intent.action.OPEN_DOCUMENT")?;
     call(env, &picker, "addCategory", OPENABLE)?;
     call(env, &picker, "setType", "*/*")?;
     let types: Vec<&str> = wanted.types.iter().map(String::as_str).collect();
@@ -542,7 +542,7 @@ fn show_photos(env: &mut JNIEnv, activity: &JObject, wanted: &Wanted) -> Java<()
         Photos::Both => None,
     };
     if has_photo_picker(env)? {
-        let picker = intent(env, "android.provider.action.PICK_IMAGES")?;
+        let picker = java::intent(env, "android.provider.action.PICK_IMAGES")?;
         if let Some(kind) = kind {
             call(env, &picker, "setType", kind)?;
         }
@@ -562,7 +562,7 @@ fn show_photos(env: &mut JNIEnv, activity: &JObject, wanted: &Wanted) -> Java<()
         }
     }
     if let Some(kind) = kind {
-        let picker = intent(env, "android.intent.action.PICK")?;
+        let picker = java::intent(env, "android.intent.action.PICK")?;
         let library = if wanted.photos == Photos::Videos {
             "content://media/external/video/media"
         } else {

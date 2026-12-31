@@ -100,7 +100,7 @@ hears() {
     said | tail -8 >&2
 }
 # Android has an accent color from version 12.
-colored() { [ "${ANDROID_API:-35}" -lt 31 ] || hears 'accent Some'; }
+colored() { [ "${ANDROID_API:-35}" -lt 31 ] || hears 'look .*accent: Some'; }
 # The insets keep clear of a camera also where the bars are away, so look at where the clock was.
 clock_colors() {
     pixels | python3 -c '
@@ -223,7 +223,8 @@ echo "== a file starts the app"
 listen
 "$adb" shell am start -W -a android.intent.action.VIEW -t text/plain -d "$note" \
     --grant-read-uri-permission -n "$activity" >/dev/null
-hears 'started, fonts [0-9]{2,}, certificates true, animations Some\(true\)'
+hears 'started, fonts [0-9]{2,}, certificates true'
+hears 'look .*text_scale: 1.0, animations: Some\(true\)'
 hears 'java true'
 hears 'drawing: Ready: '
 hears 'insets top [1-9]'
@@ -381,13 +382,22 @@ if [ "${ANDROID_API:-35}" -ge 29 ]; then
     listen
     "$adb" shell cmd uimode night yes
     hears 'dark true'
+    hears 'look .*dark: Some\(true\)'
     shot dark
     "$adb" shell cmd uimode night no
     hears 'dark false'
+    hears 'look .*dark: Some\(false\)'
     "$adb" shell settings put secure theme_customization_overlay_packages \
         "'{\"android.theme.customization.system_palette\":\"00B050\",\"android.theme.customization.accent_color\":\"00B050\",\"android.theme.customization.color_source\":\"preset\",\"android.theme.customization.theme_style\":\"VIBRANT\"}'"
     colored
 fi
+
+listen
+"$adb" shell settings put system font_scale 1.3
+hears 'look .*text_scale: 1.3'
+listen
+"$adb" shell settings put system font_scale 1.0
+hears 'look .*text_scale: 1.0'
 
 echo "== a screen reader"
 ask_reader() { "$adb" shell "am broadcast -a tools.scramble.sample.READ $1" >/dev/null; }

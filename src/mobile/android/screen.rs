@@ -1,17 +1,15 @@
 //! The window and the system's look.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use iced::Padding;
-use iced::futures::Stream;
-use iced::futures::channel::mpsc;
 use iced::theme::Mode;
 use jni::JNIEnv;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 
-use super::java;
+use super::{AndroidApp, java};
 use crate::mobile::{Event, Screen, is_awake, lock, send, send_insets};
 
 const LAYOUT_STABLE: i32 = 0x100;
@@ -30,12 +28,9 @@ const UNSPECIFIED: i32 = -1;
 const NIGHT_MASK: i32 = 0x30;
 const NIGHT: i32 = 0x20;
 
-type Accent = Option<(u8, u8, u8)>;
-
 static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
 static TURNED: AtomicI32 = AtomicI32::new(-1);
-static ACCENT: AtomicI32 = AtomicI32::new(0);
-static ACCENT_CHANGES: Mutex<Vec<mpsc::UnboundedSender<Accent>>> = Mutex::new(Vec::new());
+static APP: OnceLock<AndroidApp> = OnceLock::new();
 static ROOM: Mutex<Room> = Mutex::new(Room {
     taken: Padding::ZERO,
     ratio: 1.0,
@@ -62,6 +57,10 @@ impl Room {
             left: left * self.ratio,
         });
     }
+}
+
+pub fn start(app: AndroidApp) {
+    let _ = APP.set(app);
 }
 
 pub fn dress(screen: Screen) -> bool {
@@ -173,11 +172,8 @@ pub fn is_dark(env: &mut JNIEnv, activity: &JObject) -> Result<bool> {
     if let Some(screen) = *lock(&SCREEN) {
         return Ok(screen.dark);
     }
-    let resources = "()Landroid/content/res/Resources;";
-    let resources = env.call_method(activity, "getResources", resources, &[])?;
-    let config = "()Landroid/content/res/Configuration;";
-    let config = env.call_method(resources.l()?, "getConfiguration", config, &[])?;
-    night(env, &config.l()?)
+    let config = java::configuration(env, activity)?;
+    night(env, &config)
 }
 
 fn night(env: &mut JNIEnv, config: &JObject) -> Result<bool> {
@@ -194,7 +190,8 @@ pub fn configured(env: &mut JNIEnv, config: &JObject) -> Result<()> {
 
     // winit keeps the density the process began with, also when the person changes it.
     let density = env.get_field(config, "densityDpi", "I")?.i()?;
-    let ratio = java::density()
+    let began = APP.get().and_then(|app| app.config().density());
+    let ratio = began
         .filter(|began| *began > 0 && density > 0)
         .map_or(1.0, |began| density as f32 / began as f32);
     let mut room = lock(&ROOM);
@@ -273,46 +270,4 @@ pub fn turned(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
         send(Event::Turned(quarters.rem_euclid(4) as u8));
     }
     Ok(())
-}
-
-/// Reads the accent color, which Android has from version 12.
-pub fn tinted(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
-    if java::sdk() < 31 {
-        return Ok(());
-    }
-    let name = env.get_static_field("android/R$color", "system_accent1_500", "I")?;
-    let color = env.call_method(activity, "getColor", "(I)I", &[JValue::Int(name.i()?)])?;
-    let color = color.i()?;
-    if ACCENT.swap(color, Ordering::Relaxed) != color {
-        let now = accent_color();
-        lock(&ACCENT_CHANGES).retain(|changes| changes.unbounded_send(now).is_ok());
-    }
-    Ok(())
-}
-
-pub fn accent_color() -> Accent {
-    let [_, red, green, blue] = ACCENT.load(Ordering::Relaxed).to_be_bytes();
-    ((red, green, blue) != (0, 0, 0)).then_some((red, green, blue))
-}
-
-/// The accent color now, if there is one, and each time it changes.
-pub fn accent_changes() -> impl Stream<Item = Accent> {
-    let (sender, receiver) = mpsc::unbounded();
-    if let Some(color) = accent_color() {
-        let _ = sender.unbounded_send(Some(color));
-    }
-    lock(&ACCENT_CHANGES).push(sender);
-    receiver
-}
-
-pub fn animations_enabled() -> Option<bool> {
-    java::with_context(|env, _| {
-        env.call_static_method(
-            "android/animation/ValueAnimator",
-            "areAnimatorsEnabled",
-            "()Z",
-            &[],
-        )?
-        .z()
-    })
 }

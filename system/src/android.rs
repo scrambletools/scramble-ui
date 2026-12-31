@@ -1,7 +1,7 @@
-//! For an app's own calls to Java.
+//! The way to Java, for this crate and for an app's own calls. An activity of any kind says that it is made and gone.
 
-use std::ffi::c_void;
-use std::sync::{Mutex, OnceLock};
+use std::ffi::{c_int, c_void};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 pub use jni;
 
@@ -9,31 +9,43 @@ use jni::errors::Result;
 use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 
-use super::AndroidApp;
-use crate::mobile::lock;
+type Job = Box<dyn FnOnce() + Send>;
 
-/// Android makes the activity before `APP` is set, so what the activity does cannot count on that.
 static VM: OnceLock<JavaVM> = OnceLock::new();
-static APP: OnceLock<AndroidApp> = OnceLock::new();
 static CONTEXT: OnceLock<GlobalRef> = OnceLock::new();
 static ACTIVITY: Mutex<Option<GlobalRef>> = Mutex::new(None);
+static TO_DO: Mutex<Vec<Job>> = Mutex::new(Vec::new());
+/// What wakes Android's own thread.
+static BELL: OnceLock<c_int> = OnceLock::new();
 
-pub(super) fn start(app: AndroidApp) {
-    let activity = app.activity_as_ptr();
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// For an app whose own code can begin before [`created`].
+///
+/// # Safety
+/// `vm` must be the process's `JavaVM`, and `activity` a reference to its activity.
+pub unsafe fn start(vm: *mut c_void, activity: *mut c_void) {
     // SAFETY: the machine is there as long as the process.
-    if let Ok(vm) = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) } {
+    if let Ok(vm) = unsafe { JavaVM::from_raw(vm.cast()) } {
         let _ = VM.set(vm);
     }
-    let _ = APP.set(app);
     with_java(|env| {
-        // SAFETY: android-activity keeps the activity's reference, which this does not let go of.
+        // SAFETY: the reference is the caller's, which this does not let go of.
         let activity = unsafe { JObject::from_raw(activity.cast()) };
         hold(env, &activity)
     });
 }
 
-/// Android may make the activity anew while the app runs on.
-pub(super) fn hold(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
+/// An activity's `onCreate` calls it, on Android's own thread. Android may make the activity anew while the app runs on.
+pub fn created(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
+    hold(env, activity)?;
+    looper::listen();
+    Ok(())
+}
+
+fn hold(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     if VM.get().is_none() {
         let _ = VM.set(env.get_java_vm()?);
     }
@@ -50,7 +62,8 @@ pub(super) fn hold(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn let_go(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
+/// An activity's `onDestroy` calls it.
+pub fn gone(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     let mut held = lock(&ACTIVITY);
     if let Some(now) = held.as_ref()
         && env.is_same_object(now, activity)?
@@ -78,13 +91,80 @@ pub fn with_context<T>(f: impl FnOnce(&mut JNIEnv, &JObject) -> Result<T>) -> Op
 
 /// Runs `f` on Android's own thread, which most of an activity needs. Says whether there is an activity.
 pub fn on_main(f: impl FnOnce(&mut JNIEnv, &JObject) -> Result<()> + Send + 'static) -> bool {
-    let Some(app) = APP.get().filter(|_| lock(&ACTIVITY).is_some()) else {
+    if lock(&ACTIVITY).is_none() {
         return false;
-    };
-    app.run_on_java_main_thread(Box::new(move || {
+    }
+    lock(&TO_DO).push(Box::new(move || {
         with_activity(f);
     }));
+    looper::ring();
     true
+}
+
+mod looper {
+    use super::*;
+
+    const INPUT: c_int = 1;
+    const TO_A_CALLBACK: c_int = -2;
+
+    type Callback = unsafe extern "C" fn(c_int, c_int, *mut c_void) -> c_int;
+
+    #[link(name = "android")]
+    unsafe extern "C" {
+        fn ALooper_forThread() -> *mut c_void;
+        fn ALooper_addFd(
+            looper: *mut c_void,
+            fd: c_int,
+            ident: c_int,
+            events: c_int,
+            callback: Option<Callback>,
+            data: *mut c_void,
+        ) -> c_int;
+    }
+
+    /// The thread it is called on runs what [`on_main`] is given, from now on.
+    pub fn listen() {
+        if BELL.get().is_some() {
+            return;
+        }
+        // SAFETY: Android's own thread has a looper as long as the process, and the bell stays open as long.
+        let bell = unsafe {
+            let bell = libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK);
+            let looper = ALooper_forThread();
+            let nothing = std::ptr::null_mut();
+            if bell < 0
+                || looper.is_null()
+                || ALooper_addFd(looper, bell, TO_A_CALLBACK, INPUT, Some(rung), nothing) != 1
+            {
+                eprintln!("scramble-system: this is not Android's own thread");
+                return;
+            }
+            bell
+        };
+        let _ = BELL.set(bell);
+        ring();
+    }
+
+    pub fn ring() {
+        if let Some(bell) = BELL.get() {
+            // SAFETY: a bell takes a count of eight bytes.
+            unsafe { libc::write(*bell, (&raw const ONE).cast(), size_of::<u64>()) };
+        }
+    }
+
+    static ONE: u64 = 1;
+
+    unsafe extern "C" fn rung(bell: c_int, _: c_int, _: *mut c_void) -> c_int {
+        let mut count = 0u64;
+        // SAFETY: a bell gives a count of eight bytes.
+        unsafe { libc::read(bell, (&raw mut count).cast(), size_of::<u64>()) };
+        let jobs = std::mem::take(&mut *lock(&TO_DO));
+        for job in jobs {
+            // An unwinding panic may not pass into Android's code.
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+        }
+        1
+    }
 }
 
 fn with_java<T>(f: impl FnOnce(&mut JNIEnv) -> Result<T>) -> Option<T> {
@@ -94,14 +174,14 @@ fn with_java<T>(f: impl FnOnce(&mut JNIEnv) -> Result<T>) -> Option<T> {
 }
 
 /// Says what went wrong in Android's log.
-pub(super) fn told<T>(env: &mut JNIEnv, result: Result<T>) -> Option<T> {
+pub fn told<T>(env: &mut JNIEnv, result: Result<T>) -> Option<T> {
     result
         .inspect_err(|error| {
             if env.exception_check().unwrap_or(false) {
                 let _ = env.exception_describe();
                 let _ = env.exception_clear();
             }
-            eprintln!("scramble-ui: a call to Java: {error}");
+            eprintln!("scramble-system: a call to Java: {error}");
         })
         .ok()
 }
@@ -189,21 +269,43 @@ pub fn uri<'a>(env: &mut JNIEnv<'a>, address: &str) -> Result<JObject<'a>> {
     .l()
 }
 
-pub fn sdk() -> i32 {
-    AndroidApp::sdk_version()
+pub fn intent<'a>(env: &mut JNIEnv<'a>, action: &str) -> Result<JObject<'a>> {
+    let action = env.new_string(action)?;
+    env.new_object(
+        "android/content/Intent",
+        "(Ljava/lang/String;)V",
+        &[JValue::Object(&action)],
+    )
 }
 
-/// The dots an inch winit began with.
-pub(super) fn density() -> Option<i32> {
-    APP.get()?.config().density().map(|density| density as i32)
+/// The version of Android's interface, such as 35 for Android 15.
+pub fn sdk() -> i32 {
+    static SDK: OnceLock<i32> = OnceLock::new();
+    *SDK.get_or_init(|| {
+        let mut text = [0u8; libc::PROP_VALUE_MAX as usize];
+        // SAFETY: Android writes no more than that, and ends it with a zero.
+        let length = unsafe {
+            libc::__system_property_get(c"ro.build.version.sdk".as_ptr(), text.as_mut_ptr().cast())
+        };
+        let text = text.get(..length.max(0) as usize).unwrap_or_default();
+        std::str::from_utf8(text)
+            .ok()
+            .and_then(|text| text.parse().ok())
+            .unwrap_or(0)
+    })
+}
+
+/// How the device is set now: `android.content.res.Configuration`.
+pub fn configuration<'a>(env: &mut JNIEnv<'a>, context: &JObject) -> Result<JObject<'a>> {
+    let resources = "()Landroid/content/res/Resources;";
+    let resources = env.call_method(context, "getResources", resources, &[])?;
+    let config = "()Landroid/content/res/Configuration;";
+    env.call_method(resources.l()?, "getConfiguration", config, &[])?
+        .l()
 }
 
 /// An app's own preferences, which other apps cannot read.
-pub(super) fn preferences<'a>(
-    env: &mut JNIEnv<'a>,
-    context: &JObject,
-    name: &str,
-) -> Result<JObject<'a>> {
+pub fn preferences<'a>(env: &mut JNIEnv<'a>, context: &JObject, name: &str) -> Result<JObject<'a>> {
     let name = env.new_string(name)?;
     env.call_method(
         context,

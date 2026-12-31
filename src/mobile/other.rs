@@ -37,18 +37,6 @@ pub fn fonts() -> Vec<Cow<'static, [u8]>> {
     Vec::new()
 }
 
-pub fn accent_color() -> Option<(u8, u8, u8)> {
-    None
-}
-
-pub fn animations_enabled() -> Option<bool> {
-    None
-}
-
-pub fn open_link(_: &str) -> Result<(), String> {
-    Err(NOT_HERE.to_owned())
-}
-
 /// What Back does where there is nothing left to close: the app goes on behind the home screen.
 pub fn move_to_background() {}
 

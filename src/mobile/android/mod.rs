@@ -1,7 +1,6 @@
 mod activity;
 mod files;
 mod fonts;
-pub mod java;
 mod keyboard;
 mod permissions;
 mod screen;
@@ -9,8 +8,7 @@ pub mod secrets;
 
 use std::path::Path;
 
-use jni::JNIEnv;
-use jni::objects::{JObject, JValue};
+use jni::objects::JValue;
 
 pub use files::{
     create_file, extension, open, pick_files, pick_photos, pick_photos_or_files, save_png,
@@ -19,7 +17,8 @@ pub use fonts::fonts;
 pub use iced_winit::android::AndroidApp;
 pub use keyboard::set_field;
 pub use permissions::{allowed, ask, permission};
-pub use screen::{accent_changes, accent_color, animations_enabled, dress, keep_screen_on};
+pub use scramble_system::android as java;
+pub use screen::{dress, keep_screen_on};
 
 /// Call it first in `android_main`, before anything reads the environment or starts a thread.
 pub fn start(app: AndroidApp) {
@@ -39,7 +38,9 @@ pub fn start(app: AndroidApp) {
         fonts.set_sans_serif_family("Roboto");
         fonts.set_monospace_family("Droid Sans Mono");
     }
-    java::start(app.clone());
+    // SAFETY: both are the process's, and android-activity keeps the activity's reference.
+    unsafe { java::start(app.vm_as_ptr(), app.activity_as_ptr()) };
+    screen::start(app.clone());
     keyboard::start(app);
 }
 
@@ -74,39 +75,4 @@ pub fn move_to_background() {
         env.call_method(activity, "moveTaskToBack", "(Z)Z", &all)?;
         Ok(())
     });
-}
-
-pub fn open_link(address: &str) -> Result<(), String> {
-    let address = address.to_owned();
-    let asked = java::on_main(move |env, activity| {
-        let intent = intent(env, "android.intent.action.VIEW")?;
-        let address = java::uri(env, &address)?;
-        env.call_method(
-            &intent,
-            "setData",
-            "(Landroid/net/Uri;)Landroid/content/Intent;",
-            &[JValue::Object(&address)],
-        )?;
-        java::attempt(env, |env| {
-            env.call_method(
-                activity,
-                "startActivity",
-                "(Landroid/content/Intent;)V",
-                &[JValue::Object(&intent)],
-            )
-        });
-        Ok(())
-    });
-    asked
-        .then_some(())
-        .ok_or_else(|| "Android did not open the link".to_owned())
-}
-
-fn intent<'a>(env: &mut JNIEnv<'a>, action: &str) -> jni::errors::Result<JObject<'a>> {
-    let action = env.new_string(action)?;
-    env.new_object(
-        "android/content/Intent",
-        "(Ljava/lang/String;)V",
-        &[JValue::Object(&action)],
-    )
 }

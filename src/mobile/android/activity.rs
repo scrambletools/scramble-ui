@@ -3,6 +3,7 @@
 use jni::JNIEnv;
 use jni::objects::{JIntArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jint};
+use scramble_system::look;
 
 use super::{files, fonts, java, keyboard, permissions, screen};
 use crate::mobile::{Event, send};
@@ -32,27 +33,12 @@ fn created(
     view: &JObject,
     first: bool,
 ) -> jni::errors::Result<()> {
-    java::hold(env, activity)?;
+    java::created(env, activity)?;
     screen::spread(env, activity)?;
     keyboard::attach(env, activity, view)?;
-    let resources = env
-        .call_method(
-            activity,
-            "getResources",
-            "()Landroid/content/res/Resources;",
-            &[],
-        )?
-        .l()?;
-    let config = env
-        .call_method(
-            &resources,
-            "getConfiguration",
-            "()Landroid/content/res/Configuration;",
-            &[],
-        )?
-        .l()?;
+    let config = java::configuration(env, activity)?;
     screen::configured(env, &config)?;
-    screen::tinted(env, activity)?;
+    look::changed();
     screen::turned(env, activity)?;
     screen::dress_now(env, activity)?;
     let intent = env
@@ -70,7 +56,7 @@ extern "system" fn Java_tools_scramble_ui_ScrambleActivity_gone(
     mut env: JNIEnv,
     activity: JObject,
 ) {
-    told!(env, java::let_go(&mut env, &activity));
+    told!(env, java::gone(&mut env, &activity));
 }
 
 #[unsafe(no_mangle)]
@@ -89,14 +75,14 @@ extern "system" fn Java_tools_scramble_ui_ScrambleActivity_back(_: JNIEnv, _: JO
 
 #[unsafe(no_mangle)]
 extern "system" fn Java_tools_scramble_ui_ScrambleActivity_seen(
-    mut env: JNIEnv,
-    activity: JObject,
+    _: JNIEnv,
+    _: JObject,
     now: jboolean,
 ) {
     if now == 0 {
         fonts::release();
     } else {
-        told!(env, screen::tinted(&mut env, &activity));
+        look::changed();
     }
 }
 
@@ -108,11 +94,11 @@ extern "system" fn Java_tools_scramble_ui_ScrambleActivity_leaving(_: JNIEnv, _:
 #[unsafe(no_mangle)]
 extern "system" fn Java_tools_scramble_ui_ScrambleActivity_configured(
     mut env: JNIEnv,
-    activity: JObject,
+    _: JObject,
     config: JObject,
 ) {
     told!(env, screen::configured(&mut env, &config));
-    told!(env, screen::tinted(&mut env, &activity));
+    look::changed();
 }
 
 #[unsafe(no_mangle)]

@@ -1,4 +1,4 @@
-//! What a phone or tablet's system does for an app: files, pickers, links, bars, permissions and secrets.
+//! What a phone or tablet's system does for an app: files, pickers, bars, permissions and secrets.
 //! Everything here is there on every system, and does nothing or fails off Android; see docs/ANDROID.md.
 
 #[cfg(target_os = "android")]
@@ -23,7 +23,7 @@ use iced::{Padding, Subscription};
 #[cfg(target_os = "android")]
 use android as platform;
 #[cfg(target_os = "android")]
-pub use android::{AndroidApp, accent_changes, java, start};
+pub use android::{AndroidApp, java, start};
 #[cfg(not(target_os = "android"))]
 use other as platform;
 
@@ -31,8 +31,8 @@ pub use field::{Enter, Field, Typing};
 pub use file::File;
 pub use focus::scroll_to_focused;
 pub use platform::{
-    accent_color, allowed, animations_enabled, ask, create_file, fonts, move_to_background,
-    open_link, permission, pick_files, pick_photos, pick_photos_or_files,
+    allowed, ask, create_file, fonts, move_to_background, permission, pick_files, pick_photos,
+    pick_photos_or_files,
 };
 
 pub const CAMERA: &str = "android.permission.CAMERA";
