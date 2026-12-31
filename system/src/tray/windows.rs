@@ -1,4 +1,5 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
 
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -14,20 +15,26 @@ use super::{Chosen, Icon, Item, Tell};
 pub struct Shown {
     icons: Option<Sender<Icon>>,
     thread: u32,
+    gone: Receiver<()>,
 }
 
 impl Shown {
     pub fn new(icon: Icon, tell: Tell) -> Result<Self, String> {
         let (icons, changes) = channel();
         let (sender, began) = channel();
+        let (going, gone) = channel();
         std::thread::Builder::new()
             .name("tray".into())
-            .spawn(move || run(&icon, &tell, &changes, &sender))
+            .spawn(move || {
+                run(&icon, &tell, &changes, &sender);
+                drop::<Sender<()>>(going);
+            })
             .map_err(|error| error.to_string())?;
         let thread = began.recv().map_err(|error| error.to_string())??;
         Ok(Self {
             icons: Some(icons),
             thread,
+            gone,
         })
     }
 
@@ -48,6 +55,11 @@ impl Drop for Shown {
     fn drop(&mut self) {
         self.icons = None;
         self.wake();
+        // An icon left by a program that ended stays until the pointer passes it. Its thread may wait for the app.
+        // SAFETY: a plain question.
+        if self.thread != unsafe { GetCurrentThreadId() } {
+            let _ = self.gone.recv_timeout(Duration::from_secs(1));
+        }
     }
 }
 
@@ -135,4 +147,24 @@ fn menu(items: &[Item]) -> Option<Menu> {
 
 pub fn available() -> bool {
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
+    use windows_sys::core::w;
+
+    use super::*;
+
+    #[test]
+    fn the_icon_is_gone_once_dropped() {
+        // SAFETY: plain questions.
+        let there = || !unsafe { FindWindowW(w!("tray_icon_app"), std::ptr::null()) }.is_null();
+        for _ in 0..20 {
+            let shown = Shown::new(Icon::default(), Box::new(|_| ())).unwrap();
+            assert!(there());
+            drop(shown);
+            assert!(!there());
+        }
+    }
 }
