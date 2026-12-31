@@ -222,29 +222,32 @@ picture=$(listed two.heic image/heic 425)
 
 
 if [ "$TRY" -lt 6 ]; then
-"$adb" shell am start -W -n "$activity"; sleep 6
+item="Keep a secret"
+open() { "$adb" shell am start -W -n "$activity"; }
+[ "$TRY" != 2 ] || { item="Apps & notifications"; open() { "$adb" shell am start -W -a android.settings.SETTINGS; }; }
+open; sleep 6
 "$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
 "$adb" shell settings put secure accessibility_enabled 1
 sleep 4
-if [ "$TRY" = 3 ]; then "$adb" shell input keyevent KEYCODE_HOME; sleep 2; "$adb" shell am start -W -n "$activity"; sleep 2; fi
-for _ in 1 2; do "$adb" shell am broadcast -a tools.scramble.sample.READ --es name "'Keep a secret'" >/dev/null; sleep 5; done
-spot=$("$adb" logcat -d | sed -n 's/.*found Keep a secret //p' | tr -d '\r' | tail -1)
+if [ "$TRY" = 3 ]; then "$adb" shell input keyevent KEYCODE_HOME; sleep 2; open; sleep 2; fi
+"$adb" shell am broadcast -a tools.scramble.sample.READ >/dev/null; sleep 4
+for _ in 1 2; do "$adb" shell am broadcast -a tools.scramble.sample.READ --es name "'$item'" >/dev/null; sleep 5; done
+spot=$("$adb" logcat -d | sed -n "s/.*found $item //p" | tr -d '\r' | tail -1)
 echo "## spot $spot"
-now() { "$adb" shell dumpsys window windows | grep -E "mCurrentFocus|mFocusedApp|Not Responding" | cut -c1-200 | tr '\n' ' '; echo; "$adb" shell am broadcast -a tools.scramble.sample.READ --ez focus true >/dev/null; sleep 1; "$adb" shell log -t Sample "'sample: ## $1'"; }
+now() { "$adb" shell log -t Sample "'sample: ## $1'"; "$adb" shell am broadcast -a tools.scramble.sample.READ --ez focus true >/dev/null; sleep 1; }
 down() { "$adb" emu event mouse $spot 0 1 >/dev/null; }
 up() { "$adb" emu event mouse $spot 0 0 >/dev/null; }
 now start
-down; sleep 1; up; sleep 2
-now touched
-gaps="0 0.06 0.06"; [ "$TRY" != 2 ] && gaps="0.06 0.06 0.06"
-for gap in $gaps touch 0.06; do
-if [ "$gap" = touch ]; then down; sleep 1; up; else down; up; sleep $gap; down; up; fi
-sleep 4
-now "after $gap"
-"$adb" shell dumpsys input | grep -A 12 RecentQueue | cut -c1-600 | grep Motion | tail -3 | grep -oE "action=[A-Z0-9]+|pointers=.*" | tr '\n' ' '; echo
+down; sleep 1; now held; up; now released; sleep 2; now later
+for round in 1 2 3; do
+"$adb" shell log -t Sample "'sample: ## double $round'"
+down; up; sleep 0.06; down; up; sleep 3
+now "after double $round"
+down; sleep 1; up; sleep 1
 done
-"$adb" shell dumpsys accessibility | cut -c1-300 | head -60
-"$adb" logcat -d | grep -aE "sample: |TouchExpl|panicked" | grep -av "reads" | cut -c1-420 | tail -120 | sed 's/^/## /'
+"$adb" shell am broadcast -a tools.scramble.sample.READ --ez focus true --ez press true >/dev/null; sleep 2
+"$adb" shell dumpsys accessibility | cut -c1-400 | head -80 || true
+"$adb" logcat -d | grep -aE "sample: |TouchExpl|Accessib|panicked" | grep -av "reads\|Skipping inv" | cut -c1-420 | tail -170 | sed 's/^/## /'
 exit 0
 fi
 echo "== a file starts the app"

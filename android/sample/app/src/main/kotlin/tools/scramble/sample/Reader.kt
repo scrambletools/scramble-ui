@@ -15,12 +15,18 @@ import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 
 /** A screen reader that says in Android's log what it finds, for test.sh to read. */
 class Reader : AccessibilityService() {
+    private var last: AccessibilityNodeInfo? = null
     private val asked = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.getBooleanExtra("focus", false)) {
                 val root = rootInActiveWindow
                 val found = findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
-                say("now " + root?.windowId + " " + root?.packageName + " focus " + found?.let { name(it) + " " + it.windowId + " " + it.actionList })
+                say("now active " + root?.windowId + " " + root?.packageName + " focus " + found?.let { name(it) + " in " + it.windowId + " " + it.actionList.map { it.id } })
+                val within = root?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+                say("now within " + within?.let { name(it) + " in " + it.windowId })
+                say("now windows " + windows.map { "" + it.id + (if (it.isActive) "a" else "") + (if (it.isFocused) "f" else "") + (if (it.isAccessibilityFocused) "x" else "") + " " + it.title })
+                last?.let { say("now last " + name(it) + " refreshed " + it.refresh() + " focused " + it.isAccessibilityFocused) }
+                if (intent.getBooleanExtra("press", false)) say("now pressed " + found?.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 return
             }
             rootInActiveWindow?.let { read(it, intent.getStringExtra("name"), intent.getBooleanExtra("press", false)) }
@@ -43,9 +49,10 @@ class Reader : AccessibilityService() {
         val node = event.source ?: return
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_HOVER_ENTER) {
             say("hovers " + name(node))
-            say("focus " + node.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
-            val found = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
-            say("focused " + found)
+            var target = node
+            while (AccessibilityAction.ACTION_CLICK !in target.actionList) target = target.parent ?: break
+            say("focus " + name(target) + " " + target.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+            last = target
         }
     }
 
