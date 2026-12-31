@@ -20,19 +20,33 @@ def example(name):
     return os.path.join(examples, name + (".exe" if windows else ""))
 
 
-said = []
-look = subprocess.Popen([example("look")], stdout=subprocess.PIPE, text=True)
-threading.Thread(target=lambda: said.extend(iter(look.stdout.readline, "")), daemon=True).start()
+def start(*words):
+    """A running example, and the lines it says."""
+    process = subprocess.Popen([example(words[0]), *words[1:]], stdout=subprocess.PIPE, text=True)
+    lines = []
+    threading.Thread(target=lambda: lines.extend(iter(process.stdout.readline, "")), daemon=True).start()
+    return process, lines
+
+
+look, said = start("look")
+
+
+def waits(name, what, seconds=15):
+    """For `what` to give something true."""
+    for _ in range(seconds * 5):
+        found = what()
+        if found:
+            print(f"ok: {name}: {found}", flush=True)
+            return found
+        time.sleep(0.2)
+    failed.append(name)
+    print(f"failed: {name}: {found!r}", flush=True)
 
 
 def sees(name, what, seconds=15):
-    for _ in range(seconds * 5):
-        if said and what(said[-1]):
-            print(f"ok: {name}: {said[-1].strip()}", flush=True)
-            return
-        time.sleep(0.2)
-    failed.append(name)
-    print(f"failed: {name}: {said}", flush=True)
+    waits(name, lambda: said and what(said[-1]) and said[-1].strip(), seconds)
+    if name in failed:
+        print(said, flush=True)
 
 
 def opens(name, how, what, expected):
@@ -147,6 +161,49 @@ if windows:
     chooses("choose a file", ["one", work], lambda: keys("a b.txt{ENTER}"), told(text))
     chooses("choose nothing", ["one", work], lambda: keys("{ESC}"), "Ok(None)")
     chooses("save a file", ["save", work, "new.txt"], lambda: keys("{ENTER}"), told(os.path.join(work, "new.txt")))
+    class Known(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("window", ctypes.c_void_p), ("id", ctypes.c_uint), ("guid", ctypes.c_byte * 16)]
+
+    tray, chosen = start("tray")
+    waits("a tray icon starts", lambda: chosen[-1:] == ["shown\n"])
+    user.FindWindowW.restype = user.SendMessageW.restype = ctypes.c_void_p
+    user.PostMessageW.argtypes = user.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+    user.GetMenuStringW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_int, ctypes.c_uint]
+    window = user.FindWindowW("tray_icon_app", None)
+    TRAY, LEFT, RIGHT, KEY, MENU = 6002, 0x202, 0x205, 0x100, 0x1E1
+
+    def place():
+        rect = (ctypes.c_long * 4)()
+        known = Known(ctypes.sizeof(Known), window, 1)
+        return ctypes.windll.shell32.Shell_NotifyIconGetRect(ctypes.byref(known), rect) == 0 and list(rect)
+
+    def menu():
+        """The words of the open menu."""
+        shown = user.FindWindowW("#32768", None)
+        handle = shown and user.SendMessageW(shown, MENU, None, None)
+        texts = [ctypes.create_unicode_buffer(80) for _ in range(4)]
+        for place_, text in enumerate(texts):
+            user.GetMenuStringW(handle, place_, text, 80, 0x400) if handle else None
+        return [text.value for text in texts] if handle else []
+
+    def press(*presses):
+        user.PostMessageW(window, TRAY, None, RIGHT)
+        waits("the icon's menu", lambda: menu() == ["Change && go on", "Off", "", "End"])
+        for one in presses:
+            user.PostMessageW(window, KEY, one, None)
+
+    DOWN, UP, ENTER = 0x28, 0x26, 0x0D
+    waits("a tray icon has a place", place)
+    user.PostMessageW(window, TRAY, None, LEFT)
+    waits("a click on the icon", lambda: chosen[1:] == ["Icon\n"])
+    press(DOWN, ENTER)
+    waits("its first item", lambda: chosen[2:] == ['Item("change")\n'])
+    press(UP, ENTER)
+    waits("its last item", lambda: chosen[3:] == ['Item("end")\n'])
+    waits("the icon goes", lambda: tray.poll() is None and not place(), 5)
+    waits("its app ends", lambda: tray.poll() is not None)
+    print(chosen, flush=True)
+
     list_windows = "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.LocationURL; $_.Document.SelectedItems() | ForEach-Object Name }"
     shows("a folder", lambda: run("powershell", "-NoProfile", "-Command", list_windows))
 else:
@@ -218,6 +275,47 @@ end open'''
     chooses("save over a window", ["over", "save", work, "new.txt"], lambda: keys(go), f'Ok(Some("{work}/new.txt"))')
     chooses("choose nothing over a window", ["over", "one", work], lambda: keys('"." using command down'), "Ok(None)")
     chooses("choose a folder", ["folder", work], lambda: keys(go), f'Ok(Some("{work}"))')
+    def bar(tray, do):
+        """Something done with the menu bar's item of the example."""
+        lines = f'''tell app "System Events" to tell (first process whose unix id is {tray.pid})
+set found to menu bar item 1 of menu bar (count of menu bars)
+{do}
+end tell'''
+        done = subprocess.run(["osascript", "-e", lines], capture_output=True, text=True, timeout=30)
+        return done.stdout.strip() or (print(done.stderr.strip(), flush=True) if done.returncode else "done")
+
+    def pinks(tray):
+        """Whether the menu bar shows the example's picture."""
+        place = bar(tray, "return position of found & size of found")
+        if not place or place == "done":
+            return None
+        picture = os.path.join(work, "bar")
+        run("screencapture", "-x", "-R" + place.replace(" ", ""), picture + ".png")
+        run("sips", "-s", "format", "bmp", picture + ".png", "--out", picture + ".bmp")
+        with open(picture + ".bmp", "rb") as file:
+            data = file.read()
+        start_, bits = int.from_bytes(data[10:14], "little"), int.from_bytes(data[28:30], "little")
+        step = bits // 8
+        colors = [tuple(data[at : at + 3][::-1]) for at in range(start_, len(data) - 3, step)]
+        near = sum(all(abs(part - wanted) < 45 for part, wanted in zip(color, (200, 40, 120))) for color in colors)
+        return f"{place}: {near} of {len(colors)}" if near > len(colors) / 10 else print(place, near, len(colors), colors[len(colors) // 2])
+
+    for symbol in [["phone.fill"], []]:
+        tray, chosen = start("tray", *symbol)
+        waits("an item in the menu bar", lambda: bar(tray, "return help of found") == "Scramble one here")
+        print(bar(tray, "return {name, description, title} of found"), flush=True)
+        if not symbol:
+            waits("its picture", lambda: pinks(tray), 5)
+        words = bar(tray, "click found\ndelay 1\nreturn name of menu items of menu 1 of found")
+        print("ok" if words and words.startswith("Change & go on, Off, ") else failed.append("its menu") or "failed", "its menu:", words, flush=True)
+        bar(tray, 'click menu item "Change & go on" of menu 1 of found')
+        waits("its first item", lambda: chosen[1:] == ['Item("change")\n'])
+        waits("another icon", lambda: bar(tray, "return help of found") == "Scramble two here")
+        bar(tray, 'click found\ndelay 1\nclick menu item "End" of menu 1 of found')
+        waits("its last item", lambda: chosen[2:] == ['Item("end")\n'])
+        waits("its app ends", lambda: tray.poll() is not None)
+        tray.kill()
+
     shows("a folder", lambda: run("osascript", "-e", 'tell app "Finder" to get POSIX path of (target of front window as alias)'))
 
 print("first look:", first)
