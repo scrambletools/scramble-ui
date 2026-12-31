@@ -123,10 +123,8 @@ Apps that play or record media also use scramble-media, whose
 - Back comes as the key `BrowserBack`. Where there is nothing left to
   close, call `mobile::move_to_background()`.
 - Call `mobile::dress` after each update. Only changes reach the system.
-- `mobile::permission` tells a refusal from a question not asked yet. Say why
-  the app needs it before asking again.
-- `Secrets` names a key and a preferences file. An app that changes either
-  loses what it kept.
+- `system::permissions`, `system::awake` and, with that feature of
+  scramble-system on, `system::secrets` work here as elsewhere, see SYSTEM.md.
 - `desktop::looks`, `accent_color`, `accent_changes`, `animations_enabled`
   and `open_uri` work here as elsewhere. `looks` also tells how large the
   person wants text.
@@ -150,8 +148,7 @@ Apps that play or record media also use scramble-media, whose
 - `mobile::java` helps an app call Android, or classes of its own. It is
   `scramble_system::android`, for code without iced.
 
-Off Android all of this compiles. Pickers and secrets return an error, and
-the rest does nothing.
+Off Android all of this compiles. `mobile` does nothing there.
 
 ## Testing
 

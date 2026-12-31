@@ -14,6 +14,8 @@ unsafe_code = "deny"
 all = { level = "warn", priority = -1 }
 
 [features]
+# Keeps the screen or the computer on, see `awake`.
+awake = ["java", "dep:dispatch2", "dep:objc2-ui-kit", "dep:zbus", "windows-sys/Win32_System_Power", "windows-sys/Win32_System_Threading"]
 # The system's dialogs and pickers for files, see `files`.
 files = ["java", "dep:ashpd", "ashpd?/file_chooser", "dep:block2", "dep:dispatch2", "dep:futures-channel", "dep:objc2-app-kit", "dep:objc2-core-foundation", "dep:objc2-photos-ui", "dep:objc2-ui-kit", "dep:objc2-uniform-type-identifiers", "dep:rfd"]
 # One running copy of an app, see `instance`.
@@ -22,6 +24,10 @@ instance = ["dep:interprocess"]
 links = ["java", "dep:ashpd", "dep:block2", "dep:dispatch2", "dep:futures-channel", "dep:objc2-app-kit", "dep:objc2-ui-kit", "windows-sys/Win32_System_Com", "windows-sys/Win32_UI_Shell_Common"]
 # Light or dark, the accent color, the size of text and animations, see `look`.
 look = ["java", "dep:ashpd", "dep:dispatch2", "dep:futures-channel", "dep:futures-util", "dep:objc2-app-kit", "dep:objc2-ui-kit", "dep:windows", "windows-sys/Win32_Security", "windows-sys/Win32_System_Registry", "windows-sys/Win32_System_Threading"]
+# The camera, the microphone and notifications, see `permissions`.
+permissions = ["java", "dep:block2", "dep:futures-channel", "dep:objc2-av-foundation", "dep:objc2-user-notifications"]
+# Passwords and keys in the system's own store, see `secrets`.
+secrets = ["java", "dep:apple-native-keyring-store", "dep:keyring", "dep:keyring-core"]
 # An icon in the system tray or a Mac's menu bar, see `tray`.
 tray = ["dep:dispatch2", "dep:ksni", "dep:objc2-app-kit", "dep:tray-icon", "dep:zbus", "windows-sys/Win32_System_Threading"]
 # An app's texts in the person's language, see `words`.
@@ -34,6 +40,9 @@ fluent-syntax = { version = "0.12", optional = true }
 futures-channel = { version = "0.3", default-features = false, features = ["std"], optional = true }
 i18n-embed = { version = "0.16", default-features = false, features = ["fluent-system", "rust-embed"], optional = true }
 sys-locale = { version = "0.3", optional = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
+keyring = { version = "4", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "open_uri", "settings"], optional = true }
@@ -49,13 +58,17 @@ libc = { version = "0.2", optional = true }
 block2 = { version = "0.6", optional = true }
 dispatch2 = { version = "0.3", default-features = false, features = ["std", "objc2"], optional = true }
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSEnumerator", "NSError", "NSFileManager", "NSItemProvider", "NSNotification", "NSPathUtilities", "NSString", "NSURL", "NSUserDefaults"] }
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "AVCaptureDevice", "AVMediaFormat", "block2"], optional = true }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSEnumerator", "NSError", "NSFileManager", "NSItemProvider", "NSNotification", "NSPathUtilities", "NSProcessInfo", "NSString", "NSURL", "NSUserDefaults"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "UNNotificationSettings", "UNUserNotificationCenter", "block2"], optional = true }
 objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTCoreTypes", "UTType"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSApplication", "NSBitmapImageRep", "NSButton", "NSCell", "NSColor", "NSColorSpace", "NSControl", "NSGraphics", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWindow", "NSWorkspace", "block2", "objc2-core-foundation", "objc2-uniform-type-identifiers"], optional = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["protected"], optional = true }
+keyring-core = { version = "1", optional = true }
 objc2-foundation = { version = "0.3", default-features = false, features = ["NSProgress", "block2"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"], optional = true }
 objc2-photos-ui = { version = "0.3", default-features = false, features = ["std", "PHPicker"], optional = true }
@@ -77,6 +90,10 @@ zbus = { version = "5", default-features = false, features = ["async-io", "block
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSGraphics", "NSResponder", "NSRunningApplication", "NSWindow", "objc2-core-foundation"] }
+
+[[example]]
+name = "awake"
+required-features = ["awake", "permissions"]
 
 [[example]]
 name = "choose"

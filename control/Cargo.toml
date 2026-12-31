@@ -22,10 +22,7 @@ mcp = ["channel", "dep:rmcp", "dep:tokio", "dep:windows-sys", "tokio/rt", "tokio
 tools = ["dep:schemars"]
 # A chat with a language model that calls the app's tools, see `chat`.
 chat = [
-    "dep:apple-native-keyring-store",
     "dep:futures",
-    "dep:keyring",
-    "dep:keyring-core",
     "dep:reqwest",
     "dep:rig-core",
     "dep:rig-reqwest",
@@ -51,13 +48,6 @@ scramble-system = { path = "../system", optional = true }
 schemars = { version = "1", optional = true }
 tokio = { version = "1", optional = true }
 
-[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
-keyring = { version = "4", optional = true }
-
-[target.'cfg(target_os = "ios")'.dependencies]
-apple-native-keyring-store = { version = "1", features = ["protected"], optional = true }
-keyring-core = { version = "1", optional = true }
-
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"], optional = true }
 
@@ -65,10 +55,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 http = "1"
 schemars = "1"
 tempfile = "3"
-
-[[test]]
-name = "keychain"
-required-features = ["chat"]
 
 [[test]]
 name = "mcp"

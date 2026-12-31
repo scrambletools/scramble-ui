@@ -10,7 +10,7 @@ use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 
 use super::{AndroidApp, java};
-use crate::mobile::{Event, Screen, is_awake, lock, send, send_insets};
+use crate::mobile::{Event, Screen, lock, send, send_insets};
 
 const LAYOUT_STABLE: i32 = 0x100;
 const LAYOUT_HIDE_NAVIGATION: i32 = 0x200;
@@ -22,7 +22,6 @@ const LIGHT_STATUS_BAR: i32 = 0x2000;
 const LIGHT_NAVIGATION_BAR: i32 = 0x10;
 const LIGHT_BARS: i32 = 0x8 | 0x10;
 const BARS_BY_SWIPE: i32 = 2;
-const KEEP_SCREEN_ON: i32 = 0x80;
 const SENSOR_LANDSCAPE: i32 = 6;
 const UNSPECIFIED: i32 = -1;
 const NIGHT_MASK: i32 = 0x30;
@@ -68,10 +67,6 @@ pub fn dress(screen: Screen) -> bool {
     java::on_main(dress_now)
 }
 
-pub fn keep_screen_on() {
-    java::on_main(dress_now);
-}
-
 fn window<'a>(env: &mut JNIEnv<'a>, activity: &JObject) -> Result<JObject<'a>> {
     env.call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
         .l()
@@ -102,8 +97,6 @@ pub fn spread(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
 pub fn dress_now(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     let screen = *lock(&SCREEN);
     let window = window(env, activity)?;
-    let change = if is_awake() { "addFlags" } else { "clearFlags" };
-    env.call_method(&window, change, "(I)V", &[JValue::Int(KEEP_SCREEN_ON)])?;
     let way = if screen.is_some_and(|screen| screen.sideways) {
         SENSOR_LANDSCAPE
     } else {

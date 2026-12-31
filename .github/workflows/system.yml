@@ -23,6 +23,12 @@ jobs:
       - run: cargo clippy -p scramble-system --all-targets -- -D warnings
       - run: cargo clippy -p scramble-system --all-targets --all-features -- -D warnings
       - run: cargo test -p scramble-system --all-features
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y gnome-keyring
+          dbus-run-session -- sh -c 'printf sample | gnome-keyring-daemon --unlock --components=secrets && cargo test -p scramble-system --all-features --test secrets -- --ignored'
+      - if: runner.os != 'Linux'
+        run: cargo test -p scramble-system --all-features --test secrets -- --ignored
       - if: runner.os == 'macOS'
         run: scripts/sandbox.sh
       - if: runner.os != 'Linux'

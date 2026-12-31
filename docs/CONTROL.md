@@ -74,6 +74,6 @@ chat.say("Turn the page");
 
 `on_event` hears `Event::ToolCalls`. The app makes each one a `Call::local`, runs it as any other, and gives all answers to `chat.results` with `ToolResult::of`. Long conversations are summarized before the model's context is full. `list` and `find_server` fill the settings, `test` tries a choice, and a `Problem` says what to tell the person.
 
-Keys go to the system's keychain with `keys::set(service, id, key)`. On Android the app says once where, with `keys::keep_in`. Android also needs a secure address for a server elsewhere (`HTTPS_ONLY`).
+Each provider's key goes to `scramble_system::secrets`, see SYSTEM.md. Android also needs a secure address for a server elsewhere (`HTTPS_ONLY`).
 
 `SCRAMBLE_CHAT_LOG` names a file that gets a line with the sizes and times of each request.
