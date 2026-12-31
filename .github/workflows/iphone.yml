@@ -2,7 +2,7 @@ name: iPhone
 
 on:
   push:
-    branches: [main]
+    branches: [main, iphone]
     paths: ["ios/**", "android/sample/src/**", "spoken/**", "system/**", "src/assistant/**", "src/mobile/**", "src/touch/**", "src/desktop.rs", "vendor/iced_wgpu/**", "vendor/iced_winit/**", "vendor/iced_widget/**", "vendor/winit/**", ".github/workflows/iphone.yml", "Cargo.toml"]
   workflow_dispatch:
 
