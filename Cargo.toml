@@ -21,6 +21,7 @@ all = { level = "warn", priority = -1 }
 
 [dependencies]
 iced = { version = "0.14", features = ["advanced", "image-without-codecs"] }
+iced_runtime = "0.14"
 material-colors = { version = "0.4", default-features = false, features = ["std"] }
 scramble-spoken = { path = "spoken" }
 serde = { version = "1", features = ["derive"] }

@@ -28,6 +28,10 @@ Load the fonts at startup with `scramble_ui::font::files()`, and set the
 components' own labels in the app's language with
 `scramble_ui::labels::set`.
 
+`scramble_ui::inbox::Inbox` keeps what other threads tell the app until it
+listens. `scramble_ui::redraw::soon()` draws the windows again from any
+thread, once the app has returned `redraw::start()` from its start.
+
 Android and touch are in [docs/ANDROID.md](docs/ANDROID.md).
 Screen readers are in [docs/SCREEN_READERS.md](docs/SCREEN_READERS.md).
 The settings dialog and following the system's look are in [docs/SETTINGS.md](docs/SETTINGS.md).
