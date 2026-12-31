@@ -33,7 +33,7 @@ scramble-update = { path = "update", optional = true }
 update = ["dep:fluent-bundle", "dep:scramble-update"]
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-scramble-system = { path = "system", features = ["links", "look"] }
+scramble-system = { path = "system", features = ["files", "links", "look"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The keyboard layout in use, from the copy in vendor/winit.

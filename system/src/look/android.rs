@@ -9,9 +9,6 @@ use jni::objects::{JObject, JValue};
 use super::Look;
 use crate::android as java;
 
-const NIGHT_MASK: i32 = 0x30;
-const NIGHT: i32 = 0x20;
-
 static LISTENING: Mutex<Vec<(usize, Sender<()>)>> = Mutex::new(Vec::new());
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -35,12 +32,11 @@ pub fn read() -> Look {
 
 fn ask(env: &mut JNIEnv, context: &JObject) -> Result<Look> {
     let config = java::configuration(env, context)?;
-    let night = env.get_field(&config, "uiMode", "I")?.i()? & NIGHT_MASK;
     let scale = env.get_field(&config, "fontScale", "F")?.f()?;
     let animator = "android/animation/ValueAnimator";
     let animations = env.call_static_method(animator, "areAnimatorsEnabled", "()Z", &[])?;
     Ok(Look {
-        dark: Some(night == NIGHT),
+        dark: Some(java::is_dark(env, context)?),
         accent: accent(env, context)?,
         text_scale: scale,
         animations: Some(animations.z()?),

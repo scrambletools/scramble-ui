@@ -4,6 +4,8 @@
 #[allow(unsafe_code)]
 pub mod android;
 pub mod atomic;
+#[cfg(feature = "files")]
+pub mod files;
 pub mod folders;
 #[cfg(all(feature = "instance", any(unix, windows)))]
 pub mod instance;
@@ -19,7 +21,7 @@ pub mod words;
 pub use folders::App;
 
 /// Runs what may wait for the system on a thread of its own.
-#[cfg(any(feature = "links", feature = "look"))]
+#[cfg(any(feature = "files", feature = "links", feature = "look"))]
 #[allow(dead_code)]
 fn apart<T: Send + 'static>(
     run: impl FnOnce() -> T + Send + 'static,
