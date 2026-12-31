@@ -139,20 +139,30 @@ pub fn dress_now(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
         "(II)V",
         &[JValue::Int(light), JValue::Int(LIGHT_BARS)],
     )?;
+    if java::sdk() == 30 {
+        // Android 11 forgets the above as soon as a flag of the window changes, and goes by these.
+        let decor = decor(env, &window)?;
+        let flags = [JValue::Int(IMMERSIVE_STICKY | light_before_11(dark))];
+        env.call_method(&decor, "setSystemUiVisibility", "(I)V", &flags)?;
+    }
     Ok(())
 }
 
 fn before_11(full: bool, dark: bool) -> i32 {
-    let mut flags = LAYOUT_FULLSCREEN | LAYOUT_HIDE_NAVIGATION;
-    flags |= if full {
+    let way = if full {
         FULLSCREEN | HIDE_NAVIGATION | IMMERSIVE_STICKY
     } else {
         LAYOUT_STABLE
     };
-    if !dark {
-        flags |= LIGHT_STATUS_BAR | LIGHT_NAVIGATION_BAR;
+    LAYOUT_FULLSCREEN | LAYOUT_HIDE_NAVIGATION | way | light_before_11(dark)
+}
+
+fn light_before_11(dark: bool) -> i32 {
+    if dark {
+        0
+    } else {
+        LIGHT_STATUS_BAR | LIGHT_NAVIGATION_BAR
     }
-    flags
 }
 
 fn kind(env: &mut JNIEnv, name: &str) -> Result<i32> {

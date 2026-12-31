@@ -101,15 +101,22 @@ hears() {
 }
 # Android has an accent color from version 12.
 colored() { [ "${ANDROID_API:-35}" -lt 31 ] || hears 'look .*accent: Some'; }
-# The insets keep clear of a camera also where the bars are away, so look at where the clock was.
-clock_colors() {
+# How many colors there are where the clock is, and the darkest one. The insets don't tell of bars that are
+# away, as they keep clear of a camera.
+clock() {
     pixels | python3 -c '
 import struct, sys
 data = sys.stdin.buffer.read()
 width, height = struct.unpack("<II", data[:8])
 start = len(data) - width * height * 4
-places = (start + 4 * (y * width + x) for y in range(40, 100) for x in range(40, 300))
-print(len({data[at:at + 3] for at in places}))'
+places = (start + 4 * (y * width + x) for y in range(10, 100) for x in range(40, 300))
+colors = {data[at:at + 3] for at in places}
+print(len(colors), min(map(sum, colors)))'
+}
+dark_clock() {
+    local colors darkest
+    read -r colors darkest <<<"$(clock)"
+    if [ "$darkest" -lt 380 ]; then echo "ok: a dark clock $1"; else fail "the clock is white on the light page $1: $colors $darkest"; fi
 }
 # A tap on the page shows as another picture, below the status bar.
 draws() {
@@ -347,18 +354,22 @@ hears 'secrets good'
 
 echo "== screen"
 held() { "$adb" shell dumpsys window windows | grep -A 30 "Window{.*$activity" | grep -c KEEP_SCREEN_ON || true; }
+dark_clock 'at first'
 act awake
 sleep 2
 [ "$(held)" -gt 0 ] || fail "the screen may go off"
+dark_clock 'while the screen stays on'
 act awake
 sleep 2
 [ "$(held)" = 0 ] || fail "the screen still stays on"
+dark_clock 'after it did'
 act full
 if [ "${ANDROID_API:-35}" -lt 31 ]; then
     hears 'insets top 0'
 else
     sleep 3
-    [ "$(clock_colors)" -le 2 ] || fail "the clock is still there"
+    read -r colors _ <<<"$(clock)"
+    [ "$colors" -le 2 ] || fail "the clock is still there"
 fi
 shot full
 listen
