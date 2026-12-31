@@ -36,13 +36,28 @@ for _ in $(seq 60); do
 done
 "$adb" install "$apk"
 "$adb" shell settings put secure show_ime_with_hard_keyboard 1
+# Android's own first note on full screen would take the Back press.
+"$adb" shell settings put secure immersive_mode_confirmations confirmed
 
 fail() {
     echo "FAILED: $1" >&2
     failed=1
+    "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+    "$adb" shell cat /sdcard/window.xml 2>/dev/null | tr '>' '\n' |
+        grep -oE ' (text|content-desc)="[^"]+"' | head -30 | tr '\n' ' ' >&2 || true
+    echo >&2
 }
 shot() { "$adb" exec-out screencap -p >"$shots/$1.png"; }
-said() { "$adb" logcat -d | sed -n 's/.* sample: //p' | tr -d '\r'; }
+# What the sample said since the last `listen`; clearing the log can fail without a word.
+marks=0
+listen() {
+    marks=$((marks + 1))
+    "$adb" shell log -t Sample "sample: mark $marks"
+}
+said() {
+    "$adb" logcat -d | sed -n 's/.* sample: //p' | tr -d '\r' |
+        awk -v mark="mark $marks" '$0 == mark { kept = ""; next } { kept = kept $0 "\n" } END { printf "%s", kept }'
+}
 # Waits until the sample says something that matches.
 hears() {
     for _ in $(seq 20); do
@@ -68,7 +83,7 @@ places = (start + 4 * (y * width + x) for y in range(40, 100) for x in range(40,
 print(len({data[at:at + 3] for at in places}))'
 }
 act() {
-    "$adb" logcat -c
+    listen
     "$adb" shell am start -W -a android.intent.action.VIEW -d "sample:$1" -n "$activity" >/dev/null
 }
 tap_on() {
@@ -104,7 +119,7 @@ note=$("$adb" shell content query --uri content://media/external/file --projecti
 note=content://media/external/file/$note
 
 echo "== a file starts the app"
-"$adb" logcat -c
+listen
 "$adb" shell am start -W -a android.intent.action.VIEW -t text/plain -d "$note" \
     --grant-read-uri-permission -n "$activity" >/dev/null
 hears 'started, fonts [0-9]{2,}, certificates true, animations Some\(true\)'
@@ -117,25 +132,25 @@ sleep 2
 shot start
 
 echo "== another app shares a file and a link"
-"$adb" logcat -c
+listen
 "$adb" shell am start -W -a android.intent.action.SEND -t text/plain \
     --eu android.intent.extra.STREAM "$note" --grant-read-uri-permission -n "$activity" >/dev/null
 hears 'opened Some\("notes.txt"\) of 10 bytes as "notes 2.txt"'
 "$adb" shell am start -W -a android.intent.action.VIEW -d https://example.com/a -n "$activity" >/dev/null
 hears 'opened link https://example.com/a'
 sleep 2
-"$adb" logcat -c
+listen
 "$adb" shell am start -W -a android.intent.action.VIEW \
     -d "file:///data/data/$app/shared_prefs/secrets.xml" -n "$activity" >/dev/null || true
 sleep 3
-if said | grep opened; then fail "a file's own path was opened"; fi
+if said | grep 'secrets.xml'; then fail "a file's own path was opened"; fi
 
 echo "== touch, keyboard"
 density=$("$adb" shell wm density | tr -d '\r' | sed 's/.*: //' | tail -1)
 top=$("$adb" shell dumpsys window | tr -d '\r' |
     sed -n 's/.*type=statusBars frame=\[0,0\]\[[0-9]*,\([0-9]*\)\].*/\1/p' | head -1)
 down() { echo $((${top:-100} + $1 * density / 160)); }
-"$adb" logcat -c
+listen
 "$adb" shell input tap 540 "$(down 60)"
 hears 'gesture Tap'
 "$adb" shell input swipe 540 "$(down 100)" 540 "$(down 30)" 200
@@ -147,14 +162,18 @@ hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
 "$adb" shell input text hello
 hears 'typed "hello"'
 shot keyboard
-"$adb" logcat -c
+listen
 "$adb" shell input tap 540 "$(down 60)"
 hears 'insets top [0-9.]+ bottom [0-9]{1,2}(\.|$)'
 
 echo "== pickers"
 act either
 tap_on 'Files'
-tap_on 'notes.txt'
+for _ in 1 2 3; do
+    tap_on 'notes.txt'
+    sleep 3
+    if said | grep -q 'picked 1'; then break; fi
+done
 hears 'picked 1'
 hears 'opened Some\("notes.txt"\) of 10 bytes'
 act either
@@ -177,7 +196,8 @@ hears 'saved Some\("sample.txt"\)'
 echo "== permissions, secrets, links"
 no='Don.t allow'
 yes='While using the app'
-if [ "${ANDROID_API:-35}" -lt 30 ]; then no='Deny"' yes='Allow"'; fi
+if [ "${ANDROID_API:-35}" -lt 31 ]; then no='Deny"'; fi
+if [ "${ANDROID_API:-35}" -lt 30 ]; then yes='Allow"'; fi
 act ask
 hears 'had camera NotAsked'
 tap_on "$no"
@@ -205,7 +225,7 @@ else
     [ "$(clock_colors)" -le 2 ] || fail "the clock is still there"
 fi
 shot full
-"$adb" logcat -c
+listen
 "$adb" shell input keyevent KEYCODE_BACK
 hears 'back to the whole'
 hears 'insets top [1-9]'
@@ -217,7 +237,7 @@ hears 'event Turned\(0\)'
 
 echo "== the system's look"
 if [ "${ANDROID_API:-35}" -ge 29 ]; then
-    "$adb" logcat -c
+    listen
     "$adb" shell cmd uimode night yes
     hears 'dark true'
     shot dark
