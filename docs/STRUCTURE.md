@@ -21,7 +21,7 @@ What `scramble-system` has is described in SYSTEM.md, and `scramble-control` in 
 - Light or dark, accent color, text size and animations, in plain values that `scramble-ui` turns into colors
 - Choosing and loading languages; the texts stay in the app
 - Keeping the screen on, insets, and the app being opened, turned or left
-- One running copy, files handed to it, signals, the tray, starting at login, being the default app
+- One running copy, files handed to it, signals, the tray, being the default app
 - The app's folders, whole-file writes, one-file settings
 
 It never draws and never names an iced type, so an app with a Kotlin or Swift shell uses the same crate from its Rust core. Each of these is a Cargo feature that is off until an app asks for it.

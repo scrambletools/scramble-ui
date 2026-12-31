@@ -25,6 +25,8 @@ pub mod process;
 pub mod sandbox;
 #[cfg(feature = "secrets")]
 pub mod secrets;
+#[cfg(feature = "settings")]
+pub mod settings;
 #[cfg(feature = "tray")]
 pub mod tray;
 #[cfg(feature = "words")]

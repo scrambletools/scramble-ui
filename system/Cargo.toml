@@ -32,6 +32,8 @@ permissions = ["java", "dep:block2", "dep:futures-channel", "dep:objc2-av-founda
 process = ["dep:signal-hook", "windows-sys/Win32_System_Console"]
 # Passwords and keys in the system's own store, see `secrets`.
 secrets = ["java", "dep:apple-native-keyring-store", "dep:keyring", "dep:keyring-core"]
+# Settings in one TOML file, see `settings`.
+settings = ["dep:serde", "dep:toml"]
 # An icon in the system tray or a Mac's menu bar, see `tray`.
 tray = ["dep:dispatch2", "dep:ksni", "dep:objc2-app-kit", "dep:tray-icon", "dep:zbus", "windows-sys/Win32_System_Threading"]
 # An app's texts in the person's language, see `words`.
@@ -43,7 +45,9 @@ java = ["dep:jni", "dep:libc"]
 fluent-syntax = { version = "0.12", optional = true }
 futures-channel = { version = "0.3", default-features = false, features = ["std"], optional = true }
 i18n-embed = { version = "0.16", default-features = false, features = ["fluent-system", "rust-embed"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
 sys-locale = { version = "0.3", optional = true }
+toml = { version = "1", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 signal-hook = { version = "0.3", optional = true }

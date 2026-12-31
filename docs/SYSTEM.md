@@ -28,6 +28,7 @@ A build that is not for release uses `sample-dev`, so it never touches the insta
 | `permissions` | `permissions` | Whether the app may use the camera, the microphone and notifications, and the system's question |
 | `secrets` | `secrets` | Passwords and keys, encrypted in the system's own store |
 | `awake` | `awake` | Keeps the screen or the computer from going to sleep |
+| `settings` | `settings` | The app's settings in one TOML file that lists them all |
 | `default_app` | `default-app` | Asks to be the app that opens its files, and tells how many it opens |
 | `process` | `process` | The signals that end a program, and a Windows program's terminal |
 | `android` | `java` | The way to Java, on Android only. The features that need it turn it on |
@@ -202,6 +203,19 @@ match opener.ask().await {
 ```
 
 Linux changes it at once, a Mac asks the person about each type, and Windows shows its page for it. `opener.share()` tells how many types open with the app now. `opener.take_over("com.old.name")` keeps what the person chose for the app under an older name.
+
+## Settings
+
+```rust
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+struct Settings { dark: bool, #[serde(with = "settings::home_path")] pictures: PathBuf }
+
+let chosen: Settings = settings::load_or_create(&APP.config_file()?, None)?;
+settings::save(&path, &chosen)?;
+```
+
+A file that lacks a setting is written again with all of them, and one that lists them all is left as it is. `load_changed` gives a new setting its value from older ones. `set_aside` keeps a file that can't be read before a new one is saved over it.
 
 ## The program
 
