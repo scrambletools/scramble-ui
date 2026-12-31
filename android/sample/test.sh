@@ -406,6 +406,8 @@ for graphics in vulkan gl; do
     listen
     "$adb" shell am start -W -n "$activity" >/dev/null
     hears "graphics $graphics"
+    hears 'drawing: Selected: '
+    said | grep 'drawing: ' | cut -c1-900
     hears 'insets top [1-9]'
     sleep 2
     for way in 1 0; do
