@@ -111,7 +111,8 @@ Apps that play or record media also use scramble-media, whose
   `File::copy_to` makes a copy; call it off the interface's thread and
   remove the copy later. `File::size` tells a file that is too large before
   anything reads it. `File::save_png` reads a HEIC or AVIF picture with
-  Android's own decoders and writes it as a PNG.
+  Android's own decoders and writes it as a PNG; Android 11 and older leave
+  out a crop that the file asks for.
 - Files chosen when nobody waits any more come as `Event::Opened`: Android
   may end an app behind its picker and start it again with the answer.
 - Back comes as the key `BrowserBack`. Where there is nothing left to

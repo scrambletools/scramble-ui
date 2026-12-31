@@ -38,7 +38,21 @@ done
 "$adb" shell settings put secure show_ime_with_hard_keyboard 1
 # Android's own first note on full screen would take the Back press.
 "$adb" shell settings put secure immersive_mode_confirmations confirmed
+# After a touch by two fingers, Google's keyboard opens a lesson on the stylus over the app.
+for table in global secure; do
+    "$adb" shell settings put $table stylus_handwriting_enabled 0
+done
 
+# Android at times gives no picture at first.
+pixels() {
+    for _ in 1 2 3 4 5; do
+        "$adb" exec-out screencap >"$shots/pixels" || true
+        [ "$(wc -c <"$shots/pixels")" -gt 1000 ] && break
+        sleep 1
+    done
+    cat "$shots/pixels"
+    rm "$shots/pixels"
+}
 fail() {
     echo "FAILED: $1" >&2
     failed=1
@@ -47,7 +61,7 @@ fail() {
         grep -oE ' (text|content-desc)="[^"]+"|enabled="false"|selected="true"|bounds="[^"]*"' | grep -B1 -A3 -E '^ (text|content)' |
         grep -v '^--' | head -90 | tr '\n' ' ' >&2 || true
     echo >&2
-    "$adb" exec-out screencap | python3 -c '
+    pixels | python3 -c '
 import base64, struct, sys, zlib
 data = sys.stdin.buffer.read()
 width, height = struct.unpack("<II", data[:8])
@@ -88,7 +102,7 @@ hears() {
 colored() { [ "${ANDROID_API:-35}" -lt 31 ] || hears 'accent Some'; }
 # The insets keep clear of a camera also where the bars are away, so look at where the clock was.
 clock_colors() {
-    "$adb" exec-out screencap | python3 -c '
+    pixels | python3 -c '
 import struct, sys
 data = sys.stdin.buffer.read()
 width, height = struct.unpack("<II", data[:8])
@@ -109,7 +123,7 @@ draws() {
     fail "nothing is drawn $1"
 }
 middle() {
-    "$adb" exec-out screencap | python3 -c '
+    pixels | python3 -c '
 import struct, sys, zlib
 data = sys.stdin.buffer.read()
 width, height = struct.unpack("<II", data[:8])
@@ -180,7 +194,7 @@ listed() {
     echo "content://media/external/file/$id"
 }
 note=$(listed notes.txt text/plain 10)
-picture=$(listed two.heic image/heic 451)
+picture=$(listed two.heic image/heic 425)
 [ "${note##*/}" ] && [ "${picture##*/}" ] || fail "the test files are not in the phone's library"
 
 echo "== a file starts the app"
@@ -212,8 +226,8 @@ if said | grep 'secrets.xml'; then fail "a file's own path was opened"; fi
 
 "$adb" shell am start -W -a android.intent.action.VIEW -t image/heic -d "$picture" \
     --grant-read-uri-permission -n "$activity" >/dev/null
-hears 'opened Some\("two.heic"\) of 451 bytes as "two.heic"'
-hears 'picture 64 by 48 as "two.png"'
+hears 'opened Some\("two.heic"\) of 425 bytes as "two.heic"'
+hears 'picture 128 by 64 as "two.png"'
 
 echo "== touch, keyboard"
 density=$("$adb" shell wm density | tr -d '\r' | sed 's/.*: //' | tail -1)
