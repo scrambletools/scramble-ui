@@ -38,9 +38,9 @@ Apps that play or record media also use scramble-media, whose
    android-activity = { git = "https://github.com/Santuzius/android-activity", tag = "iced_android-v0.1.2" }
    ```
 
-   An app with its own copy of winit needs this copy's change to
-   `src/platform_impl/android/mod.rs` if it does anything while another
-   app shows.
+   An app with its own copy of winit needs this copy's
+   `src/platform_impl/android/mod.rs` and `src/platform/android.rs`, or it
+   does not build for Android.
 
 2. **The library.** Android loads the app as a `cdylib`. An app whose code
    is a program can build it as an example with
@@ -109,12 +109,16 @@ Apps that play or record media also use scramble-media, whose
 - A file's address is `content://`, not a path. `File::open` reads it, and
   scramble-media plays `File::path()`. For code that needs a path,
   `File::copy_to` makes a copy; call it off the interface's thread and
-  remove the copy later. `File::size` tells a file that is too large before
-  anything reads it. `File::save_png` reads a HEIC or AVIF picture with
+  remove the copy later. Some apps give a name without an extension; the copy
+  gets the one of `File::media_type`. `File::size` tells a file that is too
+  large before anything reads it. `File::save_png` reads a HEIC or AVIF picture with
   Android's own decoders and writes it as a PNG; Android 11 and older leave
   out a crop that the file asks for.
 - Files chosen when nobody waits any more come as `Event::Opened`: Android
   may end an app behind its picker and start it again with the answer.
+- `mobile::Field` around a text field tells the keyboard what it is for:
+  `Field::new(input).enter(Enter::Search)` shows Search on its Enter key, and
+  `typing(Typing::Email)` has @ at hand. Elsewhere it changes nothing.
 - Back comes as the key `BrowserBack`. Where there is nothing left to
   close, call `mobile::move_to_background()`.
 - Call `mobile::dress` after each update. Only changes reach the system.
@@ -127,6 +131,9 @@ Apps that play or record media also use scramble-media, whose
 - `Gestures` also has the pinches of a trackpad. `scramble_ui::pinch::area`
   is for a page that otherwise works as usual. Both tell how far two fingers
   resize, turn and move in one step.
+- A scrollable goes on after a finger leaves it, and `Gestures` does the same
+  for what it holds. It keeps the fingers it follows to itself, so the two
+  never add up. A list needs no `Gestures` only to go on.
 - With scramble-media, after `start`:
 
   ```rust
