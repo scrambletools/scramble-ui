@@ -179,3 +179,31 @@ fn a_thing_keeps_its_id_when_it_moves_or_changes_its_words() {
     assert_eq!(after.said[2].id, before.said[1].id);
     assert_eq!(next, 3);
 }
+
+#[test]
+fn settings_are_called_what_their_titles_say() {
+    use scramble_ui::settings::{Amount, slider_row, switch_row};
+    let row = switch_row("Animations", "Things slide in", true, |_| ());
+    assert_eq!(
+        told(row),
+        [
+            is(Role::Text, "Animations"),
+            is(Role::Text, "Things slide in"),
+            is(Role::Switch, "Animations"),
+        ]
+    );
+    let amount = Amount {
+        title: "Corners".into(),
+        note: String::new(),
+        shown: "8 px".into(),
+        value: 8.0,
+        range: 0.0..=32.0,
+        step: 1.0,
+    };
+    let said = hear(slider_row(amount, |_| (), ())).said.pop();
+    let said = said.expect("a slider");
+    assert_eq!(
+        (said.role, said.label.as_str(), said.value.as_str()),
+        (Role::Slider, "Corners", "8 px")
+    );
+}

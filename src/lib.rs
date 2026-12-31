@@ -11,6 +11,8 @@ pub mod dir;
 pub mod dropdown;
 pub mod enter;
 pub mod field;
+#[cfg(not(target_family = "wasm"))]
+pub mod following;
 pub mod font;
 pub mod icon;
 pub mod input;
@@ -26,6 +28,7 @@ pub mod popover;
 pub mod probe;
 pub mod resize;
 pub mod scheme;
+pub mod settings;
 pub mod smooth;
 pub mod source_editor;
 pub mod style;

@@ -295,6 +295,8 @@ pub fn connected<'a, Message: Clone + 'a>(
     connected_with_tips(buttons.into_iter().map(|button| (button, None)).collect())
 }
 
+pub(crate) const CONNECTED_GAP: f32 = 2.0;
+
 /// A connected button group where each button has its own tooltip.
 pub fn connected_with_tips<'a, Message: Clone + 'a>(
     buttons: Vec<(Button<'a, Message>, Option<text::Fragment<'a>>)>,
@@ -321,7 +323,7 @@ pub fn connected_with_tips<'a, Message: Clone + 'a>(
                 None => button.into(),
             }
         });
-    crate::dir::wrapping(buttons, 2.0)
+    crate::dir::wrapping(buttons, CONNECTED_GAP)
 }
 
 /// A plain tooltip below `content`.

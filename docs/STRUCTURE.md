@@ -4,7 +4,7 @@ An app keeps what only it does. Whatever a second app needs moves into one of th
 
 | Crate | Repository | Holds |
 | --- | --- | --- |
-| `scramble-ui` | scramble-ui | Everything drawn: theme, widgets, settings rows, the assistant panel, touch gestures, a Mac's title bar, and what a screen reader says and presses. It also holds the patched iced, winit, cryoglyph, smithay-clipboard and accesskit_android. |
+| `scramble-ui` | scramble-ui | Everything drawn: the theme and following the system's look, widgets, the settings dialog, the assistant panel, touch gestures, a Mac's title bar, and what a screen reader says and presses. It also holds the patched iced, winit, cryoglyph, smithay-clipboard and accesskit_android. |
 | `scramble-system` | scramble-ui, `system/` | What an app asks of the system, with no iced in it. The list is below. |
 | `scramble-control` | scramble-ui, `control/` | The control channel, `--mcp`, asking the person before another program acts, and talking to language models. It draws nothing: the prompts and the panel are in `scramble-ui`. |
 | `scramble-update` | scramble-ui, `update/` | Updates. |
