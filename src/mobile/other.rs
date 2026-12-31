@@ -19,6 +19,13 @@ pub fn open(address: &str, write: bool) -> std::io::Result<std::fs::File> {
     }
 }
 
+pub fn save_png(_address: &str, _to: &std::path::Path) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        NOT_HERE,
+    ))
+}
+
 /// The system's fonts, for the text the app's own lack. Give them to iced as it starts.
 pub fn fonts() -> Vec<Cow<'static, [u8]>> {
     Vec::new()

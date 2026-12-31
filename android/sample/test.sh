@@ -163,17 +163,25 @@ tap_on() {
 }
 
 "$adb" shell 'echo -n "ten bytes." >/sdcard/Download/notes.txt'
+"$adb" push "$(dirname "$0")/two.heic" /sdcard/Download/two.heic >/dev/null
 if [ "${ANDROID_API:-35}" -ge 29 ]; then
     "$adb" shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
-else
-    "$adb" shell content insert --uri content://media/external/file \
-        --bind _data:s:/storage/emulated/0/Download/notes.txt --bind _display_name:s:notes.txt \
-        --bind title:s:notes --bind mime_type:s:text/plain --bind _size:i:10
 fi
-note=$("$adb" shell content query --uri content://media/external/file --projection _id \
-    --where "_display_name=\'notes.txt\'" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
-[ -n "$note" ] || fail "the test file is not in the phone's library"
-note=content://media/external/file/$note
+# The address of a file in Download, by its name, media type and size.
+listed() {
+    local id
+    if [ "${ANDROID_API:-35}" -lt 29 ]; then
+        "$adb" shell content insert --uri content://media/external/file \
+            --bind "_data:s:/storage/emulated/0/Download/$1" --bind "_display_name:s:$1" \
+            --bind "title:s:${1%.*}" --bind "mime_type:s:$2" --bind "_size:i:$3"
+    fi
+    id=$("$adb" shell content query --uri content://media/external/file --projection _id \
+        --where "_display_name=\\'$1\\'" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
+    echo "content://media/external/file/$id"
+}
+note=$(listed notes.txt text/plain 10)
+picture=$(listed two.heic image/heic 451)
+[ "${note##*/}" ] && [ "${picture##*/}" ] || fail "the test files are not in the phone's library"
 
 echo "== a file starts the app"
 listen
@@ -201,6 +209,11 @@ listen
     -d "file:///data/data/$app/shared_prefs/secrets.xml" -n "$activity" >/dev/null || true
 sleep 3
 if said | grep 'secrets.xml'; then fail "a file's own path was opened"; fi
+
+"$adb" shell am start -W -a android.intent.action.VIEW -t image/heic -d "$picture" \
+    --grant-read-uri-permission -n "$activity" >/dev/null
+hears 'opened Some\("two.heic"\) of 451 bytes as "two.heic"'
+hears 'picture 64 by 48 as "two.png"'
 
 echo "== touch, keyboard"
 density=$("$adb" shell wm density | tr -d '\r' | sed 's/.*: //' | tail -1)
