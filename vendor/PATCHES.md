@@ -158,6 +158,8 @@ without half floats in hardware.
 - `src/shader/blit.wgsl`: it works out its corners as the other shaders do.
   The emulator's OpenGL refused the struct of one field it had, and drew
   nothing from its table of corners.
+- `src/triangle.rs`: canvas shapes are resolved whole. OpenGL copied only
+  what the last clip let through, so a shape that moved left pieces behind.
 - `Cargo.toml`: text is drawn by the copy of cryoglyph below.
 - `src/window/compositor.rs`: on Wayland, unless `ICED_PRESENT_MODE`
   says otherwise, the surface presents in mailbox mode when it can. The

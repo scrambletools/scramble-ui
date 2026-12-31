@@ -93,6 +93,35 @@ diff -ruN a/src/triangle/msaa.rs b/src/triangle/msaa.rs
                  )),
              });
  
+@@ -156,6 +160,12 @@
+         targets.as_ref().unwrap().clone()
+     }
+ 
++    pub fn size(&self) -> Size<u32> {
++        let targets = self.targets.read().expect("Read MSAA targets");
++
++        targets.as_ref().unwrap().size
++    }
++
+     pub fn render_pass<'a>(
+         &self,
+         encoder: &'a mut wgpu::CommandEncoder,
+diff -ruN a/src/triangle.rs b/src/triangle.rs
+--- a/src/triangle.rs
++++ b/src/triangle.rs
+@@ -326,6 +326,12 @@
+                 &mut render_pass,
+             );
+         }
++
++        // OpenGL resolves no more than the last scissor lets through.
++        if let Some((_state, pipeline)) = &msaa {
++            let size = pipeline.size();
++            render_pass.set_scissor_rect(0, 0, size.width, size.height);
++        }
+     }
+ 
+     if let Some((state, pipeline)) = msaa {
 diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
 --- a/src/window/compositor.rs
 +++ b/src/window/compositor.rs
