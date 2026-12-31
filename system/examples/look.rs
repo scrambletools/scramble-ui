@@ -5,9 +5,11 @@ fn main() {
     wait();
 }
 
+/// AppKit follows the accent color only in an app that runs.
 #[cfg(target_os = "macos")]
 fn wait() {
-    objc2_foundation::NSRunLoop::mainRunLoop().run();
+    let main = objc2::MainThreadMarker::new().unwrap();
+    objc2_app_kit::NSApplication::sharedApplication(main).run();
 }
 
 #[cfg(not(target_os = "macos"))]

@@ -98,8 +98,16 @@ if windows:
         write(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", light)
         tell("ImmersiveColorSet")
         sees("light" if light else "dark", lambda line: f"dark: Some({'false' if light else 'true'})" in line)
+    def animates():
+        on = ctypes.c_int(-1)
+        user.SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0)
+        return on.value
+
     for on in [1, 0, 1]:
-        print("set:", user.SystemParametersInfoW(0x1043, 0, on, 3))
+        before = animates()
+        effects = user.SystemParametersInfoW(0x103F, 0, 1, 3)
+        done = user.SystemParametersInfoW(0x1043, 0, on, 3)
+        print("animations:", before, effects, done, animates(), ctypes.get_last_error(), flush=True)
         sees(f"animations {on}", lambda line: f"animations: Some({'true' if on else 'false'})" in line)
 
     script = os.path.join(work, "told.py")
@@ -138,7 +146,9 @@ $.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObjectUserIn
         post("AppleColorPreferencesChangedNotification")
         sees(f"accent color {number}", lambda line: accent(line) != before)
 
-    app = os.path.join(work, "Told.app")
+    apps = os.path.expanduser("~/Applications")
+    os.makedirs(apps, exist_ok=True)
+    app = os.path.join(apps, "ScrambleTold.app")
     part = opened + ".part"
     script = f'''on tell_it(what)
   set file_ to open for access POSIX file "{part}" with write permission
@@ -162,6 +172,8 @@ end open'''
         run("plutil", *words, about)
     run("codesign", "--force", "--sign", "-", app)
     run("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", "-f", app)
+    print(run("plutil", "-p", about))
+    time.sleep(5)
     opens("a link", "link", "scramble-test:a?b=c&d=%20e", "scramble-test:a?b=c&d=%20e")
     note = os.path.join(work, "a b.scrambletest")
     open(note, "w").close()
