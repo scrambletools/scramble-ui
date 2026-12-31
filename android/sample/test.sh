@@ -360,7 +360,7 @@ fi
 
 echo "== a screen reader"
 ask_reader() { "$adb" shell "am broadcast -a tools.scramble.sample.READ $1" >/dev/null; }
-touches() { "$adb" emu event mouse "$1" "$2" 0 1 >/dev/null; sleep "$3"; "$adb" emu event mouse "$1" "$2" 0 0 >/dev/null; }
+touches() { [ "$#" = 3 ] || { fail "there is no spot to touch"; return; }; "$adb" emu event mouse "$1" "$2" 0 1 >/dev/null; sleep "$3"; "$adb" emu event mouse "$1" "$2" 0 0 >/dev/null; }
 listen
 "$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
 "$adb" shell settings put secure accessibility_enabled 1

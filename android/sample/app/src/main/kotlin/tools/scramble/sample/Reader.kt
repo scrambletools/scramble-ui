@@ -11,6 +11,7 @@ import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 
 /** A screen reader that says in Android's log what it finds, for test.sh to read. */
 class Reader : AccessibilityService() {
@@ -44,7 +45,7 @@ class Reader : AccessibilityService() {
     private fun read(node: AccessibilityNodeInfo, wanted: String?, press: Boolean) {
         val name = name(node)
         if (wanted == null) {
-            val clickable = if (node.isClickable) " clickable" else ""
+            val clickable = if (AccessibilityAction.ACTION_CLICK in node.actionList) " clickable" else ""
             val editable = if (node.isEditable) " editable" else ""
             say("reads " + name + ", " + node.className + clickable + editable)
         } else if (wanted.equals(name)) {
