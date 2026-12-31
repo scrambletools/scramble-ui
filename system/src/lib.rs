@@ -17,6 +17,8 @@ pub mod instance;
 pub mod links;
 #[cfg(feature = "look")]
 pub mod look;
+#[cfg(feature = "menu-bar")]
+pub mod menu_bar;
 pub mod package;
 #[cfg(feature = "permissions")]
 pub mod permissions;

@@ -25,6 +25,7 @@ A build that is not for release uses `sample-dev`, so it never touches the insta
 | `links` | `links` | Opens a link, a file or a folder in the app the person has for it, or shows a file in its folder |
 | `files` | `files` | Asks for files, a folder or where to save, and hands over what other apps open with this one |
 | `tray` | `tray` | An icon in the system tray or a Mac's menu bar, with a menu |
+| `menu_bar` | `menu-bar` | A Mac's menu bar |
 | `permissions` | `permissions` | Whether the app may use the camera, the microphone and notifications, and the system's question |
 | `secrets` | `secrets` | Passwords and keys, encrypted in the system's own store |
 | `awake` | `awake` | Keeps the screen or the computer from going to sleep |
@@ -33,7 +34,7 @@ A build that is not for release uses `sample-dev`, so it never touches the insta
 | `process` | `process` | The signals that end a program, and a Windows program's terminal |
 | `android` | `java` | The way to Java, on Android only. The features that need it turn it on |
 
-`scramble-ui` turns on `files`, `look` and `links`. An app that wants more names `scramble-system` itself, at the same commit, with the features it wants.
+`scramble-ui` turns on `files`, `look`, `links` and `menu-bar`. An app that wants more names `scramble-system` itself, at the same commit, with the features it wants.
 
 ## Folders
 
@@ -154,6 +155,27 @@ let mut tray = Tray::show(icon, |chosen| match chosen {
 ```
 
 `tray.change(icon)` shows another picture or menu, and the icon goes when `tray` is dropped. On Linux it shows once a panel that has a tray runs, and some desktops have none: `tray::available()` tells. Linux takes `theme_icon` over the pictures, and a Mac `symbol`. A click on the icon is `Chosen::Icon`, but a Mac opens the menu instead if there is one. The app needs no window, though on a Mac its main thread must run a loop, as iced's does.
+
+## A Mac's menu bar
+
+```rust
+use scramble_ui::menu_bar::{self, Choice, Item, Key, Kind, Menu, System};
+
+menu_bar::show(&[
+    Menu::new("sample", vec![
+        Item::About("About sample".into(), about),
+        Choice::new("quit", "Quit sample").key(Key::command('q')).into(),
+    ]),
+    Menu::new("Edit", vec![Item::System(System::Copy, "Copy".into())]),
+    Menu::new("Window", vec![Item::System(System::Minimize, "Minimize".into())]).kind(Kind::Window),
+]);
+```
+
+Call `show` with all the menus before the app's loop starts, and again after anything in them may have changed: a check mark, an item that is off, the language, a list of files. Only what differs reaches the system, so it can follow each update. `scramble_ui::menu_bar::chosen()` is the subscription that tells the ID of what the person chooses, and `menu_bar::key` turns a key of iced's into an item's. An app without iced uses `scramble_system::menu_bar::on_chosen`.
+
+An item's key never reaches the window. Give an item no key without Command that also types or moves in a text field. `System`'s Cut, Copy, Paste and Select All act on the field with the focus. The calls do nothing on other systems.
+
+`scramble_ui::title_bar` is for a window that draws behind a transparent title bar: `height` says how much of it the bar covers, and `double_clicked` does what the person has a double click do.
 
 ## Permissions
 

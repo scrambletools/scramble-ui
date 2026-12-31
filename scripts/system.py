@@ -352,6 +352,43 @@ end tell'''
         waits("its app ends", lambda: tray.poll() is not None)
         tray.kill()
 
+    menus, chosen = start("menu_bar")
+
+    def main_menu(do):
+        lines = f'''tell app "System Events" to tell (first process whose unix id is {menus.pid})
+set frontmost to true
+tell menu bar 1
+{do}
+end tell
+end tell'''
+        done = subprocess.run(["osascript", "-e", lines], capture_output=True, text=True, timeout=30)
+        return done.stdout.strip() or (print(done.stderr.strip(), flush=True) if done.returncode else "done")
+
+    def said_of(menu, item):
+        what = f'menu item "{item}" of menu 1 of menu bar item "{menu}"'
+        parts = ", ".join(f'(value of attribute "AXMenuItem{part}" of {what}) as text' for part in ("CmdChar", "CmdModifiers", "MarkChar"))
+        return main_menu(f"return {{enabled of {what}, {parts}}}")
+
+    waits("the menus", lambda: (main_menu("return name of menu bar items") or "").endswith(", File, View, Window, Help"))
+    waits("an item's key", lambda: said_of("File", "Open") == "true, O, 1, missing value")
+    waits("an item that is off", lambda: (said_of("File", "Off") or "").startswith("false, "))
+    waits("the system's item", lambda: said_of("Window", "Minimize") and main_menu('return name of menu items of menu 1 of menu bar item "Window"'))
+    waits("only its own items in View", lambda: main_menu('return name of menu items of menu 1 of menu bar item "View"') == "Log")
+    run("osascript", "-e", f'tell app "System Events"\nset frontmost of (first process whose unix id is {menus.pid}) to true\ndelay 1\nkeystroke "o" using {{command down, shift down}}\nend tell')
+    waits("a key chooses its item", lambda: chosen[1:] == ["open\n"])
+    waits("other words", lambda: (main_menu("return name of menu bar items") or "").endswith(", Files, View, Window, Help"))
+    waits("an item that is on now", lambda: (said_of("Files", "Off") or "").startswith("true, "))
+    waits("a check mark", lambda: (said_of("Files", "Checked") or "").endswith("✓"))
+    waits("another file", lambda: main_menu('return name of menu items of menu 1 of menu item "Recent" of menu 1 of menu bar item "Files"') == "a & b, c")
+    main_menu('click menu item "c" of menu 1 of menu item "Recent" of menu 1 of menu bar item "Files"')
+    waits("a file", lambda: chosen[2:] == ["recent:/c\n"])
+    main_menu('click menu item "About Sample" of menu 1 of menu bar item 2')
+    about = f'tell app "System Events" to tell (first process whose unix id is {menus.pid}) to return value of static texts of window 1'
+    waits("about the app", lambda: "4.5.6" in (text := run("osascript", "-e", about)) and text)
+    run("osascript", "-e", f'tell app "System Events"\nset frontmost of (first process whose unix id is {menus.pid}) to true\ndelay 1\nkeystroke "q" using command down\nend tell')
+    waits("the app's own item to quit", lambda: menus.poll() == 0 and chosen[-1] == "end\n")
+    menus.kill()
+
     stays_on(["pmset", "-g", "assertions"])
     shows("a folder", lambda: run("osascript", "-e", 'tell app "Finder" to get POSIX path of (target of front window as alias)'))
 

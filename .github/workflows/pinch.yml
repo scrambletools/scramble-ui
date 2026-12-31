@@ -1,9 +1,9 @@
-name: Trackpads
+name: Trackpads and Mac windows
 
 on:
   push:
     branches: [main]
-    paths: ["src/pinch.rs", "examples/pinch.rs", "scripts/pinch.*", "vendor/iced_winit/**", "vendor/winit/**", ".github/workflows/pinch.yml", "Cargo.toml"]
+    paths: ["src/pinch.rs", "src/title_bar.rs", "src/menu_bar.rs", "examples/pinch.rs", "examples/title_bar.rs", "scripts/pinch.*", "scripts/title_bar.py", "vendor/iced_winit/**", "vendor/winit/**", ".github/workflows/pinch.yml", "Cargo.toml"]
   workflow_dispatch:
 
 permissions:
@@ -44,5 +44,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       - run: rustup target add aarch64-apple-ios
-      - run: cargo clippy --lib --example pinch
+      - run: cargo clippy --lib --example pinch --example title_bar
+      - run: cargo build --example title_bar
+      - run: python3 scripts/title_bar.py target/debug/examples/title_bar
+        timeout-minutes: 5
       - run: cargo clippy --lib --target aarch64-apple-ios

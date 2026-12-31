@@ -26,6 +26,8 @@ instance = ["dep:interprocess"]
 links = ["java", "dep:ashpd", "dep:block2", "dep:dispatch2", "dep:futures-channel", "dep:objc2-app-kit", "dep:objc2-ui-kit", "windows-sys/Win32_System_Com", "windows-sys/Win32_UI_Shell_Common"]
 # Light or dark, the accent color, the size of text and animations, see `look`.
 look = ["java", "dep:ashpd", "dep:dispatch2", "dep:futures-channel", "dep:futures-util", "dep:objc2-app-kit", "dep:objc2-ui-kit", "dep:windows", "windows-sys/Win32_Security", "windows-sys/Win32_System_Registry", "windows-sys/Win32_System_Threading"]
+# A Mac's menu bar, see `menu_bar`.
+menu-bar = ["dep:objc2-app-kit"]
 # The camera, the microphone and notifications, see `permissions`.
 permissions = ["java", "dep:block2", "dep:futures-channel", "dep:objc2-av-foundation", "dep:objc2-user-notifications"]
 # The signals that end a program, and a Windows program's terminal, see `process`.
@@ -70,12 +72,12 @@ block2 = { version = "0.6", optional = true }
 dispatch2 = { version = "0.3", default-features = false, features = ["std", "objc2"], optional = true }
 objc2 = "0.6"
 objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "AVCaptureDevice", "AVMediaFormat", "block2"], optional = true }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSEnumerator", "NSError", "NSFileManager", "NSItemProvider", "NSNotification", "NSPathUtilities", "NSProcessInfo", "NSString", "NSURL", "NSUserDefaults"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSEnumerator", "NSError", "NSFileManager", "NSItemProvider", "NSNotification", "NSPathUtilities", "NSProcessInfo", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "UNNotificationSettings", "UNUserNotificationCenter", "block2"], optional = true }
 objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTCoreTypes", "UTType"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSApplication", "NSBitmapImageRep", "NSButton", "NSCell", "NSColor", "NSColorSpace", "NSControl", "NSGraphics", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWindow", "NSWorkspace", "block2", "objc2-core-foundation", "objc2-uniform-type-identifiers"], optional = true }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSApplication", "NSBitmapImageRep", "NSButton", "NSCell", "NSColor", "NSColorSpace", "NSControl", "NSEvent", "NSGraphics", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWindow", "NSWorkspace", "block2", "objc2-core-foundation", "objc2-uniform-type-identifiers"], optional = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 apple-native-keyring-store = { version = "1", features = ["protected"], optional = true }
@@ -117,6 +119,10 @@ required-features = ["default-app"]
 [[example]]
 name = "look"
 required-features = ["look"]
+
+[[example]]
+name = "menu_bar"
+required-features = ["menu-bar"]
 
 [[example]]
 name = "open"

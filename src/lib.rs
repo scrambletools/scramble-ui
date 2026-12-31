@@ -16,6 +16,8 @@ pub mod icon;
 pub mod input;
 pub mod labels;
 #[cfg(not(target_family = "wasm"))]
+pub mod menu_bar;
+#[cfg(not(target_family = "wasm"))]
 pub mod mobile;
 pub mod motion;
 pub mod omarchy;
@@ -27,6 +29,7 @@ pub mod scheme;
 pub mod smooth;
 pub mod source_editor;
 pub mod style;
+pub mod title_bar;
 pub mod touch;
 #[cfg(feature = "update")]
 pub mod update;

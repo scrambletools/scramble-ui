@@ -33,7 +33,7 @@ scramble-update = { path = "update", optional = true }
 update = ["dep:fluent-bundle", "dep:scramble-update"]
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-scramble-system = { path = "system", features = ["files", "links", "look"] }
+scramble-system = { path = "system", features = ["files", "links", "look", "menu-bar"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The keyboard layout in use, from the copy in vendor/winit.
@@ -48,6 +48,11 @@ memmap2 = "0.9"
 scramble-system = { path = "system", features = ["awake", "permissions"] }
 unicode-segmentation = "1"
 winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSResponder", "NSView", "NSWindow", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSGeometry", "NSString", "NSUserDefaults", "objc2-core-foundation"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse"] }
