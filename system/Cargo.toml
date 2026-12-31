@@ -1,0 +1,36 @@
+[package]
+name = "scramble-system"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+description = "What an app asks of the system it runs on, with nothing drawn"
+repository = "https://github.com/scrambletools/scramble-ui"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[features]
+# One running copy of an app, see `instance`.
+instance = ["dep:interprocess"]
+# An app's texts in the person's language, see `words`.
+words = ["dep:fluent-syntax", "dep:i18n-embed", "dep:sys-locale"]
+
+[dependencies]
+fluent-syntax = { version = "0.12", optional = true }
+i18n-embed = { version = "0.16", default-features = false, features = ["fluent-system", "rust-embed"], optional = true }
+sys-locale = { version = "0.3", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSError", "NSFileManager", "NSPathUtilities", "NSString", "NSURL"] }
+
+[target.'cfg(windows)'.dependencies]
+interprocess = { version = "2", optional = true }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_Packaging_Appx", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile = "3"
