@@ -234,6 +234,25 @@ pub fn window_event(
                 }))
             }
         },
+        // PINCH: each step is a scroll by next to nothing, as scramble-ui's `pinch` reads it.
+        WindowEvent::PinchGesture { delta, phase, .. } => {
+            use winit::event::TouchPhase;
+
+            const STEP: f32 = 1.0 / (1u128 << 100) as f32;
+
+            matches!(phase, TouchPhase::Started | TouchPhase::Moved).then(
+                || {
+                    let factor = (1.0 + delta as f32).clamp(0.01, 100.0);
+
+                    Event::Mouse(mouse::Event::WheelScrolled {
+                        delta: mouse::ScrollDelta::Pixels {
+                            x: 0.0,
+                            y: factor * STEP,
+                        },
+                    })
+                },
+            )
+        }
         // Ignore keyboard presses/releases during window focus/unfocus
         WindowEvent::KeyboardInput { is_synthetic, .. } if is_synthetic => None,
         WindowEvent::KeyboardInput { event, .. } => Some(Event::Keyboard({

@@ -47,6 +47,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globali
 
 [dev-dependencies]
 iced_test = "0.14"
+iced_winit = "0.14"
 tempfile = "3"
 
 # Right to left text in text inputs, the keyboard layout in use, the

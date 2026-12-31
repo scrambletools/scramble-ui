@@ -17,6 +17,7 @@ pub mod input;
 pub mod labels;
 pub mod motion;
 pub mod omarchy;
+pub mod pinch;
 pub mod popover;
 pub mod probe;
 pub mod resize;
