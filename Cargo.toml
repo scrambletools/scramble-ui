@@ -10,7 +10,7 @@ include = ["src/**", "assets/**", "LICENSE-*", "README.md"]
 exclude = ["vendor"]
 
 [workspace]
-members = ["update"]
+members = ["system", "update"]
 exclude = ["vendor"]
 
 [lints.rust]
