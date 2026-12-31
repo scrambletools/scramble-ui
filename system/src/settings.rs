@@ -40,10 +40,11 @@ pub fn load<T: DeserializeOwned + Default>(path: &Path) -> Result<T, Failure> {
 }
 
 /// As [`load`], and writes the file where it is new or lacks a setting. A new file takes over what `older` has.
+/// The error beside the settings tells why the file was not written: the settings hold all the same.
 pub fn load_or_create<T: DeserializeOwned + Serialize + Default>(
     path: &Path,
     older: Option<&Path>,
-) -> Result<T, Failure> {
+) -> Result<(T, Option<Error>), Failure> {
     load_changed(path, older, |_, _| ())
 }
 
@@ -52,16 +53,21 @@ pub fn load_changed<T: DeserializeOwned + Serialize + Default>(
     path: &Path,
     older: Option<&Path>,
     change: impl FnOnce(&mut T, &dyn Fn(&str) -> bool),
-) -> Result<T, Failure> {
+) -> Result<(T, Option<Error>), Failure> {
     let from = older.filter(|_| !path.exists()).unwrap_or(path);
     let mut settings: T = load(from)?;
     let present: toml::Table = load(from)?;
     change(&mut settings, &|name| present.contains_key(name));
-    let all = toml::Table::try_from(&settings).map_err(Error::other)?;
-    if from != path || !path.exists() || all.keys().any(|key| !present.contains_key(key)) {
-        save(path, &settings)?;
-    }
-    Ok(settings)
+    let whole = from == path
+        && path.exists()
+        && toml::Table::try_from(&settings)
+            .is_ok_and(|all| all.keys().all(|key| present.contains_key(key)));
+    let unsaved = if whole {
+        None
+    } else {
+        save(path, &settings).err()
+    };
+    Ok((settings, unsaved))
 }
 
 pub fn save(path: &Path, settings: &impl Serialize) -> std::io::Result<()> {
@@ -155,7 +161,8 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let (path, older) = (folder.path().join("new/a.toml"), folder.path().join("old"));
         fs::write(&older, "dark = true\nfuture = 3\n").unwrap();
-        let loaded: Sample = load_or_create(&path, Some(&older)).unwrap();
+        let (loaded, unsaved): (Sample, _) = load_or_create(&path, Some(&older)).unwrap();
+        assert!(unsaved.is_none());
         assert!(loaded.dark);
         let text = fs::read_to_string(&path).unwrap();
         assert_eq!(
@@ -163,7 +170,8 @@ mod tests {
             "dark = true\nfolder = \"/folder\"\nsounds = \"/sounds\"\n"
         );
         fs::write(&older, "dark = false\n").unwrap();
-        let loaded: Sample = load_or_create(&path, Some(&older)).unwrap();
+        let (loaded, unsaved): (Sample, _) = load_or_create(&path, Some(&older)).unwrap();
+        assert!(unsaved.is_none());
         assert!(loaded.dark);
         assert_eq!(load::<Sample>(&path).unwrap(), loaded);
     }
@@ -174,8 +182,19 @@ mod tests {
         let path = folder.path().join("a.toml");
         let text = "# Mine\ndark = true\nfolder = \"/a\"\nsounds = \"/b\"\n";
         fs::write(&path, text).unwrap();
-        assert!(load_or_create::<Sample>(&path, None).unwrap().dark);
+        assert!(load_or_create::<Sample>(&path, None).unwrap().0.dark);
         assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    }
+
+    #[test]
+    fn settings_hold_where_the_file_can_not_be_written() {
+        let folder = tempfile::tempdir().unwrap();
+        let older = folder.path().join("old");
+        fs::write(&older, "dark = true\n").unwrap();
+        let path = older.join("a.toml");
+        let (loaded, unsaved) = load_or_create::<Sample>(&path, Some(&older)).unwrap();
+        assert!(loaded.dark);
+        assert!(unsaved.is_some());
     }
 
     #[test]
@@ -188,7 +207,7 @@ mod tests {
                 settings.sounds = settings.folder.clone();
             }
         };
-        let loaded = load_changed(&path, None, split).unwrap();
+        let (loaded, _) = load_changed(&path, None, split).unwrap();
         assert_eq!(loaded.sounds, Path::new("/a"));
         assert_eq!(load::<Sample>(&path).unwrap(), loaded);
     }

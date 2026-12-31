@@ -235,11 +235,11 @@ Linux changes it at once, a Mac asks the person about each type, and Windows sho
 #[serde(default, rename_all = "kebab-case")]
 struct Settings { dark: bool, #[serde(with = "settings::home_path")] pictures: PathBuf }
 
-let chosen: Settings = settings::load_or_create(&APP.config_file()?, None)?;
+let (chosen, unsaved): (Settings, _) = settings::load_or_create(&APP.config_file()?, None)?;
 settings::save(&path, &chosen)?;
 ```
 
-A file that lacks a setting is written again with all of them, and one that lists them all is left as it is. `load_changed` gives a new setting its value from older ones. `set_aside` keeps a file that can't be read before a new one is saved over it.
+A file that lacks a setting is written again with all of them, and one that lists them all is left as it is. Where it can't be written, `unsaved` tells why, and the settings hold all the same. `load_changed` gives a new setting its value from older ones. `set_aside` keeps a file that can't be read before a new one is saved over it.
 
 ## The program
 
