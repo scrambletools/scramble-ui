@@ -47,6 +47,17 @@ fail() {
         grep -oE ' (text|content-desc)="[^"]+"|enabled="false"|selected="true"|bounds="[^"]*"' | grep -B1 -A3 -E '^ (text|content)' |
         grep -v '^--' | head -90 | tr '\n' ' ' >&2 || true
     echo >&2
+    "$adb" exec-out screencap | python3 -c '
+import base64, struct, sys, zlib
+data = sys.stdin.buffer.read()
+width, height = struct.unpack("<II", data[:8])
+start = len(data) - width * height * 4
+rows = b"".join(b"\0" + b"".join(data[start + 4 * (y * width + x):start + 4 * (y * width + x) + 3] for x in range(0, width, 4)) for y in range(0, height, 4))
+part = lambda name, body: struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+size = struct.pack(">IIBBBBB", len(range(0, width, 4)), len(range(0, height, 4)), 8, 2, 0, 0, 0)
+print("picture", base64.b64encode(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", size) + part(b"IDAT", zlib.compress(rows, 9)) + part(b"IEND", b"")).decode())' || true
+    "$adb" shell dumpsys input | grep -A 25 -E 'TouchStates|FocusedWindows|FocusRequests' | cut -c1-200 | head -60 || true
+    "$adb" logcat -d | grep -vE 'AndroidRuntime|chatty|Finsky|GoogleApi|Gms' | tail -n 70 | cut -c1-220 || true
 }
 shot() { "$adb" exec-out screencap -p >"$shots/$1.png"; }
 # What the sample said since the last `listen`; clearing the log can fail without a word.
@@ -84,6 +95,26 @@ width, height = struct.unpack("<II", data[:8])
 start = len(data) - width * height * 4
 places = (start + 4 * (y * width + x) for y in range(40, 100) for x in range(40, 300))
 print(len({data[at:at + 3] for at in places}))'
+}
+# A tap on the page shows as another picture, below the status bar.
+draws() {
+    local before after
+    before=$(middle)
+    "$adb" shell input tap $((${2:-1080} / 2)) "$(down 60)"
+    for _ in 1 2 3 4 5; do
+        sleep 1
+        after=$(middle)
+        if [ "$before" != "$after" ]; then echo "ok: drawn $1"; return; fi
+    done
+    fail "nothing is drawn $1"
+}
+middle() {
+    "$adb" exec-out screencap | python3 -c '
+import struct, sys, zlib
+data = sys.stdin.buffer.read()
+width, height = struct.unpack("<II", data[:8])
+start = len(data) - width * height * 4
+print(zlib.crc32(data[start + width * (height // 6) * 4:start + width * (height * 4 // 5) * 4]))'
 }
 act() {
     listen
@@ -207,10 +238,18 @@ if [ "${ANDROID_API:-35}" -lt 31 ]; then
     tap_on 'Show roots'
     tap_on 'Downloads'
 fi
-for _ in 1 2 3; do
+for try in 1 2 3; do
     tap_on 'notes.txt'
     sleep 3
     if said | grep -q 'picked 1'; then break; fi
+    echo "tap $try on the file did nothing"
+    "$adb" logcat -d -t 400 | grep -iE 'documentsui|InputDispatcher|InputReader|InputManager' | tail -n 12 || true
+    if [ "$try" = 1 ]; then tap_on 'List view'; fi
+    if [ "$try" = 2 ]; then
+        "$adb" shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_ENTER
+        sleep 3
+        if said | grep -q 'picked 1'; then echo "the keys did it"; break; fi
+    fi
 done
 hears 'picked 1'
 hears 'opened Some\("notes.txt"\) of 10 bytes'
@@ -269,9 +308,15 @@ hears 'back to the whole'
 hears 'insets top [1-9]'
 act sideways
 hears 'event Turned\([13]\)'
+hears 'window [6-9][0-9]{2} by [34][0-9]{2}'
+sleep 1
+draws sideways 2400
 shot sideways
 "$adb" shell input keyevent KEYCODE_BACK
 hears 'event Turned\(0\)'
+hears 'window [34][0-9]{2} by [6-9][0-9]{2}'
+sleep 1
+draws upright
 
 echo "== the system's look"
 if [ "${ANDROID_API:-35}" -ge 29 ]; then
@@ -296,6 +341,7 @@ echo "$front"
 if grep -q "$app" <<<"$front"; then fail "the link opened nothing"; fi
 "$adb" shell am start -W -n "$activity" >/dev/null
 sleep 2
+draws 'after another app'
 shot again
 process=$("$adb" shell pidof "$app")
 "$adb" shell input keyevent KEYCODE_BACK

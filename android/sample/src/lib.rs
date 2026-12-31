@@ -142,6 +142,9 @@ impl Sample {
             iced::system::theme_changes()
                 .map(|mode| Message::Dark(mode == iced::theme::Mode::Dark)),
             Subscription::run(desktop::accent_changes).map(Message::Accent),
+            iced::window::resize_events().map(|(_, size)| {
+                Message::Told(format!("window {} by {}", size.width as u32, size.height as u32))
+            }),
             keyboard::listen().filter_map(|event| match event {
                 keyboard::Event::KeyPressed {
                     key: keyboard::Key::Named(keyboard::key::Named::BrowserBack),
