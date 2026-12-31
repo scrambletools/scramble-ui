@@ -300,7 +300,7 @@ pub fn connected_with_tips<'a, Message: Clone + 'a>(
     buttons: Vec<(Button<'a, Message>, Option<text::Fragment<'a>>)>,
 ) -> Element<'a, Message> {
     let count = buttons.len();
-    row(buttons
+    let buttons = buttons
         .into_iter()
         .enumerate()
         .map(|(index, (button, label))| {
@@ -310,16 +310,18 @@ pub fn connected_with_tips<'a, Message: Clone + 'a>(
                 (index, count) if index + 1 == count => Position::Last,
                 _ => Position::Middle,
             };
+            let position = match position {
+                Position::First if crate::dir::mirrored() => Position::Last,
+                Position::Last if crate::dir::mirrored() => Position::First,
+                position => position,
+            };
             let button = button.position(position);
             match label {
                 Some(label) => tip(button, label),
                 None => button.into(),
             }
-        }))
-    .spacing(2)
-    .align_y(Center)
-    .wrap()
-    .into()
+        });
+    crate::dir::wrapping(buttons, 2.0)
 }
 
 /// A plain tooltip below `content`.

@@ -11,9 +11,11 @@
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use iced::advanced::widget::{Operation, Tree, tree};
+use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, overlay, renderer};
 use iced::alignment::Vertical;
 use iced::widget::{Column, Row, text};
-use iced::{Alignment, Element, Length, Padding, Pixels};
+use iced::{Alignment, Element, Event, Length, Padding, Pixels, Rectangle, Size, Theme, Vector};
 
 static RIGHT_TO_LEFT: AtomicBool = AtomicBool::new(false);
 
@@ -188,6 +190,132 @@ pub fn row<'a, Message>(
         children.reverse();
     }
     Row::with_children(children)
+}
+
+/// A row that goes on below where it is too narrow for its children.
+pub fn wrapping<'a, Message: 'a>(
+    children: impl IntoIterator<Item = Element<'a, Message>>,
+    spacing: f32,
+) -> Element<'a, Message> {
+    let row = Row::with_children(children)
+        .spacing(spacing)
+        .align_y(Vertical::Center)
+        .wrap();
+    if mirrored() {
+        Element::new(Mirrored(row.into()))
+    } else {
+        row.into()
+    }
+}
+
+struct Mirrored<'a, Message>(Element<'a, Message>);
+
+impl<Message> Widget<Message, Theme, iced::Renderer> for Mirrored<'_, Message> {
+    fn tag(&self) -> tree::Tag {
+        self.0.as_widget().tag()
+    }
+
+    fn state(&self) -> tree::State {
+        self.0.as_widget().state()
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.0.as_widget().children()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        self.0.as_widget().diff(tree);
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.0.as_widget().size()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &iced::Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let node = self.0.as_widget_mut().layout(tree, renderer, limits);
+        let size = node.size();
+        let children = node.children().iter().map(|child| {
+            let bounds = child.bounds();
+            child
+                .clone()
+                .move_to((size.width - bounds.x - bounds.width, bounds.y))
+        });
+        layout::Node::with_children(size, children.collect())
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &iced::Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        self.0
+            .as_widget_mut()
+            .operate(tree, layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        self.0.as_widget_mut().update(
+            tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+        );
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &iced::Renderer,
+    ) -> mouse::Interaction {
+        self.0
+            .as_widget()
+            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut iced::Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        self.0
+            .as_widget()
+            .draw(tree, renderer, theme, style, layout, cursor, viewport);
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &iced::Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, iced::Renderer>> {
+        self.0
+            .as_widget_mut()
+            .overlay(tree, layout, renderer, viewport, translation)
+    }
 }
 
 /// A column whose children line up on the start side.

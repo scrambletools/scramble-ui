@@ -8,6 +8,8 @@
 //! buttons and pictures. It keeps whether it is open itself, as iced's
 //! pick list does, unless the app keeps it, to open it itself.
 
+use std::sync::{PoisonError, RwLock};
+
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::overlay;
 use iced::advanced::renderer::{self, Quad};
@@ -1127,13 +1129,21 @@ impl<Message> Menu<'_, '_, Message> {
     }
 }
 
+static CLEAR: RwLock<(f32, f32)> = RwLock::new((0.0, 0.0));
+
+/// Keeps menus clear of the window's top and bottom, as of a phone's clock.
+pub fn set_clear(top: f32, bottom: f32) {
+    *CLEAR.write().unwrap_or_else(PoisonError::into_inner) = (top, bottom);
+}
+
 impl<Message: Clone> overlay::Overlay<Message, Theme, iced::Renderer> for Menu<'_, '_, Message> {
     fn layout(&mut self, renderer: &iced::Renderer, bounds: Size) -> layout::Node {
         // As wide as the longest item and at least the button, within the
         // window; as tall as its items or the room on the roomier side.
         let width = self.natural.max(self.anchor.width).min(bounds.width).ceil();
-        let below = bounds.height - (self.anchor.y + self.anchor.height + GAP);
-        let above = self.anchor.y - GAP;
+        let (top, bottom) = *CLEAR.read().unwrap_or_else(PoisonError::into_inner);
+        let below = bounds.height - bottom - (self.anchor.y + self.anchor.height + GAP);
+        let above = self.anchor.y - GAP - top;
         let limits = layout::Limits::new(
             Size::new(width, 0.0),
             Size::new(width, below.max(above).max(0.0)),
@@ -1155,7 +1165,7 @@ impl<Message: Clone> overlay::Overlay<Message, Theme, iced::Renderer> for Menu<'
         } else {
             self.anchor.y - GAP - size.height
         };
-        node.move_to(Point::new(x, y.max(0.0)))
+        node.move_to(Point::new(x, y.max(top)))
     }
 
     fn draw(
