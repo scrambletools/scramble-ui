@@ -116,6 +116,16 @@ extern "system" fn Java_tools_scramble_ui_ScrambleActivity_configured(
 }
 
 #[unsafe(no_mangle)]
+extern "system" fn Java_tools_scramble_ui_ScrambleActivity_sized(
+    _: JNIEnv,
+    _: JObject,
+    width: jint,
+    height: jint,
+) {
+    winit::platform::android::set_surface_size(width.unsigned_abs(), height.unsigned_abs());
+}
+
+#[unsafe(no_mangle)]
 extern "system" fn Java_tools_scramble_ui_ScrambleActivity_opened(
     mut env: JNIEnv,
     _: JObject,

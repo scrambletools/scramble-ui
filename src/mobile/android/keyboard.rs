@@ -16,8 +16,8 @@ use jni::objects::{GlobalRef, JObject, JValue};
 use jni::sys::{jboolean, jint};
 
 use super::{java, screen};
-use crate::mobile::lock;
 use crate::mobile::typing::{Press, Typed};
+use crate::mobile::{Enter, Typing, lock};
 
 const MANAGER: &str = "android/view/inputmethod/InputMethodManager";
 const CLIPBOARD: &str = "android/content/ClipboardManager";
@@ -26,6 +26,7 @@ const CORRECTED: i32 = 0x8000;
 const NO_SUGGESTIONS: i32 = 0x80000;
 const VISIBLE_PASSWORD: i32 = 0x90;
 const TEXT: i32 = 1;
+const USUAL: i32 = TEXT | CORRECTED;
 const DONE: i32 = 6;
 const NO_FULLSCREEN: i32 = 0x0200_0000 | 0x1000_0000;
 const FLOATING: i32 = 1;
@@ -37,7 +38,7 @@ static MENU: Mutex<Option<GlobalRef>> = Mutex::new(None);
 static WANTED: AtomicBool = AtomicBool::new(false);
 static TO_SHOW: AtomicBool = AtomicBool::new(false);
 static RESTART: Mutex<Option<Instant>> = Mutex::new(None);
-static KIND: AtomicI32 = AtomicI32::new(TEXT | CORRECTED);
+static KIND: AtomicI32 = AtomicI32::new(USUAL);
 /// The text the keyboard works on now, and the number of its connection.
 static TYPED: Mutex<(i32, Option<Typed>)> = Mutex::new((0, None));
 
@@ -46,12 +47,31 @@ pub fn start(app: AndroidApp) {
     ime_context::set_menu_handler(show_menu);
 }
 
+pub fn set_field(typing: Typing, enter: Enter) {
+    let typing = match typing {
+        Typing::Text => 0,
+        Typing::Email => TEXT | 0x20,
+        Typing::WebAddress => TEXT | 0x10,
+        Typing::Number => 2,
+        Typing::Decimal => 2 | 0x1000 | 0x2000,
+        Typing::Phone => 3,
+    };
+    let action = match enter {
+        Enter::Go => 2,
+        Enter::Search => 3,
+        Enter::Send => 4,
+        Enter::Next => 5,
+        Enter::Done => DONE,
+    };
+    ime_context::set_keys(typing, action);
+}
+
 struct Android;
 
 impl Platform for Android {
     fn show_keyboard(&self, purpose: Purpose) {
         let kind = match purpose {
-            Purpose::Normal => TEXT | CORRECTED,
+            Purpose::Normal => USUAL,
             Purpose::Secure => TEXT | PASSWORD,
             Purpose::Terminal => TEXT | NO_SUGGESTIONS | VISIBLE_PASSWORD,
         };
@@ -305,10 +325,15 @@ fn started(env: &mut JNIEnv, info: &JObject, text: &JObject) -> Result<i32> {
         "(Landroid/text/Spannable;II)V",
         &[JValue::Object(text), JValue::Int(start), JValue::Int(end)],
     )?;
-    let kind = KIND.load(Ordering::Relaxed);
+    let (typing, action) = context.keys;
+    let kind = match KIND.load(Ordering::Relaxed) {
+        USUAL if typing != 0 => typing,
+        kind => kind,
+    };
+    let action = if action == 0 { DONE } else { action };
     for (name, value) in [
         ("inputType", kind),
-        ("imeOptions", DONE | NO_FULLSCREEN),
+        ("imeOptions", action | NO_FULLSCREEN),
         ("initialSelStart", start),
         ("initialSelEnd", end),
     ] {

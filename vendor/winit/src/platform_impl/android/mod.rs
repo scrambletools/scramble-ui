@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use std::hash::Hash;
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use android_activity::input::{InputEvent, KeyAction, Keycode, MotionAction};
@@ -33,6 +33,25 @@ pub(crate) use crate::cursor::{
 pub(crate) use crate::icon::NoIcon as PlatformIcon;
 
 static HAS_FOCUS: AtomicBool = AtomicBool::new(true);
+
+// PATCHED: the size `surfaceChanged` tells of, as the native window may still have the one before.
+static SURFACE: Mutex<Option<PhysicalSize<u32>>> = Mutex::new(None);
+static RESIZED: AtomicBool = AtomicBool::new(false);
+static WAKER: Mutex<Option<AndroidAppWaker>> = Mutex::new(None);
+// PATCHED: with OpenGL the first picture after a turn can still have the old size.
+const PICTURES_TO_SETTLE: u8 = 2;
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn set_surface_size(size: PhysicalSize<u32>) {
+    *lock(&SURFACE) = Some(size);
+    RESIZED.store(true, Ordering::Release);
+    if let Some(waker) = &*lock(&WAKER) {
+        waker.wake();
+    }
+}
 
 /// Returns the minimum `Option<Duration>`, taking into account that `None`
 /// equates to an infinite timeout, not a zero timeout (so can't just use
@@ -140,6 +159,7 @@ pub struct EventLoop<T: 'static> {
     loop_running: bool,                        // Dispatched `NewEvents<Init>`
     running: bool,
     pending_redraw: bool,
+    settling: u8,
     cause: StartCause,
     ignore_volume_keys: bool,
     combining_accent: Option<char>,
@@ -168,6 +188,7 @@ impl<T: 'static> EventLoop<T> {
              Android",
         );
         let redraw_flag = SharedFlag::new();
+        *lock(&WAKER) = Some(android_app.create_waker());
 
         Ok(Self {
             android_app: android_app.clone(),
@@ -189,6 +210,7 @@ impl<T: 'static> EventLoop<T> {
             loop_running: false,
             running: false,
             pending_redraw: false,
+            settling: 0,
             cause: StartCause::Init,
             ignore_volume_keys: attributes.ignore_volume_keys,
             combining_accent: None,
@@ -203,7 +225,6 @@ impl<T: 'static> EventLoop<T> {
 
         let cause = self.cause;
         let mut pending_redraw = self.pending_redraw;
-        let mut resized = false;
 
         callback(event::Event::NewEvents(cause), self.window_target());
 
@@ -216,8 +237,9 @@ impl<T: 'static> EventLoop<T> {
                 },
                 MainEvent::TerminateWindow { .. } => {
                     callback(event::Event::Suspended, self.window_target());
+                    *lock(&SURFACE) = None;
                 },
-                MainEvent::WindowResized { .. } => resized = true,
+                MainEvent::WindowResized { .. } => RESIZED.store(true, Ordering::Release),
                 MainEvent::RedrawNeeded { .. } => pending_redraw = true,
                 MainEvent::ContentRectChanged { .. } => {
                     warn!("TODO: find a way to notify application of content rect change");
@@ -330,14 +352,9 @@ impl<T: 'static> EventLoop<T> {
         }
 
         if self.running {
-            if resized {
-                let size = if let Some(native_window) = self.android_app.native_window().as_ref() {
-                    let width = native_window.width() as _;
-                    let height = native_window.height() as _;
-                    PhysicalSize::new(width, height)
-                } else {
-                    PhysicalSize::new(0, 0)
-                };
+            if RESIZED.swap(false, Ordering::AcqRel) {
+                self.settling = PICTURES_TO_SETTLE;
+                let size = MonitorHandle::new(self.android_app.clone()).size();
                 let event = event::Event::WindowEvent {
                     window_id: window::WindowId(WindowId),
                     event: event::WindowEvent::Resized(size),
@@ -346,8 +363,9 @@ impl<T: 'static> EventLoop<T> {
             }
 
             pending_redraw |= self.redraw_flag.get_and_reset();
-            if pending_redraw {
-                pending_redraw = false;
+            if pending_redraw || self.settling > 0 {
+                pending_redraw = self.settling > 0;
+                self.settling = self.settling.saturating_sub(1);
                 let event = event::Event::WindowEvent {
                     window_id: window::WindowId(WindowId),
                     event: event::WindowEvent::RedrawRequested,
@@ -549,7 +567,7 @@ impl<T: 'static> EventLoop<T> {
         self.pending_redraw |= self.redraw_flag.get_and_reset();
 
         timeout =
-            if (self.running && self.pending_redraw) || self.user_events_receiver.has_incoming() {
+            if self.has_drawing() || self.user_events_receiver.has_incoming() {
                 // If we already have work to do then we don't want to block on the next poll
                 Some(Duration::ZERO)
             } else {
@@ -580,8 +598,7 @@ impl<T: 'static> EventLoop<T> {
                     // PATCHED: user events are handled while suspended too, as an app may play
                     // on behind others; only redraws wait.
                     self.pending_redraw |= self.redraw_flag.get_and_reset();
-                    if !(self.running && self.pending_redraw)
-                        && !self.user_events_receiver.has_incoming()
+                    if !self.has_drawing() && !self.user_events_receiver.has_incoming()
                     {
                         return;
                     }
@@ -609,6 +626,10 @@ impl<T: 'static> EventLoop<T> {
 
             self.single_iteration(main_event, &mut callback);
         });
+    }
+
+    fn has_drawing(&self) -> bool {
+        self.running && (self.pending_redraw || RESIZED.load(Ordering::Acquire))
     }
 
     pub fn window_target(&self) -> &event_loop::ActiveEventLoop {
@@ -1083,7 +1104,9 @@ impl MonitorHandle {
 
     pub fn size(&self) -> PhysicalSize<u32> {
         if let Some(native_window) = self.app.native_window() {
-            PhysicalSize::new(native_window.width() as _, native_window.height() as _)
+            lock(&SURFACE).unwrap_or_else(|| {
+                PhysicalSize::new(native_window.width() as _, native_window.height() as _)
+            })
         } else {
             PhysicalSize::new(0, 0)
         }

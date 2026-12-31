@@ -223,6 +223,12 @@ the side an empty text field starts on.
 - `src/platform_impl/android/mod.rs`: what an app sends its event loop
   reaches it while another app shows too, so a player that plays on there
   hears its notification's buttons. winit kept it until the app was back.
+- `src/platform_impl/android/mod.rs` and `src/platform/android.rs`: the
+  window's size is what the activity's `surfaceChanged` gives to
+  `set_surface_size`. Up to Android 11 the native window can keep the size
+  from before a turn of the phone, and the picture stayed stretched until
+  the next touch. Two more pictures follow each new size, as OpenGL can
+  still draw the first one at the old size.
 - `Cargo.toml`, `src/platform_impl/macos/view.rs` and `cursor.rs`: the
   feature `macos-public-api`, off by default, leaves out undocumented
   AppKit methods. Without `_wantsKeyDownForEvent:`, winit may not see

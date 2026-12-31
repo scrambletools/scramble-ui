@@ -4,6 +4,7 @@
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)]
 mod android;
+mod field;
 mod file;
 mod focus;
 #[cfg(not(target_os = "android"))]
@@ -26,6 +27,7 @@ pub use android::{AndroidApp, accent_changes, java, start};
 #[cfg(not(target_os = "android"))]
 use other as platform;
 
+pub use field::{Enter, Field, Typing};
 pub use file::File;
 pub use focus::scroll_to_focused;
 pub use platform::{

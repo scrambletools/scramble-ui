@@ -1,6 +1,6 @@
 diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml	2026-12-29 00:19:46.721164093 +0000
-+++ b/Cargo.toml	2026-12-29 00:19:52.684743198 +0000
+--- a/Cargo.toml
++++ b/Cargo.toml
 @@ -77,6 +77,7 @@
      "wayland-dlopen",
      "wayland-csd-adwaita",
@@ -9,7 +9,32 @@ diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
  mint = ["dpi/mint"]
  rwh_04 = [
      "dep:rwh_04",
-@@ -509,6 +510,7 @@
+@@ -439,6 +440,7 @@
+     "UIEvent",
+     "UIGeometry",
+     "UIGestureRecognizer",
++    "UIInterface",
+     "UITextInput",
+     "UITextInputTraits",
+     "UIOrientation",
+@@ -446,6 +448,8 @@
+     "UIPinchGestureRecognizer",
+     "UIResponder",
+     "UIRotationGestureRecognizer",
++    "UIScene",
++    "UISceneDefinitions",
+     "UIScreen",
+     "UIScreenMode",
+     "UITapGestureRecognizer",
+@@ -454,6 +458,7 @@
+     "UIView",
+     "UIViewController",
+     "UIWindow",
++    "UIWindowScene",
+ ]
+ 
+ [target.'cfg(target_os = "macos")'.dependencies.core-graphics]
+@@ -509,6 +514,7 @@
      "NSRunLoop",
      "NSString",
      "NSThread",
@@ -17,9 +42,27 @@ diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
      "NSValue",
  ]
  
+diff -ruN '--exclude=hand_cursors' a/src/platform/android.rs b/src/platform/android.rs
+--- a/src/platform/android.rs
++++ b/src/platform/android.rs
+@@ -75,6 +75,14 @@
+ 
+ use self::activity::{AndroidApp, ConfigurationRef, Rect};
+ 
++/// Reports the size of the window's surface, in pixels, as the activity's `surfaceChanged` has it.
++///
++/// The native window can still have the size before a turn of the device, until something else
++/// happens.
++pub fn set_surface_size(width: u32, height: u32) {
++    crate::platform_impl::set_surface_size(crate::dpi::PhysicalSize::new(width, height));
++}
++
+ /// Additional methods on [`EventLoop`] that are specific to Android.
+ pub trait EventLoopExtAndroid {
+     /// Get the [`AndroidApp`] which was used to create this event loop.
 diff -ruN '--exclude=hand_cursors' a/src/platform/drag_drop.rs b/src/platform/drag_drop.rs
---- a/src/platform/drag_drop.rs	1970-01-01 00:00:00.000000000 +0000
-+++ b/src/platform/drag_drop.rs	2026-12-29 00:19:52.687229196 +0000
+--- a/src/platform/drag_drop.rs
++++ b/src/platform/drag_drop.rs
 @@ -0,0 +1,37 @@
 +//! prev: drags over a window, for the application to handle itself.
 +//!
@@ -59,8 +102,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/drag_drop.rs b/src/platform/dr
 +    hook.as_ref().map(|hook| hook(phase, window, info))
 +}
 diff -ruN '--exclude=hand_cursors' a/src/platform/keyboard_layout.rs b/src/platform/keyboard_layout.rs
---- a/src/platform/keyboard_layout.rs	1970-01-01 00:00:00.000000000 +0000
-+++ b/src/platform/keyboard_layout.rs	2026-12-29 00:19:52.687260849 +0000
+--- a/src/platform/keyboard_layout.rs
++++ b/src/platform/keyboard_layout.rs
 @@ -0,0 +1,20 @@
 +//! prev: the keyboard layout the user is typing with.
 +//!
@@ -83,8 +126,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/keyboard_layout.rs b/src/platf
 +    *LETTERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(letters);
 +}
 diff -ruN '--exclude=hand_cursors' a/src/platform/mod.rs b/src/platform/mod.rs
---- a/src/platform/mod.rs	2026-12-29 00:19:46.723016473 +0000
-+++ b/src/platform/mod.rs	2026-12-29 00:19:52.687344663 +0000
+--- a/src/platform/mod.rs
++++ b/src/platform/mod.rs
 @@ -11,6 +11,12 @@
  #[cfg(any(orbital_platform, docsrs))]
  pub mod orbital;
@@ -99,8 +142,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/mod.rs b/src/platform/mod.rs
  #[cfg(any(wayland_platform, docsrs))]
  pub mod wayland;
 diff -ruN '--exclude=hand_cursors' a/src/platform/open_files.rs b/src/platform/open_files.rs
---- a/src/platform/open_files.rs	1970-01-01 00:00:00.000000000 +0000
-+++ b/src/platform/open_files.rs	2026-12-29 00:19:52.687392350 +0000
+--- a/src/platform/open_files.rs
++++ b/src/platform/open_files.rs
 @@ -0,0 +1,35 @@
 +//! prev: files macOS asks the application to open.
 +//!
@@ -137,9 +180,480 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/open_files.rs b/src/platform/o
 +        None => PENDING.lock().unwrap_or_else(|e| e.into_inner()).extend(paths),
 +    }
 +}
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
+--- a/src/platform_impl/android/mod.rs
++++ b/src/platform_impl/android/mod.rs
+@@ -3,7 +3,7 @@
+ use std::hash::Hash;
+ use std::marker::PhantomData;
+ use std::sync::atomic::{AtomicBool, Ordering};
+-use std::sync::{mpsc, Arc, Mutex};
++use std::sync::{mpsc, Arc, Mutex, PoisonError};
+ use std::time::{Duration, Instant};
+ 
+ use android_activity::input::{InputEvent, KeyAction, Keycode, MotionAction};
+@@ -34,6 +34,25 @@
+ 
+ static HAS_FOCUS: AtomicBool = AtomicBool::new(true);
+ 
++// PATCHED: the size `surfaceChanged` tells of, as the native window may still have the one before.
++static SURFACE: Mutex<Option<PhysicalSize<u32>>> = Mutex::new(None);
++static RESIZED: AtomicBool = AtomicBool::new(false);
++static WAKER: Mutex<Option<AndroidAppWaker>> = Mutex::new(None);
++// PATCHED: with OpenGL the first picture after a turn can still have the old size.
++const PICTURES_TO_SETTLE: u8 = 2;
++
++fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
++    mutex.lock().unwrap_or_else(PoisonError::into_inner)
++}
++
++pub fn set_surface_size(size: PhysicalSize<u32>) {
++    *lock(&SURFACE) = Some(size);
++    RESIZED.store(true, Ordering::Release);
++    if let Some(waker) = &*lock(&WAKER) {
++        waker.wake();
++    }
++}
++
+ /// Returns the minimum `Option<Duration>`, taking into account that `None`
+ /// equates to an infinite timeout, not a zero timeout (so can't just use
+ /// `Option::min`)
+@@ -140,6 +159,7 @@
+     loop_running: bool,                        // Dispatched `NewEvents<Init>`
+     running: bool,
+     pending_redraw: bool,
++    settling: u8,
+     cause: StartCause,
+     ignore_volume_keys: bool,
+     combining_accent: Option<char>,
+@@ -168,6 +188,7 @@
+              Android",
+         );
+         let redraw_flag = SharedFlag::new();
++        *lock(&WAKER) = Some(android_app.create_waker());
+ 
+         Ok(Self {
+             android_app: android_app.clone(),
+@@ -189,6 +210,7 @@
+             loop_running: false,
+             running: false,
+             pending_redraw: false,
++            settling: 0,
+             cause: StartCause::Init,
+             ignore_volume_keys: attributes.ignore_volume_keys,
+             combining_accent: None,
+@@ -203,7 +225,6 @@
+ 
+         let cause = self.cause;
+         let mut pending_redraw = self.pending_redraw;
+-        let mut resized = false;
+ 
+         callback(event::Event::NewEvents(cause), self.window_target());
+ 
+@@ -216,8 +237,9 @@
+                 },
+                 MainEvent::TerminateWindow { .. } => {
+                     callback(event::Event::Suspended, self.window_target());
++                    *lock(&SURFACE) = None;
+                 },
+-                MainEvent::WindowResized { .. } => resized = true,
++                MainEvent::WindowResized { .. } => RESIZED.store(true, Ordering::Release),
+                 MainEvent::RedrawNeeded { .. } => pending_redraw = true,
+                 MainEvent::ContentRectChanged { .. } => {
+                     warn!("TODO: find a way to notify application of content rect change");
+@@ -330,14 +352,9 @@
+         }
+ 
+         if self.running {
+-            if resized {
+-                let size = if let Some(native_window) = self.android_app.native_window().as_ref() {
+-                    let width = native_window.width() as _;
+-                    let height = native_window.height() as _;
+-                    PhysicalSize::new(width, height)
+-                } else {
+-                    PhysicalSize::new(0, 0)
+-                };
++            if RESIZED.swap(false, Ordering::AcqRel) {
++                self.settling = PICTURES_TO_SETTLE;
++                let size = MonitorHandle::new(self.android_app.clone()).size();
+                 let event = event::Event::WindowEvent {
+                     window_id: window::WindowId(WindowId),
+                     event: event::WindowEvent::Resized(size),
+@@ -346,8 +363,9 @@
+             }
+ 
+             pending_redraw |= self.redraw_flag.get_and_reset();
+-            if pending_redraw {
+-                pending_redraw = false;
++            if pending_redraw || self.settling > 0 {
++                pending_redraw = self.settling > 0;
++                self.settling = self.settling.saturating_sub(1);
+                 let event = event::Event::WindowEvent {
+                     window_id: window::WindowId(WindowId),
+                     event: event::WindowEvent::RedrawRequested,
+@@ -549,7 +567,7 @@
+         self.pending_redraw |= self.redraw_flag.get_and_reset();
+ 
+         timeout =
+-            if self.running && (self.pending_redraw || self.user_events_receiver.has_incoming()) {
++            if self.has_drawing() || self.user_events_receiver.has_incoming() {
+                 // If we already have work to do then we don't want to block on the next poll
+                 Some(Duration::ZERO)
+             } else {
+@@ -577,10 +595,10 @@
+                     //
+                     // For now, user_events and redraw_requests are the only reasons to expect
+                     // a wake up here so we can ignore the wake up if there are no events/requests.
+-                    // We also ignore wake ups while suspended.
++                    // PATCHED: user events are handled while suspended too, as an app may play
++                    // on behind others; only redraws wait.
+                     self.pending_redraw |= self.redraw_flag.get_and_reset();
+-                    if !self.running
+-                        || (!self.pending_redraw && !self.user_events_receiver.has_incoming())
++                    if !self.has_drawing() && !self.user_events_receiver.has_incoming()
+                     {
+                         return;
+                     }
+@@ -610,6 +628,10 @@
+         });
+     }
+ 
++    fn has_drawing(&self) -> bool {
++        self.running && (self.pending_redraw || RESIZED.load(Ordering::Acquire))
++    }
++
+     pub fn window_target(&self) -> &event_loop::ActiveEventLoop {
+         &self.window_target
+     }
+@@ -1082,7 +1104,9 @@
+ 
+     pub fn size(&self) -> PhysicalSize<u32> {
+         if let Some(native_window) = self.app.native_window() {
+-            PhysicalSize::new(native_window.width() as _, native_window.height() as _)
++            lock(&SURFACE).unwrap_or_else(|| {
++                PhysicalSize::new(native_window.width() as _, native_window.height() as _)
++            })
+         } else {
+             PhysicalSize::new(0, 0)
+         }
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
+--- a/src/platform_impl/ios/event_loop.rs
++++ b/src/platform_impl/ios/event_loop.rs
+@@ -19,7 +19,8 @@
+     UIApplicationDidEnterBackgroundNotification, UIApplicationDidFinishLaunchingNotification,
+     UIApplicationDidReceiveMemoryWarningNotification, UIApplicationMain,
+     UIApplicationWillEnterForegroundNotification, UIApplicationWillResignActiveNotification,
+-    UIApplicationWillTerminateNotification, UIDevice, UIScreen, UIUserInterfaceIdiom,
++    UIApplicationWillTerminateNotification, UIDevice, UISceneWillConnectNotification,
++    UIScreen, UITraitEnvironment, UIUserInterfaceIdiom,
+ };
+ 
+ use crate::error::EventLoopError;
+@@ -33,7 +34,7 @@
+ 
+ use super::app_state::{send_occluded_event_for_all_windows, AppState, EventWrapper};
+ use super::notification_center::create_observer;
+-use super::{app_state, monitor, MonitorHandle};
++use super::{app_state, monitor, scene, window, MonitorHandle};
+ 
+ #[derive(Debug)]
+ pub struct ActiveEventLoop {
+@@ -66,7 +67,8 @@
+ 
+     #[inline]
+     pub fn system_theme(&self) -> Option<Theme> {
+-        None
++        #[allow(deprecated)]
++        window::theme(&UIScreen::mainScreen(self.mtm).traitCollection())
+     }
+ 
+     #[cfg(feature = "rwh_06")]
+@@ -144,6 +146,7 @@
+     //
+     // Though we do still need to keep the observers around to prevent them from being deallocated.
+     _did_finish_launching_observer: Retained<NSObject>,
++    _scene_will_connect_observer: Retained<NSObject>,
+     _did_become_active_observer: Retained<NSObject>,
+     _will_resign_active_observer: Retained<NSObject>,
+     _will_enter_foreground_observer: Retained<NSObject>,
+@@ -186,6 +189,17 @@
+                 app_state::did_finish_launching(mtm);
+             },
+         );
++        let _scene_will_connect_observer = create_observer(
++            &center,
++            unsafe { UISceneWillConnectNotification },
++            move |notification| {
++                if let Some(connected) = unsafe { notification.object() } {
++                    // SAFETY: the `object` in `UISceneWillConnectNotification` is a `UIScene`, an `NSObject`.
++                    let connected: Retained<NSObject> = unsafe { Retained::cast(connected) };
++                    scene::did_connect(mtm, &connected);
++                }
++            },
++        );
+         let _did_become_active_observer = create_observer(
+             &center,
+             // `applicationDidBecomeActive:`
+@@ -261,6 +275,7 @@
+             receiver,
+             window_target: RootActiveEventLoop { p: ActiveEventLoop { mtm }, _marker: PhantomData },
+             _did_finish_launching_observer,
++            _scene_will_connect_observer,
+             _did_become_active_observer,
+             _will_resign_active_observer,
+             _will_enter_foreground_observer,
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/mod.rs b/src/platform_impl/ios/mod.rs
+--- a/src/platform_impl/ios/mod.rs
++++ b/src/platform_impl/ios/mod.rs
+@@ -4,6 +4,7 @@
+ mod event_loop;
+ mod monitor;
+ mod notification_center;
++mod scene;
+ mod view;
+ mod view_controller;
+ mod window;
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
+--- a/src/platform_impl/ios/scene.rs
++++ b/src/platform_impl/ios/scene.rs
+@@ -0,0 +1,72 @@
++//! UIKit shows a window only in a scene, which connects after winit has often made its windows.
++
++use std::cell::RefCell;
++
++use objc2::rc::{Retained, Weak};
++use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol};
++use objc2_ui_kit::{UIApplication, UICoordinateSpace, UISceneActivationState, UIWindowScene};
++
++use super::window::WinitUIWindow;
++
++thread_local! {
++    /// `UIApplication` may leave out windows without a scene.
++    static WINDOWS: RefCell<Vec<Weak<WinitUIWindow>>> = const { RefCell::new(Vec::new()) };
++}
++
++fn is_without_scene(window: &WinitUIWindow) -> bool {
++    match unsafe { window.windowScene() } {
++        Some(scene) => unsafe { scene.activationState() == UISceneActivationState::Unattached },
++        None => true,
++    }
++}
++
++fn attach(window: &WinitUIWindow, scene: &UIWindowScene) {
++    unsafe { window.setWindowScene(Some(scene)) };
++    window.setFrame(unsafe { scene.coordinateSpace() }.bounds());
++}
++
++pub(super) fn add_window(mtm: MainThreadMarker, window: &Retained<WinitUIWindow>) {
++    WINDOWS.with(|windows| {
++        let mut windows = windows.borrow_mut();
++        windows.retain(|window| window.load().is_some());
++        windows.push(Weak::from_retained(window));
++    });
++
++    if !is_without_scene(window) {
++        return;
++    }
++    let scenes = unsafe { UIApplication::sharedApplication(mtm).connectedScenes() };
++    for scene in scenes.iter() {
++        if let Some(scene) = window_scene(scene) {
++            attach(window, &scene);
++            return;
++        }
++    }
++}
++
++pub(super) fn did_connect(_mtm: MainThreadMarker, scene: &NSObject) {
++    let Some(scene) = window_scene(scene) else { return };
++    // Attaching sends events, on which the app can make windows, so nothing stays borrowed.
++    let windows: Vec<_> =
++        WINDOWS.with(|windows| windows.borrow().iter().filter_map(Weak::load).collect());
++    for window in windows {
++        if !is_without_scene(&window) {
++            continue;
++        }
++        attach(&window, &scene);
++        if window.isHidden() {
++            unsafe { window.makeKeyWindow() };
++        } else {
++            window.makeKeyAndVisible();
++        }
++    }
++}
++
++fn window_scene(scene: &NSObject) -> Option<Retained<UIWindowScene>> {
++    if !scene.is_kind_of::<UIWindowScene>() {
++        return None;
++    }
++    let scene: *const NSObject = scene;
++    // SAFETY: We just checked its class.
++    unsafe { Retained::retain(scene.cast::<UIWindowScene>().cast_mut()) }
++}
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
+--- a/src/platform_impl/ios/view.rs
++++ b/src/platform_impl/ios/view.rs
+@@ -9,11 +9,12 @@
+     UICoordinateSpace, UIEvent, UIForceTouchCapability, UIGestureRecognizer,
+     UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyInput, UIPanGestureRecognizer,
+     UIPinchGestureRecognizer, UIResponder, UIRotationGestureRecognizer, UITapGestureRecognizer,
+-    UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitEnvironment, UIView,
++    UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitCollection,
++    UITraitEnvironment, UIView,
+ };
+ 
+ use super::app_state::{self, EventWrapper};
+-use super::window::WinitUIWindow;
++use super::window::{theme, WinitUIWindow};
+ use crate::dpi::PhysicalPosition;
+ use crate::event::{ElementState, Event, Force, KeyEvent, Touch, TouchPhase, WindowEvent};
+ use crate::keyboard::{Key, KeyCode, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey};
+@@ -62,6 +63,35 @@
+             let _: () = unsafe { msg_send![super(self), drawRect: rect] };
+         }
+ 
++        // The safe area can change after the size, so the app is sent its size again.
++        #[method(safeAreaInsetsDidChange)]
++        fn safe_area_insets_did_change(&self) {
++            let _: () = unsafe { msg_send![super(self), safeAreaInsetsDidChange] };
++            if self.window().is_some() {
++                unsafe { self.setNeedsLayout() };
++            }
++        }
++
++        #[method(traitCollectionDidChange:)]
++        fn trait_collection_did_change(&self, before: Option<&UITraitCollection>) {
++            let _: () = unsafe { msg_send![super(self), traitCollectionDidChange: before] };
++            let Some(window) = self.window() else {
++                return;
++            };
++            let Some(now) = theme(&self.traitCollection()) else {
++                return;
++            };
++            if before.and_then(theme) != Some(now) {
++                app_state::handle_nonuser_event(
++                    MainThreadMarker::new().unwrap(),
++                    EventWrapper::StaticEvent(Event::WindowEvent {
++                        window_id: RootWindowId(window.id()),
++                        event: WindowEvent::ThemeChanged(now),
++                    }),
++                );
++            }
++        }
++
+         #[method(layoutSubviews)]
+         fn layout_subviews(&self) {
+             let mtm = MainThreadMarker::new().unwrap();
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view_controller.rs b/src/platform_impl/ios/view_controller.rs
+--- a/src/platform_impl/ios/view_controller.rs
++++ b/src/platform_impl/ios/view_controller.rs
+@@ -1,7 +1,7 @@
+ use std::cell::Cell;
+ 
+ use objc2::rc::Retained;
+-use objc2::{declare_class, msg_send_id, mutability, ClassType, DeclaredClass};
++use objc2::{declare_class, msg_send, msg_send_id, mutability, ClassType, DeclaredClass};
+ use objc2_foundation::{MainThreadMarker, NSObject};
+ use objc2_ui_kit::{
+     UIDevice, UIInterfaceOrientationMask, UIRectEdge, UIResponder, UIStatusBarStyle,
+@@ -42,7 +42,30 @@
+ 
+         #[method(prefersStatusBarHidden)]
+         fn prefers_status_bar_hidden(&self) -> bool {
++            // UIKit's own answer hides it on an iPhone on its side.
+             self.ivars().prefers_status_bar_hidden.get()
++                || unsafe { msg_send![super(self), prefersStatusBarHidden] }
++        }
++
++        // For an app that reaches the view controller, but not winit's window.
++        #[method(setPrefersStatusBarHidden:)]
++        fn objc_set_prefers_status_bar_hidden(&self, val: bool) {
++            self.ivars().prefers_status_bar_hidden.set(val);
++        }
++
++        #[method(setPreferredStatusBarStyle:)]
++        fn objc_set_preferred_status_bar_style(&self, val: UIStatusBarStyle) {
++            self.ivars().preferred_status_bar_style.set(val);
++        }
++
++        #[method(setPrefersHomeIndicatorAutoHidden:)]
++        fn objc_set_prefers_home_indicator_auto_hidden(&self, val: bool) {
++            self.ivars().prefers_home_indicator_auto_hidden.set(val);
++        }
++
++        #[method(setSupportedInterfaceOrientations:)]
++        fn objc_set_supported_interface_orientations(&self, val: UIInterfaceOrientationMask) {
++            self.ivars().supported_orientations.set(val);
+         }
+ 
+         #[method(preferredStatusBarStyle)]
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
+--- a/src/platform_impl/ios/window.rs
++++ b/src/platform_impl/ios/window.rs
+@@ -10,7 +10,7 @@
+ };
+ use objc2_ui_kit::{
+     UIApplication, UICoordinateSpace, UIResponder, UIScreen, UIScreenOverscanCompensation,
+-    UIViewController, UIWindow,
++    UITraitCollection, UITraitEnvironment, UIUserInterfaceStyle, UIViewController, UIWindow,
+ };
+ use tracing::{debug, warn};
+ 
+@@ -24,7 +24,7 @@
+ use crate::icon::Icon;
+ use crate::platform::ios::{ScreenEdge, StatusBarStyle, ValidOrientations};
+ use crate::platform_impl::platform::{
+-    app_state, monitor, ActiveEventLoop, Fullscreen, MonitorHandle,
++    app_state, monitor, scene, ActiveEventLoop, Fullscreen, MonitorHandle,
+ };
+ use crate::window::{
+     CursorGrabMode, ImePurpose, ResizeDirection, Theme, UserAttentionType, WindowAttributes,
+@@ -106,6 +106,14 @@
+     }
+ }
+ 
++pub(super) fn theme(traits: &UITraitCollection) -> Option<Theme> {
++    match unsafe { traits.userInterfaceStyle() } {
++        UIUserInterfaceStyle::Light => Some(Theme::Light),
++        UIUserInterfaceStyle::Dark => Some(Theme::Dark),
++        _ => None,
++    }
++}
++
+ pub struct Inner {
+     window: Retained<WinitUIWindow>,
+     view_controller: Retained<WinitViewController>,
+@@ -306,9 +314,7 @@
+                 uiscreen.clone()
+             },
+             Some(Fullscreen::Borderless(Some(monitor))) => monitor.ui_screen(mtm).clone(),
+-            Some(Fullscreen::Borderless(None)) => {
+-                self.current_monitor_inner().ui_screen(mtm).clone()
+-            },
++            Some(Fullscreen::Borderless(None)) => return,
+             None => {
+                 warn!("`Window::set_fullscreen(None)` ignored on iOS");
+                 return;
+@@ -452,8 +458,7 @@
+     }
+ 
+     pub fn theme(&self) -> Option<Theme> {
+-        warn!("`Window::theme` is ignored on iOS");
+-        None
++        theme(&self.view.traitCollection()).or_else(|| theme(&self.window.traitCollection()))
+     }
+ 
+     pub fn set_content_protected(&self, _protected: bool) {}
+@@ -528,6 +533,7 @@
+         let view_controller = WinitViewController::new(mtm, &window_attributes, &view);
+         let window = WinitUIWindow::new(mtm, &window_attributes, frame, &view_controller);
+ 
++        scene::add_window(mtm, &window);
+         app_state::set_key_window(mtm, &window);
+ 
+         // Like the Windows and macOS backends, we send a `ScaleFactorChanged` and `Resized`
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/common/xkb/state.rs b/src/platform_impl/linux/common/xkb/state.rs
---- a/src/platform_impl/linux/common/xkb/state.rs	2026-12-29 00:19:46.723900031 +0000
-+++ b/src/platform_impl/linux/common/xkb/state.rs	2026-12-29 00:19:52.688526176 +0000
+--- a/src/platform_impl/linux/common/xkb/state.rs
++++ b/src/platform_impl/linux/common/xkb/state.rs
 @@ -7,7 +7,8 @@
  #[cfg(x11_platform)]
  use x11_dl::xlib_xcb::xcb_connection_t;
@@ -229,8 +743,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/common/xkb/state.rs
  
      /// Reload the modifiers.
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/event_loop/mod.rs b/src/platform_impl/linux/wayland/event_loop/mod.rs
---- a/src/platform_impl/linux/wayland/event_loop/mod.rs	2026-12-29 00:19:46.723983569 +0000
-+++ b/src/platform_impl/linux/wayland/event_loop/mod.rs	2026-12-29 00:19:52.688715319 +0000
+--- a/src/platform_impl/linux/wayland/event_loop/mod.rs
++++ b/src/platform_impl/linux/wayland/event_loop/mod.rs
 @@ -359,8 +359,13 @@
          // Drain the pending compositor updates.
          self.with_state(|state| compositor_updates.append(&mut state.window_compositor_updates));
@@ -282,8 +796,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/event_loop/
                  }
  
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/window/mod.rs b/src/platform_impl/linux/wayland/window/mod.rs
---- a/src/platform_impl/linux/wayland/window/mod.rs	2026-12-29 00:19:46.724678681 +0000
-+++ b/src/platform_impl/linux/wayland/window/mod.rs	2026-12-29 00:19:52.690536627 +0000
+--- a/src/platform_impl/linux/wayland/window/mod.rs
++++ b/src/platform_impl/linux/wayland/window/mod.rs
 @@ -190,6 +190,7 @@
          let window_requests = WindowRequests {
              redraw_requested: AtomicBool::new(true),
@@ -330,8 +844,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/window/mod.
  
  impl TryFrom<&str> for Theme {
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/app_state.rs b/src/platform_impl/macos/app_state.rs
---- a/src/platform_impl/macos/app_state.rs	2026-12-29 00:19:46.725381882 +0000
-+++ b/src/platform_impl/macos/app_state.rs	2026-12-29 00:19:52.691889111 +0000
+--- a/src/platform_impl/macos/app_state.rs
++++ b/src/platform_impl/macos/app_state.rs
 @@ -8,7 +8,9 @@
  use objc2_app_kit::{
      NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSRunningApplication,
@@ -375,8 +889,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/app_state.rs b/src/
              // overriding of the default menu even if it's created
              menu::initialize(&app);
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/cursor.rs b/src/platform_impl/macos/cursor.rs
---- a/src/platform_impl/macos/cursor.rs	2006-07-24 01:21:28.000000000 +0000
-+++ b/src/platform_impl/macos/cursor.rs	2026-12-29 23:51:33.618435150 +0000
+--- a/src/platform_impl/macos/cursor.rs
++++ b/src/platform_impl/macos/cursor.rs
 @@ -6,10 +6,9 @@
  use objc2::runtime::Sel;
  use objc2::{msg_send, msg_send_id, sel, ClassType};
@@ -484,8 +998,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/cursor.rs b/src/pla
 +    }
 +}
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/ffi.rs b/src/platform_impl/macos/ffi.rs
---- a/src/platform_impl/macos/ffi.rs	2026-12-29 00:19:46.725469535 +0000
-+++ b/src/platform_impl/macos/ffi.rs	2026-12-29 00:19:52.692463538 +0000
+--- a/src/platform_impl/macos/ffi.rs
++++ b/src/platform_impl/macos/ffi.rs
 @@ -10,8 +10,6 @@
  use core_foundation::uuid::CFUUIDRef;
  use core_graphics::base::CGError;
@@ -511,8 +1025,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/ffi.rs b/src/platfo
  
  mod core_video {
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/view.rs b/src/platform_impl/macos/view.rs
---- a/src/platform_impl/macos/view.rs	2026-12-29 00:19:46.725643219 +0000
-+++ b/src/platform_impl/macos/view.rs	2026-12-29 00:19:52.692210109 +0000
+--- a/src/platform_impl/macos/view.rs
++++ b/src/platform_impl/macos/view.rs
 @@ -524,6 +524,29 @@
              self.update_modifiers(event, true);
          }
@@ -614,8 +1128,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/view.rs b/src/platf
          let mut cursor_state = self.ivars().cursor_state.borrow_mut();
          cursor_state.cursor = icon;
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/window_delegate.rs b/src/platform_impl/macos/window_delegate.rs
---- a/src/platform_impl/macos/window_delegate.rs	2026-12-29 00:19:46.725681499 +0000
-+++ b/src/platform_impl/macos/window_delegate.rs	2026-12-29 00:19:52.692414778 +0000
+--- a/src/platform_impl/macos/window_delegate.rs
++++ b/src/platform_impl/macos/window_delegate.rs
 @@ -367,15 +367,19 @@
      unsafe impl NSDraggingDestination for WindowDelegate {
          /// Invoked when the dragged image enters destination bounds or frame
@@ -799,36 +1313,9 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/window_delegate.rs 
      }
  
      #[inline]
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
---- a/src/platform_impl/android/mod.rs
-+++ b/src/platform_impl/android/mod.rs
-@@ -549,7 +549,7 @@ impl<T: 'static> EventLoop<T> {
-         self.pending_redraw |= self.redraw_flag.get_and_reset();
- 
-         timeout =
--            if self.running && (self.pending_redraw || self.user_events_receiver.has_incoming()) {
-+            if (self.running && self.pending_redraw) || self.user_events_receiver.has_incoming() {
-                 // If we already have work to do then we don't want to block on the next poll
-                 Some(Duration::ZERO)
-             } else {
-@@ -577,10 +577,11 @@ impl<T: 'static> EventLoop<T> {
-                     //
-                     // For now, user_events and redraw_requests are the only reasons to expect
-                     // a wake up here so we can ignore the wake up if there are no events/requests.
--                    // We also ignore wake ups while suspended.
-+                    // PATCHED: user events are handled while suspended too, as an app may play
-+                    // on behind others; only redraws wait.
-                     self.pending_redraw |= self.redraw_flag.get_and_reset();
--                    if !self.running
--                        || (!self.pending_redraw && !self.user_events_receiver.has_incoming())
-+                    if !(self.running && self.pending_redraw)
-+                        && !self.user_events_receiver.has_incoming()
-                     {
-                         return;
-                     }
 diff -ruN '--exclude=hand_cursors' a/src/window.rs b/src/window.rs
---- a/src/window.rs	2026-12-29 00:19:46.727678736 +0000
-+++ b/src/window.rs	2026-12-29 00:19:52.696522397 +0000
+--- a/src/window.rs
++++ b/src/window.rs
 @@ -1423,7 +1423,13 @@
      ///   cursor is shown.
      #[inline]
@@ -844,395 +1331,3 @@ diff -ruN '--exclude=hand_cursors' a/src/window.rs b/src/window.rs
          let _span = tracing::debug_span!("winit::Window::set_cursor",).entered();
          self.window.maybe_queue_on_main(move |w| w.set_cursor(cursor))
      }
-diff --git a/Cargo.toml b/Cargo.toml
-index b8ff42a..d9e1f38 100644
---- a/Cargo.toml
-+++ b/Cargo.toml
-@@ -446,6 +446,8 @@ features = [
-     "UIPinchGestureRecognizer",
-     "UIResponder",
-     "UIRotationGestureRecognizer",
-+    "UIScene",
-+    "UISceneDefinitions",
-     "UIScreen",
-     "UIScreenMode",
-     "UITapGestureRecognizer",
-@@ -454,6 +456,7 @@ features = [
-     "UIView",
-     "UIViewController",
-     "UIWindow",
-+    "UIWindowScene",
- ]
- 
- [target.'cfg(target_os = "macos")'.dependencies.core-graphics]
-diff --git a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
-index a093b7b..8bb2452 100644
---- a/src/platform_impl/ios/event_loop.rs
-+++ b/src/platform_impl/ios/event_loop.rs
-@@ -19,7 +19,8 @@ use objc2_ui_kit::{
-     UIApplicationDidEnterBackgroundNotification, UIApplicationDidFinishLaunchingNotification,
-     UIApplicationDidReceiveMemoryWarningNotification, UIApplicationMain,
-     UIApplicationWillEnterForegroundNotification, UIApplicationWillResignActiveNotification,
--    UIApplicationWillTerminateNotification, UIDevice, UIScreen, UIUserInterfaceIdiom,
-+    UIApplicationWillTerminateNotification, UIDevice, UISceneWillConnectNotification,
-+    UIScreen, UIUserInterfaceIdiom,
- };
- 
- use crate::error::EventLoopError;
-@@ -33,7 +34,7 @@ use crate::window::{CustomCursor, CustomCursorSource, Theme};
- 
- use super::app_state::{send_occluded_event_for_all_windows, AppState, EventWrapper};
- use super::notification_center::create_observer;
--use super::{app_state, monitor, MonitorHandle};
-+use super::{app_state, monitor, scene, MonitorHandle};
- 
- #[derive(Debug)]
- pub struct ActiveEventLoop {
-@@ -144,6 +145,7 @@ pub struct EventLoop<T: 'static> {
-     //
-     // Though we do still need to keep the observers around to prevent them from being deallocated.
-     _did_finish_launching_observer: Retained<NSObject>,
-+    _scene_will_connect_observer: Retained<NSObject>,
-     _did_become_active_observer: Retained<NSObject>,
-     _will_resign_active_observer: Retained<NSObject>,
-     _will_enter_foreground_observer: Retained<NSObject>,
-@@ -186,6 +188,17 @@ impl<T: 'static> EventLoop<T> {
-                 app_state::did_finish_launching(mtm);
-             },
-         );
-+        let _scene_will_connect_observer = create_observer(
-+            &center,
-+            unsafe { UISceneWillConnectNotification },
-+            move |notification| {
-+                if let Some(connected) = unsafe { notification.object() } {
-+                    // SAFETY: the `object` in `UISceneWillConnectNotification` is a `UIScene`, an `NSObject`.
-+                    let connected: Retained<NSObject> = unsafe { Retained::cast(connected) };
-+                    scene::did_connect(mtm, &connected);
-+                }
-+            },
-+        );
-         let _did_become_active_observer = create_observer(
-             &center,
-             // `applicationDidBecomeActive:`
-@@ -261,6 +274,7 @@ impl<T: 'static> EventLoop<T> {
-             receiver,
-             window_target: RootActiveEventLoop { p: ActiveEventLoop { mtm }, _marker: PhantomData },
-             _did_finish_launching_observer,
-+            _scene_will_connect_observer,
-             _did_become_active_observer,
-             _will_resign_active_observer,
-             _will_enter_foreground_observer,
-diff --git a/src/platform_impl/ios/mod.rs b/src/platform_impl/ios/mod.rs
-index 69e79c9..294c0b3 100644
---- a/src/platform_impl/ios/mod.rs
-+++ b/src/platform_impl/ios/mod.rs
-@@ -4,6 +4,7 @@ mod app_state;
- mod event_loop;
- mod monitor;
- mod notification_center;
-+mod scene;
- mod view;
- mod view_controller;
- mod window;
-diff --git a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
-new file mode 100644
-index 0000000..022df13
---- /dev/null
-+++ b/src/platform_impl/ios/scene.rs
-@@ -0,0 +1,72 @@
-+//! UIKit shows a window only in a scene, which connects after winit has often made its windows.
-+
-+use std::cell::RefCell;
-+
-+use objc2::rc::{Retained, Weak};
-+use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol};
-+use objc2_ui_kit::{UIApplication, UICoordinateSpace, UISceneActivationState, UIWindowScene};
-+
-+use super::window::WinitUIWindow;
-+
-+thread_local! {
-+    /// `UIApplication` may leave out windows without a scene.
-+    static WINDOWS: RefCell<Vec<Weak<WinitUIWindow>>> = const { RefCell::new(Vec::new()) };
-+}
-+
-+fn is_without_scene(window: &WinitUIWindow) -> bool {
-+    match unsafe { window.windowScene() } {
-+        Some(scene) => unsafe { scene.activationState() == UISceneActivationState::Unattached },
-+        None => true,
-+    }
-+}
-+
-+fn attach(window: &WinitUIWindow, scene: &UIWindowScene) {
-+    unsafe { window.setWindowScene(Some(scene)) };
-+    window.setFrame(unsafe { scene.coordinateSpace() }.bounds());
-+}
-+
-+pub(super) fn add_window(mtm: MainThreadMarker, window: &Retained<WinitUIWindow>) {
-+    WINDOWS.with(|windows| {
-+        let mut windows = windows.borrow_mut();
-+        windows.retain(|window| window.load().is_some());
-+        windows.push(Weak::from_retained(window));
-+    });
-+
-+    if !is_without_scene(window) {
-+        return;
-+    }
-+    let scenes = unsafe { UIApplication::sharedApplication(mtm).connectedScenes() };
-+    for scene in scenes.iter() {
-+        if let Some(scene) = window_scene(scene) {
-+            attach(window, &scene);
-+            return;
-+        }
-+    }
-+}
-+
-+pub(super) fn did_connect(_mtm: MainThreadMarker, scene: &NSObject) {
-+    let Some(scene) = window_scene(scene) else { return };
-+    // Attaching sends events, on which the app can make windows, so nothing stays borrowed.
-+    let windows: Vec<_> =
-+        WINDOWS.with(|windows| windows.borrow().iter().filter_map(Weak::load).collect());
-+    for window in windows {
-+        if !is_without_scene(&window) {
-+            continue;
-+        }
-+        attach(&window, &scene);
-+        if window.isHidden() {
-+            unsafe { window.makeKeyWindow() };
-+        } else {
-+            window.makeKeyAndVisible();
-+        }
-+    }
-+}
-+
-+fn window_scene(scene: &NSObject) -> Option<Retained<UIWindowScene>> {
-+    if !scene.is_kind_of::<UIWindowScene>() {
-+        return None;
-+    }
-+    let scene: *const NSObject = scene;
-+    // SAFETY: We just checked its class.
-+    unsafe { Retained::retain(scene.cast::<UIWindowScene>().cast_mut()) }
-+}
-diff --git a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
-index 418968c..00b1a0a 100644
---- a/src/platform_impl/ios/view.rs
-+++ b/src/platform_impl/ios/view.rs
-@@ -62,6 +62,15 @@ declare_class!(
-             let _: () = unsafe { msg_send![super(self), drawRect: rect] };
-         }
- 
-+        // The safe area can change after the size, so the app is sent its size again.
-+        #[method(safeAreaInsetsDidChange)]
-+        fn safe_area_insets_did_change(&self) {
-+            let _: () = unsafe { msg_send![super(self), safeAreaInsetsDidChange] };
-+            if self.window().is_some() {
-+                unsafe { self.setNeedsLayout() };
-+            }
-+        }
-+
-         #[method(layoutSubviews)]
-         fn layout_subviews(&self) {
-             let mtm = MainThreadMarker::new().unwrap();
-diff --git a/src/platform_impl/ios/view_controller.rs b/src/platform_impl/ios/view_controller.rs
-index dd65868..2aeb87e 100644
---- a/src/platform_impl/ios/view_controller.rs
-+++ b/src/platform_impl/ios/view_controller.rs
-@@ -1,7 +1,7 @@
- use std::cell::Cell;
- 
- use objc2::rc::Retained;
--use objc2::{declare_class, msg_send_id, mutability, ClassType, DeclaredClass};
-+use objc2::{declare_class, msg_send, msg_send_id, mutability, ClassType, DeclaredClass};
- use objc2_foundation::{MainThreadMarker, NSObject};
- use objc2_ui_kit::{
-     UIDevice, UIInterfaceOrientationMask, UIRectEdge, UIResponder, UIStatusBarStyle,
-@@ -42,7 +42,30 @@ declare_class!(
- 
-         #[method(prefersStatusBarHidden)]
-         fn prefers_status_bar_hidden(&self) -> bool {
-+            // UIKit's own answer hides it on an iPhone on its side.
-             self.ivars().prefers_status_bar_hidden.get()
-+                || unsafe { msg_send![super(self), prefersStatusBarHidden] }
-+        }
-+
-+        // For an app that reaches the view controller, but not winit's window.
-+        #[method(setPrefersStatusBarHidden:)]
-+        fn objc_set_prefers_status_bar_hidden(&self, val: bool) {
-+            self.ivars().prefers_status_bar_hidden.set(val);
-+        }
-+
-+        #[method(setPreferredStatusBarStyle:)]
-+        fn objc_set_preferred_status_bar_style(&self, val: UIStatusBarStyle) {
-+            self.ivars().preferred_status_bar_style.set(val);
-+        }
-+
-+        #[method(setPrefersHomeIndicatorAutoHidden:)]
-+        fn objc_set_prefers_home_indicator_auto_hidden(&self, val: bool) {
-+            self.ivars().prefers_home_indicator_auto_hidden.set(val);
-+        }
-+
-+        #[method(setSupportedInterfaceOrientations:)]
-+        fn objc_set_supported_interface_orientations(&self, val: UIInterfaceOrientationMask) {
-+            self.ivars().supported_orientations.set(val);
-         }
- 
-         #[method(preferredStatusBarStyle)]
-diff --git a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
-index be02759..436eb51 100644
---- a/src/platform_impl/ios/window.rs
-+++ b/src/platform_impl/ios/window.rs
-@@ -24,7 +24,7 @@ use crate::event::{Event, WindowEvent};
- use crate::icon::Icon;
- use crate::platform::ios::{ScreenEdge, StatusBarStyle, ValidOrientations};
- use crate::platform_impl::platform::{
--    app_state, monitor, ActiveEventLoop, Fullscreen, MonitorHandle,
-+    app_state, monitor, scene, ActiveEventLoop, Fullscreen, MonitorHandle,
- };
- use crate::window::{
-     CursorGrabMode, ImePurpose, ResizeDirection, Theme, UserAttentionType, WindowAttributes,
-@@ -306,9 +306,7 @@ impl Inner {
-                 uiscreen.clone()
-             },
-             Some(Fullscreen::Borderless(Some(monitor))) => monitor.ui_screen(mtm).clone(),
--            Some(Fullscreen::Borderless(None)) => {
--                self.current_monitor_inner().ui_screen(mtm).clone()
--            },
-+            Some(Fullscreen::Borderless(None)) => return,
-             None => {
-                 warn!("`Window::set_fullscreen(None)` ignored on iOS");
-                 return;
-@@ -528,6 +526,7 @@ impl Window {
-         let view_controller = WinitViewController::new(mtm, &window_attributes, &view);
-         let window = WinitUIWindow::new(mtm, &window_attributes, frame, &view_controller);
- 
-+        scene::add_window(mtm, &window);
-         app_state::set_key_window(mtm, &window);
- 
-         // Like the Windows and macOS backends, we send a `ScaleFactorChanged` and `Resized`
-diff --git a/Cargo.toml b/Cargo.toml
-index 9e283f3..52c6e09 100644
---- a/Cargo.toml
-+++ b/Cargo.toml
-@@ -440,6 +440,7 @@ features = [
-     "UIEvent",
-     "UIGeometry",
-     "UIGestureRecognizer",
-+    "UIInterface",
-     "UITextInput",
-     "UITextInputTraits",
-     "UIOrientation",
-diff --git a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
-index 8bb2452..30d845f 100644
---- a/src/platform_impl/ios/event_loop.rs
-+++ b/src/platform_impl/ios/event_loop.rs
-@@ -20,7 +20,7 @@ use objc2_ui_kit::{
-     UIApplicationDidReceiveMemoryWarningNotification, UIApplicationMain,
-     UIApplicationWillEnterForegroundNotification, UIApplicationWillResignActiveNotification,
-     UIApplicationWillTerminateNotification, UIDevice, UISceneWillConnectNotification,
--    UIScreen, UIUserInterfaceIdiom,
-+    UIScreen, UITraitEnvironment, UIUserInterfaceIdiom,
- };
- 
- use crate::error::EventLoopError;
-@@ -34,7 +34,7 @@ use crate::window::{CustomCursor, CustomCursorSource, Theme};
- 
- use super::app_state::{send_occluded_event_for_all_windows, AppState, EventWrapper};
- use super::notification_center::create_observer;
--use super::{app_state, monitor, scene, MonitorHandle};
-+use super::{app_state, monitor, scene, window, MonitorHandle};
- 
- #[derive(Debug)]
- pub struct ActiveEventLoop {
-@@ -67,7 +67,8 @@ impl ActiveEventLoop {
- 
-     #[inline]
-     pub fn system_theme(&self) -> Option<Theme> {
--        None
-+        #[allow(deprecated)]
-+        window::theme(&UIScreen::mainScreen(self.mtm).traitCollection())
-     }
- 
-     #[cfg(feature = "rwh_06")]
-diff --git a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
-index 00b1a0a..362413e 100644
---- a/src/platform_impl/ios/view.rs
-+++ b/src/platform_impl/ios/view.rs
-@@ -9,11 +9,12 @@ use objc2_ui_kit::{
-     UICoordinateSpace, UIEvent, UIForceTouchCapability, UIGestureRecognizer,
-     UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyInput, UIPanGestureRecognizer,
-     UIPinchGestureRecognizer, UIResponder, UIRotationGestureRecognizer, UITapGestureRecognizer,
--    UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitEnvironment, UIView,
-+    UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitCollection,
-+    UITraitEnvironment, UIView,
- };
- 
- use super::app_state::{self, EventWrapper};
--use super::window::WinitUIWindow;
-+use super::window::{theme, WinitUIWindow};
- use crate::dpi::PhysicalPosition;
- use crate::event::{ElementState, Event, Force, KeyEvent, Touch, TouchPhase, WindowEvent};
- use crate::keyboard::{Key, KeyCode, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey};
-@@ -71,6 +72,26 @@ declare_class!(
-             }
-         }
- 
-+        #[method(traitCollectionDidChange:)]
-+        fn trait_collection_did_change(&self, before: Option<&UITraitCollection>) {
-+            let _: () = unsafe { msg_send![super(self), traitCollectionDidChange: before] };
-+            let Some(window) = self.window() else {
-+                return;
-+            };
-+            let Some(now) = theme(&self.traitCollection()) else {
-+                return;
-+            };
-+            if before.and_then(theme) != Some(now) {
-+                app_state::handle_nonuser_event(
-+                    MainThreadMarker::new().unwrap(),
-+                    EventWrapper::StaticEvent(Event::WindowEvent {
-+                        window_id: RootWindowId(window.id()),
-+                        event: WindowEvent::ThemeChanged(now),
-+                    }),
-+                );
-+            }
-+        }
-+
-         #[method(layoutSubviews)]
-         fn layout_subviews(&self) {
-             let mtm = MainThreadMarker::new().unwrap();
-diff --git a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
-index 436eb51..e39fc1d 100644
---- a/src/platform_impl/ios/window.rs
-+++ b/src/platform_impl/ios/window.rs
-@@ -10,7 +10,7 @@ use objc2_foundation::{
- };
- use objc2_ui_kit::{
-     UIApplication, UICoordinateSpace, UIResponder, UIScreen, UIScreenOverscanCompensation,
--    UIViewController, UIWindow,
-+    UITraitCollection, UITraitEnvironment, UIUserInterfaceStyle, UIViewController, UIWindow,
- };
- use tracing::{debug, warn};
- 
-@@ -106,6 +106,14 @@ impl WinitUIWindow {
-     }
- }
- 
-+pub(super) fn theme(traits: &UITraitCollection) -> Option<Theme> {
-+    match unsafe { traits.userInterfaceStyle() } {
-+        UIUserInterfaceStyle::Light => Some(Theme::Light),
-+        UIUserInterfaceStyle::Dark => Some(Theme::Dark),
-+        _ => None,
-+    }
-+}
-+
- pub struct Inner {
-     window: Retained<WinitUIWindow>,
-     view_controller: Retained<WinitViewController>,
-@@ -450,8 +458,7 @@ impl Inner {
-     }
- 
-     pub fn theme(&self) -> Option<Theme> {
--        warn!("`Window::theme` is ignored on iOS");
--        None
-+        theme(&self.view.traitCollection()).or_else(|| theme(&self.window.traitCollection()))
-     }
- 
-     pub fn set_content_protected(&self, _protected: bool) {}
