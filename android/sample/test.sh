@@ -71,7 +71,7 @@ part = lambda name, body: struct.pack(">I", len(body)) + name + body + struct.pa
 size = struct.pack(">IIBBBBB", len(range(0, width, 4)), len(range(0, height, 4)), 8, 2, 0, 0, 0)
 print("picture", base64.b64encode(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", size) + part(b"IDAT", zlib.compress(rows, 9)) + part(b"IEND", b"")).decode())' || true
     "$adb" shell dumpsys input | grep -A 25 -E 'TouchStates|FocusedWindows|FocusRequests' | cut -c1-200 | head -60 || true
-    "$adb" logcat -d | grep -aE 'TouchExpl|Reader  : sample: (event|hov|foc|mark)|Sample  :' | tail -n 60 | cut -c1-260 | sed 's/^/## /' || true
+    "$adb" logcat -d | grep -aE 'TouchExpl|Reader  : sample: (event|hov|foc|mark|now)|Sample  :' | tail -n 60 | cut -c1-260 | sed 's/^/## /' || true
     "$adb" logcat -d | grep -aA 6 'panicked at' | tail -n 30 | cut -c1-500 || true
     "$adb" logcat -d | grep -avE 'AndroidRuntime|chatty|Finsky|GoogleApi|Gms' | tail -n 70 | cut -c1-220 || true
 }
@@ -255,6 +255,22 @@ done
 "$adb" logcat -d | grep -aE "sample: |TouchExpl|panicked|FATAL|Caused" | grep -av "reads\|Skipping inv\|drawing:\|WINDOW_CONTENT" | cut -c1-420 | tail -170 | sed 's/^/## /'
 exit 0
 fi
+probe() {
+    "$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
+    "$adb" shell settings put secure accessibility_enabled 1
+    sleep 4
+    for _ in 1 2; do "$adb" shell am broadcast -a tools.scramble.sample.READ --es name "'Keep a secret'" >/dev/null; sleep 2; done
+    local at
+    at=$("$adb" logcat -d | sed -n "s/.*found Keep a secret //p" | tr -d '\r' | tail -1)
+    "$adb" shell log -t Sample "'sample: ## probe $1 at $at'"
+    "$adb" emu event mouse $at 0 1 >/dev/null; sleep 1; "$adb" emu event mouse $at 0 0 >/dev/null; sleep 2
+    "$adb" shell am broadcast -a tools.scramble.sample.READ --ez focus true >/dev/null; sleep 1
+    "$adb" emu event mouse $at 0 1 >/dev/null; "$adb" emu event mouse $at 0 0 >/dev/null; sleep 0.06; "$adb" emu event mouse $at 0 1 >/dev/null; "$adb" emu event mouse $at 0 0 >/dev/null; sleep 2
+    "$adb" shell settings delete secure enabled_accessibility_services >/dev/null
+    "$adb" shell settings put secure accessibility_enabled 0
+    sleep 2
+    echo "## probe $1: $("$adb" logcat -d | grep -aE "probe $1 at|VIEW_CLICKED|now active|FOCUS_CLEARED|ACTION_CLICK failed" | sed -n "/probe $1 at/,\$p" | sed 's/.*sample: //; s/.*TouchExplorer: //' | tr -d '\r' | cut -c1-110 | tr '\n' ';')"
+}
 echo "== a file starts the app"
 listen
 "$adb" shell am start -W -a android.intent.action.VIEW -t text/plain -d "$note" \
@@ -269,6 +285,7 @@ hears 'opened Some\("notes.txt"\) of 10 bytes as "notes'
 sleep 2
 shot start
 
+probe file
 echo "== another app shares a file and a link"
 listen
 "$adb" shell am start -W -a android.intent.action.SEND -t text/plain \
@@ -295,6 +312,7 @@ if [ "${ANDROID_API:-35}" -lt 29 ]; then
     hears 'opened Some\("plain"\) of 10 bytes as "plain.txt"'
 fi
 
+probe share
 echo "== touch, keyboard"
 density=$("$adb" shell wm density | tr -d '\r' | sed 's/.*: //' | tail -1)
 top=$("$adb" shell dumpsys window | tr -d '\r' |
@@ -324,6 +342,7 @@ listen
 "$adb" shell input tap 540 "$(down 60)"
 hears 'insets top [0-9.]+ bottom [0-9]{1,2}(\.|$)'
 
+probe keyboard
 echo "== pickers"
 act either
 tap_on 'Files'
@@ -364,6 +383,7 @@ tap_on 'SAVE'
 hears 'saved Some\("sample.txt"\)'
 [ "$("$adb" shell cat /sdcard/Download/sample.txt)" = "saved here" ] || fail "the saved file is not right"
 
+probe pickers
 echo "== permissions, secrets, links"
 no='Don.t allow'
 yes='While using the app'
@@ -380,6 +400,7 @@ hears 'camera true Allowed'
 act secret
 hears 'secrets good'
 
+probe permissions
 echo "== screen"
 held() { "$adb" shell dumpsys window windows | grep -A 30 "Window{.*$activity" | grep -c KEEP_SCREEN_ON || true; }
 act awake
@@ -388,6 +409,7 @@ sleep 2
 act awake
 sleep 2
 [ "$(held)" = 0 ] || fail "the screen still stays on"
+probe awake
 act full
 if [ "${ANDROID_API:-35}" -lt 31 ]; then
     hears 'insets top 0'
@@ -400,6 +422,7 @@ listen
 "$adb" shell input keyevent KEYCODE_BACK
 hears 'back to the whole'
 hears 'insets top [1-9]'
+probe full
 act sideways
 hears 'event Turned\([13]\)'
 hears 'window [6-9][0-9]{2} by [34][0-9]{2}'
@@ -412,6 +435,7 @@ hears 'window [34][0-9]{2} by [6-9][0-9]{2}'
 sleep 1
 draws upright
 
+probe sideways
 echo "== the system's look"
 if [ "${ANDROID_API:-35}" -ge 29 ]; then
     listen
@@ -420,11 +444,13 @@ if [ "${ANDROID_API:-35}" -ge 29 ]; then
     shot dark
     "$adb" shell cmd uimode night no
     hears 'dark false'
+    probe night
     "$adb" shell settings put secure theme_customization_overlay_packages \
         "'{\"android.theme.customization.system_palette\":\"00B050\",\"android.theme.customization.accent_color\":\"00B050\",\"android.theme.customization.color_source\":\"preset\",\"android.theme.customization.theme_style\":\"VIBRANT\"}'"
     colored
 fi
 
+probe colors
 echo "== a screen reader"
 ask_reader() { "$adb" shell "am broadcast -a tools.scramble.sample.READ $1" >/dev/null; }
 touches() { [ "$#" = 3 ] || { fail "there is no spot to touch"; return; }; "$adb" emu event mouse "$1" "$2" 0 1 >/dev/null; sleep "$3"; "$adb" emu event mouse "$1" "$2" 0 0 >/dev/null; }
