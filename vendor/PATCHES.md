@@ -149,6 +149,10 @@ without half floats in hardware.
   the GPU has, with either set of limits. A window larger than even
   those gets a surface of that size, and is drawn as far as its frame
   reaches, instead of panicking.
+- `src/window/compositor.rs`: on Android the device also asks for the limits
+  of OpenGL ES 3.0. Neither other set fits a GPU that can't compute, so iced
+  drew on the CPU there, in Android 11's emulator for one, and showed no
+  video. The log tells which driver is ready, or why none is.
 - `src/window/compositor.rs`: on Wayland, unless `ICED_PRESENT_MODE`
   says otherwise, the surface presents in mailbox mode when it can. The
   compositor's frame callbacks still pace drawing, so this only lets a

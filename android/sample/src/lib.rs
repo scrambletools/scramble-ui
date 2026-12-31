@@ -21,6 +21,9 @@ const SECRETS: Secrets = Secrets {
 #[unsafe(no_mangle)]
 fn android_main(app: mobile::AndroidApp) {
     mobile::start(app);
+    if log::set_logger(&Drawing).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
     choose_graphics();
     let result = iced::application(Sample::new, Sample::update, Sample::view)
         .settings(iced::Settings {
@@ -48,6 +51,27 @@ fn choose_graphics() {
         // SAFETY: nothing else runs yet.
         unsafe { std::env::set_var("WGPU_BACKEND", asked) };
     }
+}
+
+/// Tells which driver draws. When none does, iced draws on the processor and says nothing.
+struct Drawing;
+
+impl log::Log for Drawing {
+    fn enabled(&self, about: &log::Metadata) -> bool {
+        about.level() <= log::Level::Warn || about.target().starts_with("iced_wgpu")
+    }
+
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            let words = record.args().to_string();
+            say(&format!(
+                "drawing: {}",
+                words.split_whitespace().collect::<Vec<_>>().join(" ")
+            ));
+        }
+    }
+
+    fn flush(&self) {}
 }
 
 fn say(what: &str) {

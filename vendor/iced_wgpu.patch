@@ -28,8 +28,8 @@ diff -ruN a/src/shader/color.wgsl b/src/shader/color.wgsl
 +    return sign * bitcast<f32>((magnitude << 13u) + 0x38000000u);
  }
 diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
---- a/src/window/compositor.rs	2026-12-07 21:28:58.488371713 -0800
-+++ b/src/window/compositor.rs	2026-12-07 21:28:01.426243997 -0800
+--- a/src/window/compositor.rs
++++ b/src/window/compositor.rs
 @@ -1,5 +1,5 @@
  //! Connect a window with a renderer.
 -use crate::core::Color;
@@ -57,7 +57,7 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
          let instance = wgpu::util::new_instance_with_webgpu_detection(
              &wgpu::InstanceDescriptor {
                  backends: settings.backends,
-@@ -144,13 +152,32 @@
+@@ -144,13 +152,37 @@
              "Selected format: {format:?} with alpha mode: {alpha_mode:?}"
          );
  
@@ -83,15 +83,21 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
 +        // wgpu's defaults ask for 8192 pixels, more than some GPUs have (a
 +        // Raspberry Pi 5's has 7680), and the fallback after them allows
 +        // only 2048, less than a large window needs.
++        // The last ones are for OpenGL ES 3.0, which can't compute.
          #[cfg(not(target_arch = "wasm32"))]
-         let limits =
+-        let limits =
 -            [wgpu::Limits::default(), wgpu::Limits::downlevel_defaults()];
-+            [wgpu::Limits::default(), wgpu::Limits::downlevel_defaults()]
-+                .map(|limits| limits.using_resolution(adapter.limits()));
++        let limits = [
++            wgpu::Limits::default(),
++            wgpu::Limits::downlevel_defaults(),
++            #[cfg(target_os = "android")]
++            wgpu::Limits::downlevel_webgl2_defaults(),
++        ]
++        .map(|limits| limits.using_resolution(adapter.limits()));
  
          let limits = limits.into_iter().map(|limits| wgpu::Limits {
              max_bind_groups: 2,
-@@ -177,6 +204,32 @@
+@@ -177,6 +209,34 @@
  
              match result {
                  Ok((device, queue)) => {
@@ -121,10 +127,21 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
 +                        }
 +                    }
 +
++                    log::info!("Ready: {:?}", adapter.get_info().backend);
++
                      let engine = Engine::new(
                          &adapter,
                          device,
-@@ -228,6 +281,27 @@
+@@ -201,6 +261,8 @@
+             }
+         }
+ 
++        log::warn!("No device could be made: {errors:#?}");
++
+         Err(Error::RequestDeviceFailed(errors))
+     }
+ }
+@@ -228,6 +290,27 @@
                  .texture
                  .create_view(&wgpu::TextureViewDescriptor::default());
  
@@ -152,7 +169,7 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
              let _submission = renderer.present(
                  Some(background_color),
                  frame.texture.format(),
-@@ -323,14 +397,19 @@
+@@ -323,14 +406,19 @@
          width: u32,
          height: u32,
      ) {

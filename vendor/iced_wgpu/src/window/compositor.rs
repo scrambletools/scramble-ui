@@ -174,10 +174,15 @@ impl Compositor {
         // wgpu's defaults ask for 8192 pixels, more than some GPUs have (a
         // Raspberry Pi 5's has 7680), and the fallback after them allows
         // only 2048, less than a large window needs.
+        // The last ones are for OpenGL ES 3.0, which can't compute.
         #[cfg(not(target_arch = "wasm32"))]
-        let limits =
-            [wgpu::Limits::default(), wgpu::Limits::downlevel_defaults()]
-                .map(|limits| limits.using_resolution(adapter.limits()));
+        let limits = [
+            wgpu::Limits::default(),
+            wgpu::Limits::downlevel_defaults(),
+            #[cfg(target_os = "android")]
+            wgpu::Limits::downlevel_webgl2_defaults(),
+        ]
+        .map(|limits| limits.using_resolution(adapter.limits()));
 
         let limits = limits.into_iter().map(|limits| wgpu::Limits {
             max_bind_groups: 2,
@@ -230,6 +235,8 @@ impl Compositor {
                         }
                     }
 
+                    log::info!("Ready: {:?}", adapter.get_info().backend);
+
                     let engine = Engine::new(
                         &adapter,
                         device,
@@ -253,6 +260,8 @@ impl Compositor {
                 }
             }
         }
+
+        log::warn!("No device could be made: {errors:#?}");
 
         Err(Error::RequestDeviceFailed(errors))
     }
