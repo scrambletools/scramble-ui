@@ -6,15 +6,17 @@
     feature = "look"
 ))]
 
+mod bus;
+
 use std::collections::HashMap;
 use std::fs::File;
 use std::os::fd::AsFd;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use bus::{alone, next};
 use futures_executor::block_on;
 use scramble_system::files::{self, Dialog};
 use scramble_system::links;
@@ -27,11 +29,6 @@ use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue, Value};
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const APPEARANCE: &str = "org.freedesktop.appearance";
 const INTERFACE: &str = "org.gnome.desktop.interface";
-const BUS: &str = r#"<busconfig>
-  <type>session</type>
-  <listen>unix:tmpdir=/tmp</listen>
-  <policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy>
-</busconfig>"#;
 
 type Chosen = Arc<Mutex<HashMap<String, HashMap<String, OwnedValue>>>>;
 
@@ -237,24 +234,6 @@ impl Portal {
         let emitter = SignalEmitter::new(self.bus.inner(), PATH).unwrap();
         block_on(Settings::setting_changed(&emitter, namespace, key, value)).unwrap();
     }
-}
-
-fn next<T>(from: &Receiver<T>) -> T {
-    from.recv_timeout(Duration::from_secs(10)).unwrap()
-}
-
-/// Runs one of the tests below again, with a bus that has nothing but the test.
-fn alone(test: &str, change: impl FnOnce(&mut Command)) {
-    let folder = tempfile::tempdir().unwrap();
-    let config = folder.path().join("bus.conf");
-    std::fs::write(&config, BUS).unwrap();
-    let mut run = Command::new("dbus-run-session");
-    run.arg(format!("--config-file={}", config.display()))
-        .arg("--")
-        .arg(std::env::current_exe().unwrap())
-        .args([test, "--exact", "--ignored", "--nocapture"]);
-    change(&mut run);
-    assert!(run.status().unwrap().success(), "{test}");
 }
 
 #[test]
