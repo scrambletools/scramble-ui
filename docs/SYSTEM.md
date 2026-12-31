@@ -189,7 +189,7 @@ match permissions::state(&[Permission::Camera]) {
 }
 ```
 
-An iPhone and a Mac ask only once, and Android twice. Linux and Windows don't ask for a desktop app, so it is always allowed there. `Permission::Android` names any other of Android's. The app's manifest lists them all, and its `Info.plist` has `NSCameraUsageDescription` and `NSMicrophoneUsageDescription`. Before Android 13, notifications are only a switch in Android's settings.
+An iPhone and a Mac ask only once, and Android twice. On Windows, `Refused` is what its privacy settings say of the camera and the microphone, and `NotAsked` means that it asks once the app uses them, so `ask` says that the app may go on. On Linux, a camera is refused if this account may open none of those there are. All else is always allowed on both. `Permission::Android` names any other of Android's, and `Permission::named` finds one by a name that isn't in the code. The app's manifest lists them all, and its `Info.plist` has `NSCameraUsageDescription` and `NSMicrophoneUsageDescription`. Before Android 13, notifications are only a switch in Android's settings.
 
 ## Secrets
 

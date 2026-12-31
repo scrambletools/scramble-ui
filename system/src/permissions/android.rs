@@ -20,17 +20,8 @@ fn asking() -> MutexGuard<'static, Option<oneshot::Sender<()>>> {
     ASKING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn name(wanted: Permission) -> &'static str {
-    match wanted {
-        Permission::Camera => "android.permission.CAMERA",
-        Permission::Microphone => "android.permission.RECORD_AUDIO",
-        Permission::Notifications => NOTIFICATIONS,
-        Permission::Android(name) => name,
-    }
-}
-
 fn names(wanted: &[Permission]) -> Vec<&'static str> {
-    wanted.iter().map(|one| name(*one)).collect()
+    wanted.iter().map(|one| one.name()).collect()
 }
 
 /// Before Android 13 only a switch in the system's settings changes notifications.

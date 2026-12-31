@@ -29,7 +29,7 @@ look = ["java", "dep:ashpd", "dep:dispatch2", "dep:futures-channel", "dep:future
 # A Mac's menu bar, see `menu_bar`.
 menu-bar = ["dep:objc2-app-kit"]
 # The camera, the microphone and notifications, see `permissions`.
-permissions = ["java", "dep:block2", "dep:futures-channel", "dep:objc2-av-foundation", "dep:objc2-user-notifications"]
+permissions = ["java", "dep:block2", "dep:futures-channel", "dep:objc2-av-foundation", "dep:objc2-user-notifications", "dep:rustix", "dep:windows", "windows?/Security_Authorization_AppCapabilityAccess"]
 # The signals that end a program, and a Windows program's terminal, see `process`.
 process = ["dep:signal-hook", "windows-sys/Win32_System_Console"]
 # Passwords and keys in the system's own store, see `secrets`.
@@ -61,6 +61,7 @@ keyring = { version = "4", optional = true }
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "open_uri", "settings"], optional = true }
 futures-util = { version = "0.3", default-features = false, features = ["std"], optional = true }
 ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"], optional = true }
+rustix = { version = "1", default-features = false, features = ["std", "fs"], optional = true }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"], optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -99,6 +100,7 @@ futures-executor = "0.3"
 tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { version = "1", default-features = false, features = ["process"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]

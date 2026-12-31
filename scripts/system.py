@@ -238,6 +238,21 @@ if windows:
     print(chosen, flush=True)
     stays_on(["powercfg", "/requests"])
 
+    def may(what):
+        done = subprocess.run([example("awake")], input="\n\n", capture_output=True, text=True, timeout=60)
+        return dict(line.split() for line in done.stdout.splitlines()).get(what)
+
+    for what, name in [("Camera", "webcam"), ("Microphone", "microphone")]:
+        store = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore" + "\\" + name
+        print(what, may(what), flush=True)
+        for place_ in [store, store + r"\NonPackaged"]:
+            write(store, "Value", "Allow")
+            write(store + r"\NonPackaged", "Value", "Allow")
+            waits(f"{what} may be used", lambda: may(what) == "Allowed")
+            write(place_, "Value", "Deny")
+            waits(f"{what} may not be used after {place_[len(store):]} Deny", lambda: may(what) == "Refused")
+            write(place_, "Value", "Allow")
+
     list_windows = "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.LocationURL; $_.Document.SelectedItems() | ForEach-Object Name }"
     shows("a folder", lambda: run("powershell", "-NoProfile", "-Command", list_windows))
     mine = example("default_app")
