@@ -85,6 +85,7 @@ def chooses(name, words, keys, expected):
         run("screencapture", os.path.join(shots, f"{name}.png")) if not windows else None
         process.kill()
         told = "nothing"
+    told = told.replace('"/var/', '"/private/var/')
     if told != expected:
         failed.append(name)
     print(f"{'ok' if told == expected else 'failed'}: {name}: {told}, expected {expected}", flush=True)
