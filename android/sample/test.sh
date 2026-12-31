@@ -1,0 +1,209 @@
+#!/bin/bash
+# Tries the sample in an emulator: test.sh APK SHOTS
+set -euo pipefail
+
+apk=${1:?usage: test.sh APK SHOTS}
+shots=${2:?usage: test.sh APK SHOTS}
+mkdir -p "$shots"
+image="system-images;android-${ANDROID_API:-35};google_apis;x86_64"
+bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+adb="$ANDROID_HOME/platform-tools/adb"
+app=tools.scramble.sample
+activity=$app/tools.scramble.ui.ScrambleActivity
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+failed=0
+
+printf 'y\n%.0s' {1..50} | "$bin/sdkmanager" --install emulator platform-tools "$image" >/dev/null
+echo no | "$bin/avdmanager" create avd --force --name sample --package "$image" --device pixel_7
+"$ANDROID_HOME/emulator/emulator" -avd sample -no-window -no-audio -no-snapshot \
+    -no-boot-anim -gpu swiftshader_indirect >"$shots/emulator.txt" 2>&1 &
+emulator=$!
+finish() {
+    timeout 20 "$adb" logcat -d >"$shots/log.txt" 2>/dev/null || true
+    grep -E 'sample:|scramble-ui|RustStd|AndroidRuntime|DEBUG  ' "$shots/log.txt" | tail -n 150 || true
+    kill "$emulator" 2>/dev/null || true
+}
+trap finish EXIT
+timeout 300 "$adb" wait-for-device
+for _ in $(seq 150); do
+    [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
+    sleep 2
+done
+"$adb" install "$apk"
+"$adb" shell settings put secure show_ime_with_hard_keyboard 1
+
+fail() {
+    echo "FAILED: $1" >&2
+    failed=1
+}
+shot() { "$adb" exec-out screencap -p >"$shots/$1.png"; }
+said() { "$adb" logcat -d | sed -n 's/.* sample: //p' | tr -d '\r'; }
+# Waits until the sample says something that matches.
+hears() {
+    for _ in $(seq 20); do
+        if said | grep -qE "$1"; then
+            echo "ok: $1"
+            return
+        fi
+        sleep 1
+    done
+    shot "missing-$(tr -c 'a-z0-9\n' - <<<"$1")"
+    fail "the sample did not say: $1"
+}
+# Android has an accent color from version 12.
+colored() { [ "${ANDROID_API:-35}" -lt 31 ] || hears 'accent Some'; }
+act() {
+    "$adb" logcat -c
+    "$adb" shell am start -W -a android.intent.action.VIEW -d "sample:$1" -n "$activity" >/dev/null
+}
+tap_on() {
+    local spot left top right bottom
+    for _ in $(seq 10); do
+        "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+        spot=$("$adb" shell cat /sdcard/window.xml | tr '>' '\n' | grep -iE "(text|content-desc)=\"$1" | head -1 |
+            sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p') || true
+        if [ -n "$spot" ]; then
+            read -r left top right bottom <<<"$spot"
+            "$adb" shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+            return
+        fi
+        sleep 1
+    done
+    shot "no-$(tr -c 'A-Za-z0-9\n' - <<<"$1")"
+    fail "$1 is not on the screen"
+}
+
+"$adb" shell 'echo -n "ten bytes." >/sdcard/Download/notes.txt'
+"$adb" shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
+note=$("$adb" shell content query --uri content://media/external/file --projection _id \
+    --where "_display_name=\'notes.txt\'" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
+[ -n "$note" ] || fail "the test file is not in the phone's library"
+note=content://media/external/file/$note
+
+echo "== a file starts the app"
+"$adb" logcat -c
+"$adb" shell am start -W -a android.intent.action.VIEW -t text/plain -d "$note" \
+    --grant-read-uri-permission -n "$activity" >/dev/null
+hears 'started, fonts [0-9]{2,}, certificates true, animations Some\(true\)'
+hears 'java true'
+hears 'insets top [1-9]'
+hears 'dark false'
+colored
+hears 'opened Some\("notes.txt"\) of 10 bytes as "notes'
+shot start
+
+echo "== another app shares a file and a link"
+"$adb" logcat -c
+"$adb" shell am start -W -a android.intent.action.SEND -t text/plain \
+    --eu android.intent.extra.STREAM "$note" --grant-read-uri-permission -n "$activity" >/dev/null
+hears 'opened Some\("notes.txt"\) of 10 bytes as "notes 2.txt"'
+"$adb" shell am start -W -a android.intent.action.VIEW -d https://example.com/a -n "$activity" >/dev/null
+hears 'opened link https://example.com/a'
+"$adb" logcat -c
+"$adb" shell am start -W -a android.intent.action.VIEW \
+    -d "file:///data/data/$app/shared_prefs/secrets.xml" -n "$activity" >/dev/null || true
+sleep 3
+if said | grep -q opened; then fail "a file's own path was opened"; fi
+
+echo "== touch, keyboard"
+density=$("$adb" shell wm density | tr -d '\r' | sed 's/.*: //' | tail -1)
+top=$("$adb" shell dumpsys window | tr -d '\r' |
+    sed -n 's/.*type=statusBars frame=\[0,0\]\[[0-9]*,\([0-9]*\)\].*/\1/p' | head -1)
+down() { echo $((${top:-100} + $1 * density / 160)); }
+"$adb" logcat -c
+"$adb" shell input tap 540 "$(down 60)"
+hears 'gesture Tap'
+"$adb" shell input swipe 540 "$(down 100)" 540 "$(down 30)" 200
+hears 'gesture Scroll'
+"$adb" shell input swipe 540 "$(down 60)" 540 "$(down 60)" 1000
+hears 'gesture HoldStart'
+"$adb" shell input tap 540 "$(down 150)"
+hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
+"$adb" shell input text hello
+hears 'typed "hello"'
+shot keyboard
+"$adb" shell input keyevent KEYCODE_BACK
+
+echo "== pickers"
+act either
+tap_on 'Files'
+tap_on 'notes.txt'
+hears 'picked 1'
+hears 'opened Some\("notes.txt"\) of 10 bytes'
+act either
+sleep 2
+shot either
+tap_on 'Cancel'
+hears 'picked 0'
+act photo
+sleep 4
+shot photo
+"$adb" shell input keyevent KEYCODE_BACK
+hears 'picked 0'
+act save
+sleep 3
+shot save
+tap_on 'SAVE'
+hears 'saved Some\("sample.txt"\)'
+[ "$("$adb" shell cat /sdcard/Download/sample.txt)" = "saved here" ] || fail "the saved file is not right"
+
+echo "== permissions, secrets, links"
+act ask
+hears 'had camera false'
+tap_on 'While using the app'
+hears 'camera true'
+act secret
+hears 'secrets good'
+
+echo "== screen"
+held() { "$adb" shell dumpsys window windows | grep -A 30 "Window{.*$activity" | grep -c KEEP_SCREEN_ON || true; }
+act awake
+sleep 2
+[ "$(held)" -gt 0 ] || fail "the screen may go off"
+act awake
+sleep 2
+[ "$(held)" = 0 ] || fail "the screen still stays on"
+act full
+hears 'insets top 0'
+shot full
+"$adb" logcat -c
+"$adb" shell input keyevent KEYCODE_BACK
+hears 'back to the whole'
+hears 'insets top [1-9]'
+act sideways
+hears 'event Turned\([13]\)'
+shot sideways
+"$adb" shell input keyevent KEYCODE_BACK
+hears 'event Turned\(0\)'
+
+echo "== the system's look"
+"$adb" logcat -c
+"$adb" shell cmd uimode night yes
+hears 'dark true'
+shot dark
+"$adb" shell cmd uimode night no
+hears 'dark false'
+"$adb" shell settings put secure theme_customization_overlay_packages \
+    "'{\"android.theme.customization.system_palette\":\"00B050\",\"android.theme.customization.accent_color\":\"00B050\",\"android.theme.customization.color_source\":\"preset\",\"android.theme.customization.theme_style\":\"VIBRANT\"}'"
+colored
+
+echo "== leaving"
+act link
+hears 'link Ok'
+hears 'event Leaving'
+sleep 2
+front=$("$adb" shell dumpsys activity activities | grep -m1 ResumedActivity || true)
+echo "$front"
+if grep -q "$app" <<<"$front"; then fail "the link opened nothing"; fi
+"$adb" shell am start -W -n "$activity" >/dev/null
+sleep 2
+shot again
+process=$("$adb" shell pidof "$app")
+"$adb" shell input keyevent KEYCODE_BACK
+sleep 2
+[ "$("$adb" shell pidof "$app")" = "$process" ] || fail "Back ended the app"
+
+if "$adb" logcat -d | grep -E 'a call to Java|sample: failed|panicked'; then failed=1; fi
+if [ "$failed" = 0 ]; then echo "everything works"; fi
+exit "$failed"

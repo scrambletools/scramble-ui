@@ -1,0 +1,26 @@
+// What every app shares; see docs/ANDROID.md. The app sets `ext.cargoManifest` first.
+def metadata = providers.exec {
+    commandLine 'cargo', 'metadata', '--format-version', '1',
+        '--filter-platform', 'aarch64-linux-android', '--manifest-path', cargoManifest.toString()
+}.standardOutput.asText.get()
+def crates = new groovy.json.JsonSlurper().parseText(metadata).packages
+def java = { name, folder ->
+    new File(new File(crates.find { it.name == name }.manifest_path).parentFile, folder).toString()
+}
+
+android {
+    compileSdk 36
+    ndkVersion '28.2.13676358'
+
+    defaultConfig {
+        minSdk 30
+        targetSdk 36
+    }
+
+    sourceSets.main.java.srcDirs += [java('scramble-ui', 'android/java'), java('iced_android', 'java')]
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

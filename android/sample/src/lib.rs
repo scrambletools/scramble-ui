@@ -1,0 +1,316 @@
+//! Each button tries one thing and says in Android's log how it went, for test.sh to read.
+#![cfg(target_os = "android")]
+
+use std::io::{Read, Write};
+use std::path::PathBuf;
+
+use iced::widget::{column, container, scrollable, text, text_input};
+use iced::{Element, Fill, Padding, Subscription, Task, Theme, keyboard};
+use scramble_ui::button::{Kind, button};
+use scramble_ui::mobile::{self, Awake, Choice, Event, File, Photos, Screen, Secrets};
+use scramble_ui::touch::{Fingertip, Gesture, Gestures};
+use scramble_ui::{desktop, scheme};
+
+const SECRETS: Secrets = Secrets {
+    key: "sample",
+    file: "secrets",
+};
+
+#[unsafe(no_mangle)]
+fn android_main(app: mobile::AndroidApp) {
+    mobile::start(app);
+    let result = iced::application(Sample::new, Sample::update, Sample::view)
+        .settings(iced::Settings {
+            fonts: scramble_ui::font::files().chain(mobile::fonts()).collect(),
+            default_font: scramble_ui::font::TEXT,
+            ..iced::Settings::default()
+        })
+        .theme(Sample::theme)
+        .subscription(Sample::subscription)
+        .run();
+    if let Err(error) = result {
+        say(&format!("stopped: {error}"));
+    }
+}
+
+fn say(what: &str) {
+    println!("sample: {what}");
+}
+
+#[derive(Debug, Clone)]
+enum Message {
+    System(Event),
+    Dark(bool),
+    Accent(Option<(u8, u8, u8)>),
+    Back,
+    Picked(Result<Vec<File>, String>),
+    Created(Result<Option<File>, String>),
+    Told(String),
+    PickFiles,
+    PickPhotos,
+    PickEither,
+    Save,
+    Ask,
+    KeepSecret,
+    Full,
+    Sideways,
+    Awake,
+    Link,
+    Typed(String),
+    Gesture(Gesture),
+}
+
+#[derive(Default)]
+struct Sample {
+    insets: Padding,
+    screen: Screen,
+    seed: Option<iced::Color>,
+    awake: Option<Awake>,
+    typed: String,
+    last: String,
+}
+
+fn told(what: impl std::fmt::Display) -> Task<Message> {
+    Task::done(Message::Told(what.to_string()))
+}
+
+fn read(file: &File) -> std::io::Result<(u64, PathBuf)> {
+    let copy = file.copy_to(&std::env::temp_dir().join("copies"))?;
+    let mut bytes = Vec::new();
+    file.open()?.read_to_end(&mut bytes)?;
+    assert_eq!(std::fs::read(&copy)?, bytes);
+    Ok((bytes.len() as u64, copy))
+}
+
+fn secrets() -> Result<(), String> {
+    let _ = SECRETS.delete("password");
+    if SECRETS.get("password")?.is_some() {
+        return Err("a deleted secret is still there".into());
+    }
+    SECRETS.set("password", "påsswörd")?;
+    if SECRETS.get("password")?.as_deref() != Some("påsswörd") {
+        return Err("the secret came back wrong".into());
+    }
+    let folder = std::env::var("HOME").map_err(|error| error.to_string())?;
+    let file = PathBuf::from(folder).join("../shared_prefs/secrets.xml");
+    let kept = std::fs::read_to_string(file).map_err(|error| error.to_string())?;
+    if kept.contains("påsswörd") {
+        return Err("the secret is kept as it is".into());
+    }
+    SECRETS.delete("password")
+}
+
+/// Each by the name test.sh starts it with, as in `sample:save`.
+fn actions() -> [(&'static str, &'static str, Message); 10] {
+    [
+        ("files", "Pick files", Message::PickFiles),
+        ("photo", "Pick a photo", Message::PickPhotos),
+        ("either", "Pick either", Message::PickEither),
+        ("save", "Save", Message::Save),
+        ("ask", "Ask for the camera", Message::Ask),
+        ("secret", "Keep a secret", Message::KeepSecret),
+        ("full", "Full screen", Message::Full),
+        ("sideways", "Sideways", Message::Sideways),
+        ("awake", "Stay awake", Message::Awake),
+        ("link", "Open a link", Message::Link),
+    ]
+}
+
+impl Sample {
+    fn new() -> (Self, Task<Message>) {
+        say(&format!(
+            "started, fonts {}, certificates {}, animations {:?}",
+            mobile::fonts().len(),
+            std::env::var("SSL_CERT_FILE").is_ok_and(|file| std::fs::metadata(file).is_ok()),
+            mobile::animations_enabled(),
+        ));
+        let pointers = mobile::java::pointers()
+            .is_some_and(|(vm, context)| !vm.is_null() && !context.is_null());
+        say(&format!("java {pointers}"));
+        let dark = iced::system::theme().map(|mode| Message::Dark(mode == iced::theme::Mode::Dark));
+        (Self::default(), dark)
+    }
+
+    fn theme(&self) -> Theme {
+        let seed = self.seed.unwrap_or(scheme::DEFAULT_SEED);
+        scheme::theme("sample".into(), seed, self.screen.dark)
+    }
+
+    fn subscription(&self) -> Subscription<Message> {
+        Subscription::batch([
+            mobile::events().map(Message::System),
+            iced::system::theme_changes()
+                .map(|mode| Message::Dark(mode == iced::theme::Mode::Dark)),
+            Subscription::run(desktop::accent_changes).map(Message::Accent),
+            keyboard::listen().filter_map(|event| match event {
+                keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(keyboard::key::Named::BrowserBack),
+                    ..
+                } => Some(Message::Back),
+                _ => None,
+            }),
+        ])
+    }
+
+    fn update(&mut self, message: Message) -> Task<Message> {
+        let task = self.act(message);
+        mobile::dress(self.screen);
+        task
+    }
+
+    fn act(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::System(Event::Insets(insets)) => {
+                let grew = insets.bottom > self.insets.bottom;
+                self.insets = insets;
+                say(&format!(
+                    "insets top {} bottom {}",
+                    insets.top, insets.bottom
+                ));
+                if grew {
+                    return mobile::scroll_to_focused();
+                }
+            }
+            Message::System(Event::Opened(files)) => {
+                return Task::batch(files.into_iter().map(|file| {
+                    if let Some(action) = file.address.strip_prefix("sample:") {
+                        return match actions().into_iter().find(|(name, _, _)| *name == action) {
+                            Some((_, _, message)) => Task::done(message),
+                            None => told(format!("failed: no {action}")),
+                        };
+                    }
+                    if file.is_link() {
+                        return told(format!("opened link {}", file.address));
+                    }
+                    told(match read(&file) {
+                        Ok((size, copy)) => format!(
+                            "opened {:?} of {size} bytes as {:?}",
+                            file.name,
+                            copy.file_name().unwrap_or_default()
+                        ),
+                        Err(error) => format!("failed to open {file:?}: {error}"),
+                    })
+                }));
+            }
+            Message::System(event) => say(&format!("event {event:?}")),
+            Message::Dark(dark) => {
+                self.screen.dark = dark;
+                say(&format!("dark {dark}"));
+            }
+            Message::Accent(color) => {
+                self.seed =
+                    color.map(|(red, green, blue)| iced::Color::from_rgb8(red, green, blue));
+                say(&format!("accent {color:?}"));
+            }
+            Message::Back if self.screen.full || self.screen.sideways => {
+                self.screen.full = false;
+                self.screen.sideways = false;
+                say("back to the whole");
+            }
+            Message::Back => mobile::move_to_background(),
+            Message::PickFiles => {
+                return Task::perform(mobile::pick_files(&["text/plain"], true), Message::Picked);
+            }
+            Message::PickPhotos => {
+                return Task::perform(
+                    mobile::pick_photos(Photos::Pictures, false),
+                    Message::Picked,
+                );
+            }
+            Message::PickEither => {
+                let choice = Choice {
+                    photos: "Photo library",
+                    files: "Files",
+                    cancel: "Cancel",
+                };
+                return Task::perform(
+                    mobile::pick_photos_or_files(Photos::Both, &["text/plain"], true, choice),
+                    Message::Picked,
+                );
+            }
+            Message::Picked(Ok(files)) => {
+                say(&format!("picked {}", files.len()));
+                return if files.is_empty() {
+                    Task::none()
+                } else {
+                    Task::done(Message::System(Event::Opened(files)))
+                };
+            }
+            Message::Save => {
+                return Task::perform(
+                    mobile::create_file("sample.txt", "text/plain"),
+                    Message::Created,
+                );
+            }
+            Message::Created(Ok(Some(file))) => {
+                let written = file.write().and_then(|mut to| to.write_all(b"saved here"));
+                return told(match written {
+                    Ok(()) => format!("saved {:?}", file.name),
+                    Err(error) => format!("failed to save: {error}"),
+                });
+            }
+            Message::Created(Ok(None)) => return told("saved nowhere"),
+            Message::Picked(Err(error)) | Message::Created(Err(error)) => {
+                return told(format!("failed: {error}"));
+            }
+            Message::Ask => {
+                say(&format!(
+                    "had camera {}",
+                    mobile::allowed(&[mobile::CAMERA])
+                ));
+                return Task::perform(mobile::ask(&[mobile::CAMERA]), |allowed| {
+                    Message::Told(format!("camera {allowed}"))
+                });
+            }
+            Message::KeepSecret => {
+                return told(match secrets() {
+                    Ok(()) => "secrets good".to_owned(),
+                    Err(error) => format!("failed to keep a secret: {error}"),
+                });
+            }
+            Message::Full => self.screen.full = !self.screen.full,
+            Message::Sideways => self.screen.sideways = !self.screen.sideways,
+            Message::Awake => {
+                self.awake = match self.awake.take() {
+                    Some(_) => None,
+                    None => Some(mobile::keep_awake()),
+                };
+            }
+            Message::Link => {
+                return Task::perform(desktop::open_uri("https://example.com/".into()), |done| {
+                    Message::Told(format!("link {done:?}"))
+                });
+            }
+            Message::Typed(typed) => {
+                say(&format!("typed {typed:?}"));
+                self.typed = typed;
+            }
+            Message::Gesture(gesture) => return told(format!("gesture {gesture:?}")),
+            Message::Told(what) => {
+                say(&what);
+                self.last = what;
+            }
+        }
+        Task::none()
+    }
+
+    fn view(&self) -> Element<'_, Message> {
+        let buttons = actions().into_iter().map(|(_, label, message)| {
+            Fingertip::new(button(Kind::Tonal, label).on_press(message)).into()
+        });
+        let page = container(text("العربية 日本語 हिन्दी ไทย"))
+            .center(Fill)
+            .style(container::rounded_box);
+        let page = container(Gestures::new(page, Message::Gesture)).height(120);
+        let field = text_input("Type here", &self.typed).on_input(Message::Typed);
+        let shown = column![
+            page,
+            field,
+            text(&self.last),
+            scrollable(iced::widget::Column::with_children(buttons).spacing(8)),
+        ];
+        container(shown.spacing(8).padding(8))
+            .padding(self.insets)
+            .into()
+    }
+}

@@ -1,0 +1,16 @@
+plugins {
+    id 'com.android.application'
+}
+
+ext.cargoManifest = file('../Cargo.toml')
+apply from: '../../app.gradle'
+
+android {
+    namespace 'tools.scramble.sample'
+
+    defaultConfig {
+        applicationId 'tools.scramble.sample'
+        versionCode 1
+        versionName '1'
+    }
+}

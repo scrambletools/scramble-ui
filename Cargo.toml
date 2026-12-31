@@ -6,12 +6,12 @@ rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 description = "Material Design 3 Expressive components, theming and desktop integration for iced"
 repository = "https://github.com/scrambletools/scramble-ui"
-include = ["src/**", "assets/**", "LICENSE-*", "README.md"]
+include = ["src/**", "assets/**", "android/java/**", "LICENSE-*", "README.md"]
 exclude = ["vendor"]
 
 [workspace]
 members = ["update"]
-exclude = ["vendor"]
+exclude = ["android/sample", "vendor"]
 
 [lints.rust]
 unsafe_code = "deny"
@@ -38,6 +38,8 @@ winit = "0.30"
 
 [target.'cfg(target_os = "android")'.dependencies]
 iced_android = { git = "https://github.com/Santuzius/iced_android", tag = "v0.1.2" }
+jni = "0.21"
+memmap2 = "0.9"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSColor", "NSColorSpace", "NSWorkspace", "objc2-core-foundation"] }
