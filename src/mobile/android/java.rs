@@ -12,12 +12,18 @@ use jni::{JNIEnv, JavaVM};
 use super::AndroidApp;
 use crate::mobile::lock;
 
+/// Android makes the activity before `APP` is set, so what the activity does cannot count on that.
+static VM: OnceLock<JavaVM> = OnceLock::new();
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 static CONTEXT: OnceLock<GlobalRef> = OnceLock::new();
 static ACTIVITY: Mutex<Option<GlobalRef>> = Mutex::new(None);
 
 pub(super) fn start(app: AndroidApp) {
     let activity = app.activity_as_ptr();
+    // SAFETY: the machine is there as long as the process.
+    if let Ok(vm) = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) } {
+        let _ = VM.set(vm);
+    }
     let _ = APP.set(app);
     with_java(|env| {
         // SAFETY: android-activity keeps the activity's reference, which this does not let go of.
@@ -28,6 +34,9 @@ pub(super) fn start(app: AndroidApp) {
 
 /// Android may make the activity anew while the app runs on.
 pub(super) fn hold(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
+    if VM.get().is_none() {
+        let _ = VM.set(env.get_java_vm()?);
+    }
     if CONTEXT.get().is_none() {
         let context = env.call_method(
             activity,
@@ -54,7 +63,7 @@ pub(super) fn let_go(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
 /// The process's `JavaVM` and a `Context` that is never freed, as `scramble_media::android::set_java` takes them.
 pub fn pointers() -> Option<(*mut c_void, *mut c_void)> {
     let context = CONTEXT.get()?.as_obj().as_raw();
-    Some((APP.get()?.vm_as_ptr(), context.cast()))
+    Some((VM.get()?.get_java_vm_pointer().cast(), context.cast()))
 }
 
 pub fn with_activity<T>(f: impl FnOnce(&mut JNIEnv, &JObject) -> Result<T>) -> Option<T> {
@@ -79,9 +88,7 @@ pub fn on_main(f: impl FnOnce(&mut JNIEnv, &JObject) -> Result<()> + Send + 'sta
 }
 
 fn with_java<T>(f: impl FnOnce(&mut JNIEnv) -> Result<T>) -> Option<T> {
-    // SAFETY: the machine is there as long as the process.
-    let vm = unsafe { JavaVM::from_raw(APP.get()?.vm_as_ptr().cast()) }.ok()?;
-    let mut env = vm.attach_current_thread_permanently().ok()?;
+    let mut env = VM.get()?.attach_current_thread_permanently().ok()?;
     let result = env.with_local_frame(64, f);
     told(&mut env, result)
 }
