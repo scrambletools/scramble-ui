@@ -7,6 +7,8 @@ pub struct File {
     /// `content://` on Android, which only [`File::open`] and scramble-media can read.
     pub address: String,
     pub name: Option<String>,
+    /// In bytes. The app the file comes from may not know it, or be wrong.
+    pub size: Option<u64>,
 }
 
 impl File {
@@ -41,6 +43,18 @@ impl File {
             let _ = std::fs::remove_file(&path);
             return Err(error);
         }
+        Ok(path)
+    }
+
+    /// Writes a picture into `folder` as a PNG, for code without a decoder for its kind. Android has them for HEIC and AVIF. It can take long, as [`File::copy_to`] does.
+    pub fn save_png(&self, folder: &Path) -> io::Result<PathBuf> {
+        std::fs::create_dir_all(folder)?;
+        let name = safe_name(self.name.as_deref().unwrap_or_default());
+        let stem = name.rsplit_once('.').map_or(&*name, |(stem, _)| stem);
+        let (path, _) = create_unused(folder, &format!("{stem}.png"))?;
+        super::platform::save_png(&self.address, &path).inspect_err(|_| {
+            let _ = std::fs::remove_file(&path);
+        })?;
         Ok(path)
     }
 }
@@ -121,6 +135,7 @@ mod tests {
         let file = File {
             address: from.to_str().unwrap().to_owned(),
             name: Some("../notes.txt".into()),
+            size: Some(4),
         };
         let into = folder.path().join("into");
         assert_eq!(file.copy_to(&into).unwrap(), into.join("notes.txt"));
@@ -134,6 +149,7 @@ mod tests {
         let named = |address: &str| File {
             address: address.into(),
             name: None,
+            size: None,
         };
         assert!(named("https://scramble.tools/a.mp4").is_link());
         assert!(!named("content://media/1").is_link());

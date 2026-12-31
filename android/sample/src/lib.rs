@@ -79,7 +79,26 @@ fn read(file: &File) -> std::io::Result<(u64, PathBuf)> {
     let mut bytes = Vec::new();
     file.open()?.read_to_end(&mut bytes)?;
     assert_eq!(std::fs::read(&copy)?, bytes);
-    Ok((bytes.len() as u64, copy))
+    let size = bytes.len() as u64;
+    if file.size != Some(size) {
+        return Err(std::io::Error::other(format!(
+            "{size} bytes, not {:?}",
+            file.size
+        )));
+    }
+    Ok((size, copy))
+}
+
+fn picture(file: &File) -> std::io::Result<String> {
+    let copy = file.save_png(&std::env::temp_dir().join("copies"))?;
+    let bytes = std::fs::read(&copy)?;
+    let number = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+    let name = copy.file_name().unwrap_or_default();
+    Ok(format!(
+        "picture {} by {} as {name:?}",
+        number(16),
+        number(20)
+    ))
 }
 
 fn secrets() -> Result<(), String> {
@@ -142,6 +161,12 @@ impl Sample {
             iced::system::theme_changes()
                 .map(|mode| Message::Dark(mode == iced::theme::Mode::Dark)),
             Subscription::run(desktop::accent_changes).map(Message::Accent),
+            iced::window::resize_events().map(|(_, size)| {
+                Message::Told(format!(
+                    "window {} by {}",
+                    size.width as u32, size.height as u32
+                ))
+            }),
             keyboard::listen().filter_map(|event| match event {
                 keyboard::Event::KeyPressed {
                     key: keyboard::Key::Named(keyboard::key::Named::BrowserBack),
@@ -182,14 +207,24 @@ impl Sample {
                     if file.is_link() {
                         return told(format!("opened link {}", file.address));
                     }
-                    told(match read(&file) {
+                    let shown = if file
+                        .name
+                        .as_ref()
+                        .is_some_and(|name| name.ends_with(".heic"))
+                    {
+                        told(picture(&file).unwrap_or_else(|error| format!("failed: {error}")))
+                    } else {
+                        Task::none()
+                    };
+                    let opened = told(match read(&file) {
                         Ok((size, copy)) => format!(
                             "opened {:?} of {size} bytes as {:?}",
                             file.name,
                             copy.file_name().unwrap_or_default()
                         ),
                         Err(error) => format!("failed to open {file:?}: {error}"),
-                    })
+                    });
+                    opened.chain(shown)
                 }));
             }
             Message::System(event) => say(&format!("event {event:?}")),

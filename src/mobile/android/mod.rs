@@ -12,7 +12,7 @@ use std::path::Path;
 use jni::JNIEnv;
 use jni::objects::{JObject, JValue};
 
-pub use files::{create_file, open, pick_files, pick_photos, pick_photos_or_files};
+pub use files::{create_file, open, pick_files, pick_photos, pick_photos_or_files, save_png};
 pub use fonts::fonts;
 pub use iced_winit::android::AndroidApp;
 pub use permissions::{allowed, ask, permission};
