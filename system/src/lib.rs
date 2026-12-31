@@ -15,6 +15,8 @@ pub mod links;
 pub mod look;
 pub mod package;
 pub mod sandbox;
+#[cfg(feature = "tray")]
+pub mod tray;
 #[cfg(feature = "words")]
 pub mod words;
 
