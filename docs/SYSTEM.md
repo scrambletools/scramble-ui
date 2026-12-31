@@ -21,6 +21,9 @@ A build that is not for release uses `sample-dev`, so it never touches the insta
 | `package` | | The Microsoft Store's package |
 | `instance` | `instance` | One running copy: `claim` makes this launch the running copy or hands it the files |
 | `words` | `words` | Texts from Fluent files in the person's language, and a check of the translations |
+| `look` | `look` | Light or dark, the accent color, the size of text and whether things move, now and at each change |
+| `links` | `links` | Opens a link, a file or a folder in the app the person has for it, or shows a file in its folder |
+| `android` | `java` | The way to Java, on Android only. `look` and `links` turn it on |
 
 ## Folders
 
@@ -68,3 +71,36 @@ fn the_translations_fit() {
     assert_eq!(WORDS.problems(), Vec::<String>::new());
 }
 ```
+
+## The system's look
+
+```rust
+let look = look::read().await;
+let following = look::follow(|look| changed(look));
+```
+
+`follow` tells the look now and at each change until `following` is dropped, from a thread of its own. An app with scramble-ui has it as `desktop::looks()`, a stream for iced, and needs no line for this crate.
+
+| | `dark` | `accent` | `text_scale` | `animations` |
+| --- | --- | --- | --- | --- |
+| Linux | the portal | the portal | GNOME's setting, through the portal | the portal and GNOME's setting |
+| Windows | yes | yes | yes | yes |
+| macOS | yes | yes | macOS has none | Reduce Motion |
+| Android | yes | from Android 12 on | yes | yes |
+| iPhone | yes | an iPhone has none | yes | Reduce Motion |
+
+A Mac says that something changed only while the app's main thread runs its loop, as any app with a window does. An iPhone says it when the app comes back to the front.
+
+## Links, files and folders
+
+```rust
+links::open("https://example.com/".into()).await?;
+links::open_path(file).await?;
+links::show(file).await?;
+```
+
+`open` takes any address with a scheme, also `mailto:` and `ms-settings:`, and refuses a file, so a link in a page or a message starts no program. `open_path` does open one, so give it only what the person chose. On Linux both go through the portal, and without one through `xdg-open`. Phones open links only. An app with scramble-ui has `open` as `desktop::open_uri`.
+
+## An activity of the app's own
+
+`ScrambleActivity` in scramble-ui does this by itself. Another activity calls, from its `onCreate` and `onDestroy`, functions of the app's that pass on to `android::created` and `android::gone`, and calls `look::changed` in `onConfigurationChanged` and `onResume`. `android::on_main` runs Rust on Android's own thread from then on.
