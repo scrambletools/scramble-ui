@@ -1,11 +1,11 @@
-//! macOS and Windows, through rfd.
+//! Through rfd.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use rfd::AsyncFileDialog;
 
-use super::{ANY, Dialog, File, Result, Saved, lock, on_disk};
+use super::{Dialog, File, Result, Saved, lock, on_disk};
 
 /// Else the first dialog begins where the app was started from.
 static LAST: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -58,11 +58,6 @@ fn shown(dialog: &Dialog) -> AsyncFileDialog {
         .or_else(|| documents().filter(is_there));
     if let Some(start) = start {
         shown = shown.set_directory(start);
-    }
-    // A Mac has one list for all kinds, and no word for any file.
-    let any = |extensions: &[String]| extensions.iter().any(|extension| extension == ANY);
-    if cfg!(target_os = "macos") && dialog.kinds.iter().any(|kind| any(&kind.extensions)) {
-        return shown;
     }
     dialog.kinds.iter().fold(shown, |shown, kind| {
         shown.add_filter(&kind.name, &kind.extensions)

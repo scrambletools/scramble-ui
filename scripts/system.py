@@ -214,6 +214,8 @@ end open'''
     chooses("choose a file", ["one", work], lambda: keys('"G" using {command down, shift down}', f'"{text}"', go, go), f'Ok(Some("{text}"))')
     chooses("choose nothing", ["one", work], lambda: keys('"." using command down'), "Ok(None)")
     chooses("save a file", ["save", work, "new.txt"], lambda: keys(go), f'Ok(Some("{work}/new.txt"))')
+    chooses("save over a window", ["over", "save", work, "new.txt"], lambda: keys(go), f'Ok(Some("{work}/new.txt"))')
+    chooses("choose nothing over a window", ["over", "one", work], lambda: keys('"." using command down'), "Ok(None)")
     chooses("choose a folder", ["folder", work], lambda: keys(go), f'Ok(Some("{work}"))')
     shows("a folder", lambda: run("osascript", "-e", 'tell app "Finder" to get POSIX path of (target of front window as alias)'))
 
