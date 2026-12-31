@@ -134,17 +134,52 @@ pub fn save_png(address: &str, to: &Path) -> std::io::Result<()> {
 
 /// Another app may take long to name its files, so call it on no thread that anything waits for.
 fn named(address: String) -> File {
-    let (name, size) = address
+    let ask = |env: &mut JNIEnv, context: &JObject| {
+        Ok((
+            about(env, context, &address),
+            media_type(env, context, &address),
+        ))
+    };
+    let (about, media_type) = address
         .starts_with("content://")
-        .then(|| java::with_context(|env, context| Ok(about(env, context, &address))))
-        .flatten()
+        .then(|| java::with_context(ask))
         .flatten()
         .unwrap_or_default();
+    let (name, size) = about.unwrap_or_default();
     File {
         address,
         name,
         size,
+        media_type,
     }
+}
+
+fn media_type(env: &mut JNIEnv, context: &JObject, address: &str) -> Option<String> {
+    java::attempt(env, |env| {
+        let resolver = resolver(env, context)?;
+        let address = java::uri(env, address)?;
+        let address = [JValue::Object(&address)];
+        let to_type = "(Landroid/net/Uri;)Ljava/lang/String;";
+        let said = env
+            .call_method(&resolver, "getType", to_type, &address)?
+            .l()?;
+        java::text(env, said)
+    })
+    .flatten()
+}
+
+pub fn extension(media_type: &str) -> Option<String> {
+    const TYPES: &str = "android/webkit/MimeTypeMap";
+    java::with_context(|env, _| {
+        let media_type = env.new_string(media_type)?;
+        let media_type = [JValue::Object(&media_type)];
+        let types = env.call_static_method(TYPES, "getSingleton", format!("()L{TYPES};"), &[])?;
+        let to_text = "(Ljava/lang/String;)Ljava/lang/String;";
+        let said = env.call_method(types.l()?, "getExtensionFromMimeType", to_text, &media_type)?;
+        let said = said.l()?;
+        java::text(env, said)
+    })
+    .flatten()
 }
 
 /// The file's name and its size.

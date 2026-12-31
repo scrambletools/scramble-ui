@@ -177,6 +177,7 @@ tap_on() {
 }
 
 "$adb" shell 'echo -n "ten bytes." >/sdcard/Download/notes.txt'
+"$adb" shell 'cp /sdcard/Download/notes.txt /sdcard/Download/plain'
 "$adb" push "$(dirname "$0")/two.heic" /sdcard/Download/two.heic >/dev/null
 if [ "${ANDROID_API:-35}" -ge 29 ]; then
     "$adb" shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
@@ -229,6 +230,13 @@ if said | grep 'secrets.xml'; then fail "a file's own path was opened"; fi
 hears 'opened Some\("two.heic"\) of 425 bytes as "two.heic"'
 hears 'picture 128 by 64 as "two.png"'
 
+# Newer Androids name every file in the library with an extension.
+if [ "${ANDROID_API:-35}" -lt 29 ]; then
+    "$adb" shell am start -W -a android.intent.action.VIEW -t text/plain -d "$(listed plain text/plain 10)" \
+        --grant-read-uri-permission -n "$activity" >/dev/null
+    hears 'opened Some\("plain"\) of 10 bytes as "plain.txt"'
+fi
+
 echo "== touch, keyboard"
 density=$("$adb" shell wm density | tr -d '\r' | sed 's/.*: //' | tail -1)
 top=$("$adb" shell dumpsys window | tr -d '\r' |
@@ -252,6 +260,7 @@ hears 'gesture Pinched'
 hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
 "$adb" shell input text hello
 hears 'typed "hello"'
+"$adb" shell dumpsys input_method | grep -m1 'imeOptions=0x[0-9a-f]*3 ' || fail "the keyboard has no Search key"
 shot keyboard
 listen
 "$adb" shell input tap 540 "$(down 60)"
@@ -427,6 +436,38 @@ shot anew
 start_reader
 hears 'reads Keep a secret, android.widget.Button clickable'
 stop_reader
+
+echo "== a phone turned by hand"
+"$adb" shell settings put system accelerometer_rotation 0
+for graphics in vulkan gl; do
+    "$adb" shell am force-stop "$app"
+    "$adb" shell setprop debug.sample.graphics $graphics
+    listen
+    "$adb" shell am start -W -n "$activity" >/dev/null
+    hears "graphics $graphics"
+    hears 'insets top [1-9]'
+    sleep 2
+    for way in 1 0; do
+        listen
+        "$adb" shell settings put system user_rotation $way
+        if [ $way = 1 ]; then
+            hears 'window [6-9][0-9]{2} by [34][0-9]{2}'
+        else
+            hears 'window [34][0-9]{2} by [6-9][0-9]{2}'
+        fi
+        sleep 3
+        shot "turned-$graphics-$way"
+        turned=$(middle)
+        act again
+        sleep 2
+        if [ "$turned" = "$(middle)" ]; then
+            echo "ok: whole after a turn with $graphics"
+        else
+            fail "the picture after a turn with $graphics is not the last one"
+        fi
+    done
+done
+"$adb" shell setprop debug.sample.graphics '""'
 
 echo "== the name a version before used"
 "$adb" shell am force-stop "$app"

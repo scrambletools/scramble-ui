@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use iced::widget::{column, container, scrollable, text, text_input};
 use iced::{Element, Fill, Padding, Subscription, Task, Theme, keyboard};
 use scramble_ui::button::{Kind, button};
-use scramble_ui::mobile::{self, Awake, Choice, Event, File, Photos, Screen, Secrets};
+use scramble_ui::mobile::{
+    self, Awake, Choice, Enter, Event, Field, File, Photos, Screen, Secrets,
+};
 use scramble_ui::touch::{Fingertip, Gesture, Gestures};
 use scramble_ui::{desktop, scheme};
 
@@ -19,6 +21,7 @@ const SECRETS: Secrets = Secrets {
 #[unsafe(no_mangle)]
 fn android_main(app: mobile::AndroidApp) {
     mobile::start(app);
+    choose_graphics();
     let result = iced::application(Sample::new, Sample::update, Sample::view)
         .settings(iced::Settings {
             fonts: scramble_ui::font::files().chain(mobile::fonts()).collect(),
@@ -30,6 +33,20 @@ fn android_main(app: mobile::AndroidApp) {
         .run();
     if let Err(error) = result {
         say(&format!("stopped: {error}"));
+    }
+}
+
+/// `setprop debug.sample.graphics gl` before the start tries OpenGL, and `vulkan` Vulkan.
+fn choose_graphics() {
+    let asked = std::process::Command::new("getprop")
+        .arg("debug.sample.graphics")
+        .output();
+    let asked = asked.map_or_else(|_| Vec::new(), |output| output.stdout);
+    let asked = String::from_utf8_lossy(&asked).trim().to_owned();
+    if !asked.is_empty() {
+        say(&format!("graphics {asked}"));
+        // SAFETY: nothing else runs yet.
+        unsafe { std::env::set_var("WGPU_BACKEND", asked) };
     }
 }
 
@@ -199,6 +216,9 @@ impl Sample {
             Message::System(Event::Opened(files)) => {
                 return Task::batch(files.into_iter().map(|file| {
                     if let Some(action) = file.address.strip_prefix("sample:") {
+                        if action == "again" {
+                            return Task::none();
+                        }
                         return match actions().into_iter().find(|(name, _, _)| *name == action) {
                             Some((_, _, message)) => Task::done(message),
                             None => told(format!("failed: no {action}")),
@@ -207,11 +227,7 @@ impl Sample {
                     if file.is_link() {
                         return told(format!("opened link {}", file.address));
                     }
-                    let shown = if file
-                        .name
-                        .as_ref()
-                        .is_some_and(|name| name.ends_with(".heic"))
-                    {
+                    let shown = if file.media_type.as_deref() == Some("image/heic") {
                         told(picture(&file).unwrap_or_else(|error| format!("failed: {error}")))
                     } else {
                         Task::none()
@@ -339,6 +355,7 @@ impl Sample {
             .style(container::rounded_box);
         let page = container(Gestures::new(page, Message::Gesture)).height(120);
         let field = text_input("Type here", &self.typed).on_input(Message::Typed);
+        let field = Field::new(field).enter(Enter::Search);
         let shown = column![
             page,
             field,

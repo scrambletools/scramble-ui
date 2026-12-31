@@ -75,6 +75,14 @@ use crate::window::{Window, WindowAttributes};
 
 use self::activity::{AndroidApp, ConfigurationRef, Rect};
 
+/// Reports the size of the window's surface, in pixels, as the activity's `surfaceChanged` has it.
+///
+/// The native window can still have the size before a turn of the device, until something else
+/// happens.
+pub fn set_surface_size(width: u32, height: u32) {
+    crate::platform_impl::set_surface_size(crate::dpi::PhysicalSize::new(width, height));
+}
+
 /// Additional methods on [`EventLoop`] that are specific to Android.
 pub trait EventLoopExtAndroid {
     /// Get the [`AndroidApp`] which was used to create this event loop.
