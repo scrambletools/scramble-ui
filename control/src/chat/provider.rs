@@ -77,7 +77,7 @@ impl Provider {
     }
 }
 
-/// A model to chat with. Its key is kept apart, in [`super::keys`].
+/// A model to chat with. Its key is kept apart, in `scramble_system::secrets`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct ModelChoice {

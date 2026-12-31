@@ -24,7 +24,13 @@ A build that is not for release uses `sample-dev`, so it never touches the insta
 | `look` | `look` | Light or dark, the accent color, the size of text and whether things move, now and at each change |
 | `links` | `links` | Opens a link, a file or a folder in the app the person has for it, or shows a file in its folder |
 | `files` | `files` | Asks for files, a folder or where to save, and hands over what other apps open with this one |
-| `android` | `java` | The way to Java, on Android only. `files`, `look` and `links` turn it on |
+| `tray` | `tray` | An icon in the system tray or a Mac's menu bar, with a menu |
+| `permissions` | `permissions` | Whether the app may use the camera, the microphone and notifications, and the system's question |
+| `secrets` | `secrets` | Passwords and keys, encrypted in the system's own store |
+| `awake` | `awake` | Keeps the screen or the computer from going to sleep |
+| `android` | `java` | The way to Java, on Android only. The features that need it turn it on |
+
+`scramble-ui` turns on `files`, `look` and `links`. An app that wants more names `scramble-system` itself, at the same commit, with the features it wants.
 
 ## Folders
 
@@ -128,6 +134,54 @@ let chosen: Vec<File> = dialog.several().await?;
 
 `files::on_opened` hands over the files and links that other apps open with this one on Android. An app with scramble-ui gets them as `mobile::Event::Opened`. `files::path_of` gives the path of a `file:` address, such as a dropped file's.
 
+## The tray
+
+```rust
+let icon = Icon {
+    id: "run.sample".into(),
+    title: "Sample".into(),
+    pictures: vec![small, large],
+    menu: vec![Item::new("open", "Open"), Item::Line, Item::new("quit", "Quit")],
+    ..Icon::default()
+};
+let mut tray = Tray::show(icon, |chosen| match chosen {
+    Chosen::Icon => open(),
+    Chosen::Item(id) => choose(&id),
+})?;
+```
+
+`tray.change(icon)` shows another picture or menu, and the icon goes when `tray` is dropped. On Linux it shows once a panel that has a tray runs, and some desktops have none: `tray::available()` tells. Linux takes `theme_icon` over the pictures, and a Mac `symbol`. A click on the icon is `Chosen::Icon`, but a Mac opens the menu instead if there is one. The app needs no window, though on a Mac its main thread must run a loop, as iced's does.
+
+## Permissions
+
+```rust
+match permissions::state(&[Permission::Camera]) {
+    State::Allowed => record(),
+    State::NotAsked => if permissions::ask(&[Permission::Camera]).await { record() },
+    State::Refused => say_where_to_change_it(),
+}
+```
+
+An iPhone and a Mac ask only once, and Android twice. Linux and Windows don't ask for a desktop app, so it is always allowed there. `Permission::Android` names any other of Android's. The app's manifest lists them all, and its `Info.plist` has `NSCameraUsageDescription` and `NSMicrophoneUsageDescription`. Before Android 13, notifications are only a switch in Android's settings.
+
+## Secrets
+
+```rust
+const SECRETS: Secrets = Secrets { service: "run.sample", key: "sample", file: "secrets" };
+
+SECRETS.set("password", &password)?;
+```
+
+They are in the keychain of a Mac or iPhone, the Credential Manager of Windows, the Secret Service of Linux, such as GNOME's or KDE's wallet, and on Android in the preferences `file`, sealed by the key `key` in its keystore. An app that changes a name loses what it kept. The system may ask the person to unlock its store, so call it off the interface's thread.
+
+## Staying awake
+
+```rust
+let hold = awake::hold(Awake::Screen, "run.sample", "Playing a video")?;
+```
+
+It lasts until `hold` is dropped or the app ends. `Awake::Computer` lets the screen go off, for sound or a long job, and is an error on a phone.
+
 ## An activity of the app's own
 
-`ScrambleActivity` in scramble-ui does this by itself. Another activity calls, from its `onCreate` and `onDestroy`, functions of the app's that pass on to `android::created` and `android::gone`, and calls `look::changed` in `onConfigurationChanged` and `onResume`. For `files` it also passes on `onNewIntent`, `onActivityResult` and a click in the choice between photos and files, to `files::activity`. `android::on_main` runs Rust on Android's own thread from then on.
+`ScrambleActivity` in scramble-ui does this by itself. Another activity calls, from its `onCreate` and `onDestroy`, functions of the app's that pass on to `android::created` and `android::gone`, and calls `look::changed` in `onConfigurationChanged` and `onResume`. For `permissions` it passes on `onRequestPermissionsResult` to `permissions::activity`, and for `awake` it calls `awake::activity::created` in `onCreate`. For `files` it also passes on `onNewIntent`, `onActivityResult` and a click in the choice between photos and files, to `files::activity`. `android::on_main` runs Rust on Android's own thread from then on.

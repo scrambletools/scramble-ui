@@ -1,9 +1,7 @@
 mod activity;
 mod fonts;
 mod keyboard;
-mod permissions;
 mod screen;
-pub mod secrets;
 
 use std::path::Path;
 
@@ -14,9 +12,8 @@ use super::{Event, send};
 pub use fonts::fonts;
 pub use iced_winit::android::AndroidApp;
 pub use keyboard::set_field;
-pub use permissions::{allowed, ask, permission};
 pub use scramble_system::android as java;
-pub use screen::{dress, keep_screen_on};
+pub use screen::dress;
 
 /// Call it first in `android_main`, before anything reads the environment or starts a thread.
 pub fn start(app: AndroidApp) {

@@ -22,7 +22,7 @@ def example(name):
 
 def start(*words):
     """A running example, and the lines it says."""
-    process = subprocess.Popen([example(words[0]), *words[1:]], stdout=subprocess.PIPE, text=True)
+    process = subprocess.Popen([example(words[0]), *words[1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     lines = []
     threading.Thread(target=lambda: lines.extend(iter(process.stdout.readline, "")), daemon=True).start()
     return process, lines
@@ -105,6 +105,18 @@ def chooses(name, words, keys, expected):
     print(f"{'ok' if told == expected else 'failed'}: {name}: {told}, expected {expected}", flush=True)
 
 
+def stays_on(ask):
+    """`ask` is the command that lists what keeps the screen on."""
+    process, told = start("awake")
+    enter = lambda: (process.stdin.write("\n"), process.stdin.flush())
+    waits("holds the screen", lambda: told == ["held true\n"])
+    waits("the system knows it", lambda: "Testing the screen" in run(*ask))
+    enter()
+    waits("asks nobody", lambda: len(told) == 4 and "".join(told[1:]).replace("\n", ", "))
+    waits("the hold is over", lambda: "Testing the screen" not in run(*ask))
+    enter()
+
+
 shots = os.environ.get("SHOTS", work)
 sees("the first look", lambda line: line.startswith("Look"))
 first = said[-1] if said else ""
@@ -174,8 +186,11 @@ if windows:
 
     def place():
         rect = (ctypes.c_long * 4)()
-        known = Known(ctypes.sizeof(Known), window, 1)
-        return ctypes.windll.shell32.Shell_NotifyIconGetRect(ctypes.byref(known), rect) == 0 and list(rect)
+        for number in range(1, 9):
+            known = Known(ctypes.sizeof(Known), window, number)
+            if ctypes.windll.shell32.Shell_NotifyIconGetRect(ctypes.byref(known), rect) == 0:
+                return list(rect)
+        return None
 
     def menu():
         """The words of the open menu."""
@@ -203,6 +218,7 @@ if windows:
     waits("the icon goes", lambda: tray.poll() is None and not place(), 5)
     waits("its app ends", lambda: tray.poll() is not None)
     print(chosen, flush=True)
+    stays_on(["powercfg", "/requests"])
 
     list_windows = "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.LocationURL; $_.Document.SelectedItems() | ForEach-Object Name }"
     shows("a folder", lambda: run("powershell", "-NoProfile", "-Command", list_windows))
@@ -316,6 +332,7 @@ end tell'''
         waits("its app ends", lambda: tray.poll() is not None)
         tray.kill()
 
+    stays_on(["pmset", "-g", "assertions"])
     shows("a folder", lambda: run("osascript", "-e", 'tell app "Finder" to get POSIX path of (target of front window as alias)'))
 
 print("first look:", first)

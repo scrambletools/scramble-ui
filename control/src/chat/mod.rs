@@ -1,7 +1,6 @@
 //! A chat with a language model that calls the app's tools, on a thread of its own.
 
 mod history;
-pub mod keys;
 mod models;
 mod problem;
 mod provider;

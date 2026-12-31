@@ -1,5 +1,5 @@
-//! What a phone or tablet's system does for an app: files from other apps, bars, permissions and secrets.
-//! Everything here is there on every system, and does nothing or fails off Android; see docs/ANDROID.md.
+//! What a phone or tablet's system does for an app: files from other apps, bars and the keyboard.
+//! Everything here is there on every system, and does nothing off Android; see docs/ANDROID.md.
 
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)]
@@ -12,7 +12,6 @@ mod other;
 mod typing;
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::task::{Poll, Waker};
 
@@ -28,20 +27,8 @@ use other as platform;
 
 pub use field::{Enter, Field, Typing};
 pub use focus::scroll_to_focused;
-pub use platform::{allowed, ask, fonts, move_to_background, permission};
+pub use platform::{fonts, move_to_background};
 pub use scramble_system::files::File;
-
-pub const CAMERA: &str = "android.permission.CAMERA";
-pub const MICROPHONE: &str = "android.permission.RECORD_AUDIO";
-pub const NOTIFICATIONS: &str = "android.permission.POST_NOTIFICATIONS";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Permission {
-    Allowed,
-    /// The person said no. After a second no, Android no longer shows the question, and only its settings change it.
-    Refused,
-    NotAsked,
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -64,29 +51,6 @@ pub struct Screen {
     pub dark: bool,
 }
 
-/// Secrets kept encrypted by a key that never leaves the system's keystore. An app must not change its names, or it loses them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Secrets {
-    /// The name of the key in the keystore.
-    pub key: &'static str,
-    /// The name of the preferences that hold the encrypted secrets.
-    pub file: &'static str,
-}
-
-impl Secrets {
-    pub fn set(&self, name: &str, secret: &str) -> Result<(), String> {
-        platform::secrets::set(self, name, secret)
-    }
-
-    pub fn get(&self, name: &str) -> Result<Option<String>, String> {
-        platform::secrets::get(self, name)
-    }
-
-    pub fn delete(&self, name: &str) -> Result<(), String> {
-        platform::secrets::delete(self, name)
-    }
-}
-
 struct Queue {
     events: VecDeque<Event>,
     waker: Option<Waker>,
@@ -98,7 +62,6 @@ static QUEUE: Mutex<Queue> = Mutex::new(Queue {
 });
 static INSETS: Mutex<Padding> = Mutex::new(Padding::ZERO);
 static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
-static AWAKE: AtomicUsize = AtomicUsize::new(0);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -151,31 +114,6 @@ pub fn dress(screen: Screen) {
     let mut now = lock(&SCREEN);
     if *now != Some(screen) && platform::dress(screen) {
         *now = Some(screen);
-    }
-}
-
-/// The screen stays on until every one of these is dropped.
-#[derive(Debug)]
-#[must_use]
-pub struct Awake(());
-
-pub fn keep_awake() -> Awake {
-    if AWAKE.fetch_add(1, Ordering::SeqCst) == 0 {
-        platform::keep_screen_on();
-    }
-    Awake(())
-}
-
-#[cfg(target_os = "android")]
-fn is_awake() -> bool {
-    AWAKE.load(Ordering::SeqCst) > 0
-}
-
-impl Drop for Awake {
-    fn drop(&mut self) {
-        if AWAKE.fetch_sub(1, Ordering::SeqCst) == 1 {
-            platform::keep_screen_on();
-        }
     }
 }
 

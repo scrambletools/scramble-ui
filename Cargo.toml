@@ -44,6 +44,8 @@ iced_widget = "0.14"
 iced_winit = "0.14"
 jni = "0.21"
 memmap2 = "0.9"
+# What ScrambleActivity passes on.
+scramble-system = { path = "system", features = ["awake", "permissions"] }
 unicode-segmentation = "1"
 winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
 

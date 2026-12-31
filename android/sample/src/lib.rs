@@ -6,13 +6,17 @@ use std::path::PathBuf;
 
 use iced::widget::{column, container, scrollable, text, text_input};
 use iced::{Element, Fill, Padding, Subscription, Task, Theme, keyboard};
+use scramble_system::awake::{self, Awake, Hold};
+use scramble_system::files::{Choice, Dialog, File, Photos, Saved};
+use scramble_system::permissions::{self, Permission};
+use scramble_system::secrets::Secrets;
 use scramble_ui::button::{Kind, button};
-use scramble_ui::mobile::{self, Awake, Enter, Event, Field, File, Screen, Secrets};
-use scramble_ui::system::files::{Choice, Dialog, Photos, Saved};
+use scramble_ui::mobile::{self, Enter, Event, Field, Screen};
 use scramble_ui::touch::{Fingertip, Gesture, Gestures};
 use scramble_ui::{desktop, scheme};
 
 const SECRETS: Secrets = Secrets {
+    service: "sample",
     key: "sample",
     file: "secrets",
 };
@@ -105,7 +109,7 @@ struct Sample {
     insets: Padding,
     screen: Screen,
     seed: Option<iced::Color>,
-    awake: Option<Awake>,
+    awake: Option<Hold>,
     typed: String,
     last: String,
 }
@@ -331,10 +335,10 @@ impl Sample {
             Message::Ask => {
                 say(&format!(
                     "had camera {:?}",
-                    mobile::permission(&[mobile::CAMERA])
+                    permissions::state(&[Permission::Camera])
                 ));
-                return Task::perform(mobile::ask(&[mobile::CAMERA]), |allowed| {
-                    let now = mobile::permission(&[mobile::CAMERA]);
+                return Task::perform(permissions::ask(&[Permission::Camera]), |allowed| {
+                    let now = permissions::state(&[Permission::Camera]);
                     Message::Told(format!("camera {allowed} {now:?}"))
                 });
             }
@@ -349,7 +353,7 @@ impl Sample {
             Message::Awake => {
                 self.awake = match self.awake.take() {
                     Some(_) => None,
-                    None => Some(mobile::keep_awake()),
+                    None => awake::hold(Awake::Screen, "sample", "Testing").ok(),
                 };
             }
             Message::Link => {

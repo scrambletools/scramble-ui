@@ -4,9 +4,9 @@ use jni::JNIEnv;
 use jni::objects::{JIntArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jint};
 use scramble_system::files::activity as files;
-use scramble_system::look;
+use scramble_system::{awake, look, permissions};
 
-use super::{fonts, java, keyboard, permissions, screen};
+use super::{fonts, java, keyboard, screen};
 use crate::mobile::{Event, send};
 
 const LAUNCHED_FROM_HISTORY: i32 = 0x0010_0000;
@@ -42,6 +42,7 @@ fn created(
     look::changed();
     screen::turned(env, activity)?;
     screen::dress_now(env, activity)?;
+    awake::activity::created(env, activity)?;
     let intent = env
         .call_method(activity, "getIntent", "()Landroid/content/Intent;", &[])?
         .l()?;
@@ -142,7 +143,7 @@ extern "system" fn Java_tools_scramble_ui_ScrambleActivity_allowed(
 ) {
     told!(
         env,
-        permissions::answered(&mut env, &activity, request, &permissions, &results)
+        permissions::activity::answered(&mut env, &activity, request, &permissions, &results)
     );
 }
 

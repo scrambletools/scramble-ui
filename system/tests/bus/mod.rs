@@ -8,6 +8,9 @@ const BUS: &str = r#"<busconfig>
   <policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy>
 </busconfig>"#;
 
+/// The test's bus stands for the system's too.
+const BOTH: &str = r#"export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"; exec "$0" "$@""#;
+
 pub fn next<T>(from: &Receiver<T>) -> T {
     from.recv_timeout(Duration::from_secs(10)).unwrap()
 }
@@ -19,7 +22,7 @@ pub fn alone(test: &str, change: impl FnOnce(&mut Command)) {
     std::fs::write(&config, BUS).unwrap();
     let mut run = Command::new("dbus-run-session");
     run.arg(format!("--config-file={}", config.display()))
-        .arg("--")
+        .args(["--", "sh", "-c", BOTH])
         .arg(std::env::current_exe().unwrap())
         .args([test, "--exact", "--ignored", "--nocapture"]);
     change(&mut run);

@@ -1,13 +1,13 @@
-//! Secrets in an app's preferences, sealed by a key that stays in Android's keystore.
+//! In the app's preferences, sealed by a key that stays in Android's keystore.
 
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use jni::JNIEnv;
 use jni::errors::Result as Java;
 use jni::objects::{JByteArray, JObject, JValue};
 
-use super::java;
-use crate::mobile::{Secrets, lock};
+use super::Secrets;
+use crate::android as java;
 
 const STORE: &str = "AndroidKeyStore";
 const ENCRYPT: i32 = 1;
@@ -21,8 +21,13 @@ const BUILDER: &str = "Landroid/security/keystore/KeyGenParameterSpec$Builder;";
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
+fn full(place: &Secrets, name: &str) -> String {
+    format!("{}/{name}", place.service)
+}
+
 pub fn set(place: &Secrets, name: &str, secret: &str) -> Result<(), String> {
-    let _one = lock(&ONE_AT_A_TIME);
+    let name = &full(place, name);
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     java::with_context(|env, context| {
         let key = key(env, place.key)?;
         let cipher = cipher(env)?;
@@ -53,7 +58,8 @@ pub fn set(place: &Secrets, name: &str, secret: &str) -> Result<(), String> {
 }
 
 pub fn get(place: &Secrets, name: &str) -> Result<Option<String>, String> {
-    let _one = lock(&ONE_AT_A_TIME);
+    let name = &full(place, name);
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let failed = || "Android did not give the secret back".to_owned();
     let secret = java::with_context(|env, context| {
         let kept = java::preferences(env, context, place.file)?;
@@ -102,7 +108,8 @@ pub fn get(place: &Secrets, name: &str) -> Result<Option<String>, String> {
 }
 
 pub fn delete(place: &Secrets, name: &str) -> Result<(), String> {
-    let _one = lock(&ONE_AT_A_TIME);
+    let name = &full(place, name);
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     java::with_context(|env, context| {
         let name = env.new_string(name)?;
         let name = [JValue::Object(&name)];

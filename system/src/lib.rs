@@ -4,6 +4,8 @@
 #[allow(unsafe_code)]
 pub mod android;
 pub mod atomic;
+#[cfg(feature = "awake")]
+pub mod awake;
 #[cfg(feature = "files")]
 pub mod files;
 pub mod folders;
@@ -14,7 +16,11 @@ pub mod links;
 #[cfg(feature = "look")]
 pub mod look;
 pub mod package;
+#[cfg(feature = "permissions")]
+pub mod permissions;
 pub mod sandbox;
+#[cfg(feature = "secrets")]
+pub mod secrets;
 #[cfg(feature = "tray")]
 pub mod tray;
 #[cfg(feature = "words")]
