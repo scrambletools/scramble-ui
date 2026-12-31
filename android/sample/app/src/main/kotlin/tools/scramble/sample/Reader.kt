@@ -33,10 +33,13 @@ class Reader : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        say("event " + AccessibilityEvent.eventTypeToString(event.eventType) + " " + event.windowId + " " + event.packageName)
         val node = event.source ?: return
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_HOVER_ENTER) {
             say("hovers " + name(node))
-            node.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+            say("focus " + node.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+            val found = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+            say("focused " + found)
         }
     }
 

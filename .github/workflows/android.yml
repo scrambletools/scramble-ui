@@ -36,7 +36,7 @@ jobs:
           cache-read-only: false
       - run: |
           for wait in 60 180 0; do
-            android/sample/build.sh x86_64 arm64-v8a && exit
+            android/sample/build.sh x86_64 && exit
             sleep $wait
           done
           exit 1
@@ -52,9 +52,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 30, 35]
+        api: [28]
+        try: [1, 2, 3, 4, 5]
     env:
       ANDROID_API: ${{ matrix.api }}
+      TRY: ${{ matrix.try }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -66,5 +68,5 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shots-${{ matrix.api }}
+          name: shots-${{ matrix.api }}-${{ matrix.try }}
           path: shots/

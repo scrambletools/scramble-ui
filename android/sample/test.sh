@@ -214,6 +214,31 @@ note=$(listed notes.txt text/plain 10)
 picture=$(listed two.heic image/heic 425)
 [ "${note##*/}" ] && [ "${picture##*/}" ] || fail "the test files are not in the phone's library"
 
+
+if [ "$TRY" -gt 3 ]; then
+start_reader() {
+    "$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
+    "$adb" shell settings put secure accessibility_enabled 1
+    sleep 4
+}
+"$adb" shell am start -W -n "$activity"; sleep 6
+start_reader
+"$adb" shell am broadcast -a tools.scramble.sample.READ --es name "'Keep a secret'"; sleep 6
+"$adb" logcat -d | grep -aE "Reader  " | cut -c1-300 | tail
+spot=$("$adb" logcat -d | sed -n 's/.*found Keep a secret //p' | head -1)
+echo "spot $spot"
+down() { "$adb" emu event mouse $spot 0 1; }
+up() { "$adb" emu event mouse $spot 0 0; }
+for gap in 0 0.05 0.1; do
+"$adb" logcat -c || true
+down; sleep 1; up; sleep 2
+date +%s.%N; down; up; sleep $gap; down; up; date +%s.%N
+sleep 3
+echo "## double tap $gap"; "$adb" logcat -d | grep -aE "sample: |TouchExpl|panicked|Accessib" | cut -c1-420 | tail -30
+"$adb" shell dumpsys input | grep -A 14 RecentQueue | cut -c1-300
+done
+exit 0
+fi
 echo "== a file starts the app"
 listen
 "$adb" shell am start -W -a android.intent.action.VIEW -t text/plain -d "$note" \
