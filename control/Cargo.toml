@@ -1,0 +1,84 @@
+[package]
+name = "scramble-control"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+description = "How other programs, and a chat in the app, use an app's tools, with nothing drawn"
+repository = "https://github.com/scrambletools/scramble-ui"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[features]
+# The channel to the running app, see `channel`.
+channel = ["dep:interprocess", "dep:scramble-system"]
+# An MCP server that passes calls on to the running app, see `mcp`.
+mcp = ["channel", "dep:rmcp", "dep:tokio", "dep:windows-sys", "tokio/rt", "tokio/sync"]
+# A tool's schema from its input type, see `tools`.
+tools = ["dep:schemars"]
+# A chat with a language model that calls the app's tools, see `chat`.
+chat = [
+    "dep:apple-native-keyring-store",
+    "dep:futures",
+    "dep:keyring",
+    "dep:keyring-core",
+    "dep:reqwest",
+    "dep:rig-core",
+    "dep:rig-reqwest",
+    "dep:tokio",
+    "tokio/macros",
+    "tokio/rt",
+    "tokio/sync",
+    "tokio/time",
+]
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+futures = { version = "0.3", optional = true }
+interprocess = { version = "2", optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"], optional = true }
+# Only `chat` knows rig, so a new rig touches nothing else.
+rig-core = { version = "=0.43.0", default-features = false, features = ["reqwest", "rustls"], optional = true }
+rig-reqwest = { version = "=0.43.0", default-features = false, features = ["rustls"], optional = true }
+rmcp = { version = "3", default-features = false, features = ["server", "transport-io"], optional = true }
+scramble-system = { path = "../system", optional = true }
+schemars = { version = "1", optional = true }
+tokio = { version = "1", optional = true }
+
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+keyring = { version = "4", optional = true }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["protected"], optional = true }
+keyring-core = { version = "1", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"], optional = true }
+
+[dev-dependencies]
+http = "1"
+schemars = "1"
+tempfile = "3"
+
+[[test]]
+name = "keychain"
+required-features = ["chat"]
+
+[[test]]
+name = "mcp"
+harness = false
+required-features = ["mcp", "tools"]
+
+[[test]]
+name = "ollama"
+required-features = ["chat"]
+
+[[test]]
+name = "recorded"
+required-features = ["chat"]
