@@ -153,6 +153,9 @@ without half floats in hardware.
   of OpenGL ES 3.0. Neither other set fits a GPU that can't compute, so iced
   drew on the CPU there, in Android 11's emulator for one, and showed no
   video. The log tells which driver is ready, or why none is.
+- `src/window/compositor.rs`: on Android Vulkan is left out when it has no
+  usable driver. It took the window all the same, so OpenGL could not have it
+  and iced drew on the CPU.
 - `src/window/compositor.rs`: a driver that refuses one of iced's shaders
   leaves the drawing to the CPU, where it ended the app.
 - `src/shader/blit.wgsl`: it works out its corners as the other shaders do.

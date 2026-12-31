@@ -142,7 +142,7 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
      /// No adapter was found for the options requested.
      #[error("no adapter was found for the options requested: {0:?}")]
      NoAdapterFound(String),
-@@ -48,10 +51,18 @@
+@@ -48,10 +51,30 @@
      ///
      /// Returns `None` if no compatible graphics adapter could be found.
      pub async fn request<W: compositor::Window>(
@@ -159,10 +159,22 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
 +            })
 +        });
 +
++        // A window that Vulkan takes is lost to OpenGL, also where Vulkan has no usable driver.
++        #[cfg(target_os = "android")]
++        if wgpu::Instance::new(&wgpu::InstanceDescriptor {
++            backends: wgpu::Backends::VULKAN,
++            ..Default::default()
++        })
++        .enumerate_adapters(wgpu::Backends::VULKAN)
++        .is_empty()
++        {
++            settings.backends.remove(wgpu::Backends::VULKAN);
++        }
++
          let instance = wgpu::util::new_instance_with_webgpu_detection(
              &wgpu::InstanceDescriptor {
                  backends: settings.backends,
-@@ -144,13 +155,40 @@
+@@ -144,13 +167,40 @@
              "Selected format: {format:?} with alpha mode: {alpha_mode:?}"
          );
  
@@ -205,7 +217,7 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
  
          let limits = limits.into_iter().map(|limits| wgpu::Limits {
              max_bind_groups: 2,
-@@ -177,6 +215,34 @@
+@@ -177,6 +227,34 @@
  
              match result {
                  Ok((device, queue)) => {
@@ -240,7 +252,7 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
                      let engine = Engine::new(
                          &adapter,
                          device,
-@@ -185,6 +251,14 @@
+@@ -185,6 +263,14 @@
                          settings.antialiasing,
                          shell,
                      );
@@ -255,7 +267,7 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
  
                      return Ok(Compositor {
                          instance,
-@@ -201,6 +275,8 @@
+@@ -201,6 +287,8 @@
              }
          }
  
@@ -264,7 +276,7 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
          Err(Error::RequestDeviceFailed(errors))
      }
  }
-@@ -228,6 +304,27 @@
+@@ -228,6 +316,27 @@
                  .texture
                  .create_view(&wgpu::TextureViewDescriptor::default());
  
@@ -292,7 +304,7 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
              let _submission = renderer.present(
                  Some(background_color),
                  frame.texture.format(),
-@@ -323,14 +420,19 @@
+@@ -323,14 +432,19 @@
          width: u32,
          height: u32,
      ) {

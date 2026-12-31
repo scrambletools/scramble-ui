@@ -63,6 +63,18 @@ impl Compositor {
             })
         });
 
+        // A window that Vulkan takes is lost to OpenGL, also where Vulkan has no usable driver.
+        #[cfg(target_os = "android")]
+        if wgpu::Instance::new(&wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::VULKAN,
+            ..Default::default()
+        })
+        .enumerate_adapters(wgpu::Backends::VULKAN)
+        .is_empty()
+        {
+            settings.backends.remove(wgpu::Backends::VULKAN);
+        }
+
         let instance = wgpu::util::new_instance_with_webgpu_detection(
             &wgpu::InstanceDescriptor {
                 backends: settings.backends,

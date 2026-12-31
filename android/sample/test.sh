@@ -220,6 +220,7 @@ listen
     --grant-read-uri-permission -n "$activity" >/dev/null
 hears 'started, fonts [0-9]{2,}, certificates true, animations Some\(true\)'
 hears 'java true'
+hears 'drawing: Ready: '
 hears 'insets top [1-9]'
 hears 'dark false'
 colored
@@ -391,6 +392,13 @@ start_reader() {
     "$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
     "$adb" shell settings put secure accessibility_enabled 1
     hears 'reader ready'
+    # After uiautomator, Android 9 knows a window again only once it opens.
+    if [ "${ANDROID_API:-35}" -lt 29 ]; then
+        "$adb" shell input keyevent KEYCODE_HOME
+        sleep 2
+        "$adb" shell am start -W -n "$activity" >/dev/null
+        sleep 2
+    fi
     ask_reader ""
     sleep 2
     listen
