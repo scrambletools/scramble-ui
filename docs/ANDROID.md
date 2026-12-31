@@ -126,8 +126,9 @@ Apps that play or record media also use scramble-media, whose
   the app needs it before asking again.
 - `Secrets` names a key and a preferences file. An app that changes either
   loses what it kept.
-- `desktop::accent_color`, `accent_changes`, `animations_enabled` and
-  `open_uri` work here as elsewhere.
+- `desktop::looks`, `accent_color`, `accent_changes`, `animations_enabled`
+  and `open_uri` work here as elsewhere. `looks` also tells how large the
+  person wants text.
 - `Gestures` also has the pinches of a trackpad. `scramble_ui::pinch::area`
   is for a page that otherwise works as usual. Both tell how far two fingers
   resize, turn and move in one step.
@@ -145,7 +146,8 @@ Apps that play or record media also use scramble-media, whose
 
   Give each file's name to `scramble_media::android::set_name`, and each
   `Event::Turned` to `set_display_rotation`.
-- `mobile::java` helps an app call Android, or classes of its own.
+- `mobile::java` helps an app call Android, or classes of its own. It is
+  `scramble_system::android`, for code without iced.
 
 Off Android all of this compiles. Pickers and secrets return an error, and
 the rest does nothing.

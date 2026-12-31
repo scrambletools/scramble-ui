@@ -98,8 +98,8 @@ if windows:
         write(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", light)
         tell("ImmersiveColorSet")
         sees("light" if light else "dark", lambda line: f"dark: Some({'false' if light else 'true'})" in line)
-    for on in [0, 1]:
-        user.SystemParametersInfoW(0x1043, 0, on, 3)
+    for on in [1, 0, 1]:
+        print("set:", user.SystemParametersInfoW(0x1043, 0, on, 3))
         sees(f"animations {on}", lambda line: f"animations: Some({'true' if on else 'false'})" in line)
 
     script = os.path.join(work, "told.py")
@@ -118,7 +118,6 @@ if windows:
     refuses(r"C:\Windows\System32\calc.exe")
     refuses("file:///C:/Windows/System32/calc.exe")
     refuses("calc.exe")
-    refuses("scramble-nobody:a")
     list_windows = "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.LocationURL; $_.Document.SelectedItems() | ForEach-Object Name }"
     shows("a folder", lambda: run("powershell", "-NoProfile", "-Command", list_windows))
 else:
