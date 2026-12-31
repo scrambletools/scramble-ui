@@ -1,0 +1,31 @@
+name: Control
+
+on:
+  push:
+    branches: [main, shared-control]
+    paths: ["control/**", "system/**", "scripts/control-sandbox.sh", ".github/workflows/control.yml", "Cargo.toml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy -p scramble-control --all-targets --all-features -- -D warnings
+      - run: cargo clippy -p scramble-control --features channel -- -D warnings
+      - run: cargo clippy -p scramble-control --features tools -- -D warnings
+      - run: cargo test -p scramble-control --all-features
+      - if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-ios
+          cargo clippy -p scramble-control --target aarch64-apple-ios --lib --all-features -- -D warnings
+          scripts/control-sandbox.sh
