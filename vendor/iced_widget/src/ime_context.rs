@@ -30,6 +30,8 @@ pub struct Context {
     pub after: String,
     /// Whether Backspace and Delete remove a whole grapheme, e.g. 👍🏽, as in `text_input`, or a single character (Unicode scalar value), as in `text_editor`. Arrow keys always move by graphemes.
     pub deletes_graphemes: bool,
+    /// Android's input type for the field, and the action of its Enter key; 0 for the usual ones.
+    pub keys: (i32, i32),
 }
 
 /// The last context recorded by a focused text field, if any. Password fields record their masked text.
@@ -54,10 +56,18 @@ pub(crate) fn set(
         selected: selected.to_owned(),
         after: after.chars().take(LIMIT).collect(),
         deletes_graphemes,
+        keys: (0, 0),
     };
 
     if let Ok(mut current) = CONTEXT.lock() {
         *current = Some(context);
+    }
+}
+
+/// Sets [`Context::keys`] of the field that just recorded its text.
+pub fn set_keys(input_type: i32, action: i32) {
+    if let Ok(mut current) = CONTEXT.lock() {
+        current.get_or_insert_default().keys = (input_type, action);
     }
 }
 

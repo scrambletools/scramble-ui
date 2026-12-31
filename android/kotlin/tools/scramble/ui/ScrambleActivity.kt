@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.view.SurfaceHolder
 import android.view.WindowInsets
 import android.window.OnBackInvokedDispatcher
 
@@ -60,6 +61,11 @@ open class ScrambleActivity :
         configured(config)
     }
 
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        sized(width, height)
+        super.surfaceChanged(holder, format, width, height)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -85,6 +91,7 @@ open class ScrambleActivity :
     private external fun seen(now: Boolean)
     private external fun leaving()
     private external fun configured(config: Configuration)
+    private external fun sized(width: Int, height: Int)
     private external fun opened(intent: Intent)
     private external fun answered(request: Int, result: Int, data: Intent?)
     private external fun allowed(request: Int, permissions: Array<String>, results: IntArray)

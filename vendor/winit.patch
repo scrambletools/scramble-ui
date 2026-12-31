@@ -1,3 +1,4 @@
+diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -77,6 +77,7 @@
@@ -49,7 +50,7 @@
      "NSValue",
  ]
  
-diff -ruN a/src/event.rs b/src/event.rs
+diff -ruN '--exclude=hand_cursors' a/src/event.rs b/src/event.rs
 --- a/src/event.rs
 +++ b/src/event.rs
 @@ -281,7 +281,8 @@
@@ -71,7 +72,25 @@ diff -ruN a/src/event.rs b/src/event.rs
      /// - On iOS, not recognized by default. It must be enabled when needed.
      RotationGesture {
          device_id: DeviceId,
-diff -ruN a/src/platform/drag_drop.rs b/src/platform/drag_drop.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform/android.rs b/src/platform/android.rs
+--- a/src/platform/android.rs
++++ b/src/platform/android.rs
+@@ -75,6 +75,14 @@
+ 
+ use self::activity::{AndroidApp, ConfigurationRef, Rect};
+ 
++/// Reports the size of the window's surface, in pixels, as the activity's `surfaceChanged` has it.
++///
++/// The native window can still have the size before a turn of the device, until something else
++/// happens.
++pub fn set_surface_size(width: u32, height: u32) {
++    crate::platform_impl::set_surface_size(crate::dpi::PhysicalSize::new(width, height));
++}
++
+ /// Additional methods on [`EventLoop`] that are specific to Android.
+ pub trait EventLoopExtAndroid {
+     /// Get the [`AndroidApp`] which was used to create this event loop.
+diff -ruN '--exclude=hand_cursors' a/src/platform/drag_drop.rs b/src/platform/drag_drop.rs
 --- a/src/platform/drag_drop.rs
 +++ b/src/platform/drag_drop.rs
 @@ -0,0 +1,37 @@
@@ -112,7 +131,7 @@ diff -ruN a/src/platform/drag_drop.rs b/src/platform/drag_drop.rs
 +    let hook = HOOK.read().unwrap_or_else(|e| e.into_inner());
 +    hook.as_ref().map(|hook| hook(phase, window, info))
 +}
-diff -ruN a/src/platform/keyboard_layout.rs b/src/platform/keyboard_layout.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform/keyboard_layout.rs b/src/platform/keyboard_layout.rs
 --- a/src/platform/keyboard_layout.rs
 +++ b/src/platform/keyboard_layout.rs
 @@ -0,0 +1,20 @@
@@ -136,7 +155,7 @@ diff -ruN a/src/platform/keyboard_layout.rs b/src/platform/keyboard_layout.rs
 +pub(crate) fn publish(letters: String) {
 +    *LETTERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(letters);
 +}
-diff -ruN a/src/platform/mod.rs b/src/platform/mod.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform/mod.rs b/src/platform/mod.rs
 --- a/src/platform/mod.rs
 +++ b/src/platform/mod.rs
 @@ -11,6 +11,12 @@
@@ -152,7 +171,7 @@ diff -ruN a/src/platform/mod.rs b/src/platform/mod.rs
  pub mod startup_notify;
  #[cfg(any(wayland_platform, docsrs))]
  pub mod wayland;
-diff -ruN a/src/platform/open_files.rs b/src/platform/open_files.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform/open_files.rs b/src/platform/open_files.rs
 --- a/src/platform/open_files.rs
 +++ b/src/platform/open_files.rs
 @@ -0,0 +1,35 @@
@@ -191,19 +210,127 @@ diff -ruN a/src/platform/open_files.rs b/src/platform/open_files.rs
 +        None => PENDING.lock().unwrap_or_else(|e| e.into_inner()).extend(paths),
 +    }
 +}
-diff -ruN a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
 --- a/src/platform_impl/android/mod.rs
 +++ b/src/platform_impl/android/mod.rs
-@@ -549,7 +549,7 @@
+@@ -3,7 +3,7 @@
+ use std::hash::Hash;
+ use std::marker::PhantomData;
+ use std::sync::atomic::{AtomicBool, Ordering};
+-use std::sync::{mpsc, Arc, Mutex};
++use std::sync::{mpsc, Arc, Mutex, PoisonError};
+ use std::time::{Duration, Instant};
+ 
+ use android_activity::input::{InputEvent, KeyAction, Keycode, MotionAction};
+@@ -34,6 +34,25 @@
+ 
+ static HAS_FOCUS: AtomicBool = AtomicBool::new(true);
+ 
++// PATCHED: the size `surfaceChanged` tells of, as the native window may still have the one before.
++static SURFACE: Mutex<Option<PhysicalSize<u32>>> = Mutex::new(None);
++static RESIZED: AtomicBool = AtomicBool::new(false);
++static WAKER: Mutex<Option<AndroidAppWaker>> = Mutex::new(None);
++// PATCHED: with OpenGL the first picture after a turn can still have the old size.
++const PICTURES_TO_SETTLE: u8 = 2;
++
++fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
++    mutex.lock().unwrap_or_else(PoisonError::into_inner)
++}
++
++pub fn set_surface_size(size: PhysicalSize<u32>) {
++    *lock(&SURFACE) = Some(size);
++    RESIZED.store(true, Ordering::Release);
++    if let Some(waker) = &*lock(&WAKER) {
++        waker.wake();
++    }
++}
++
+ /// Returns the minimum `Option<Duration>`, taking into account that `None`
+ /// equates to an infinite timeout, not a zero timeout (so can't just use
+ /// `Option::min`)
+@@ -140,6 +159,7 @@
+     loop_running: bool,                        // Dispatched `NewEvents<Init>`
+     running: bool,
+     pending_redraw: bool,
++    settling: u8,
+     cause: StartCause,
+     ignore_volume_keys: bool,
+     combining_accent: Option<char>,
+@@ -168,6 +188,7 @@
+              Android",
+         );
+         let redraw_flag = SharedFlag::new();
++        *lock(&WAKER) = Some(android_app.create_waker());
+ 
+         Ok(Self {
+             android_app: android_app.clone(),
+@@ -189,6 +210,7 @@
+             loop_running: false,
+             running: false,
+             pending_redraw: false,
++            settling: 0,
+             cause: StartCause::Init,
+             ignore_volume_keys: attributes.ignore_volume_keys,
+             combining_accent: None,
+@@ -203,7 +225,6 @@
+ 
+         let cause = self.cause;
+         let mut pending_redraw = self.pending_redraw;
+-        let mut resized = false;
+ 
+         callback(event::Event::NewEvents(cause), self.window_target());
+ 
+@@ -216,8 +237,9 @@
+                 },
+                 MainEvent::TerminateWindow { .. } => {
+                     callback(event::Event::Suspended, self.window_target());
++                    *lock(&SURFACE) = None;
+                 },
+-                MainEvent::WindowResized { .. } => resized = true,
++                MainEvent::WindowResized { .. } => RESIZED.store(true, Ordering::Release),
+                 MainEvent::RedrawNeeded { .. } => pending_redraw = true,
+                 MainEvent::ContentRectChanged { .. } => {
+                     warn!("TODO: find a way to notify application of content rect change");
+@@ -330,14 +352,9 @@
+         }
+ 
+         if self.running {
+-            if resized {
+-                let size = if let Some(native_window) = self.android_app.native_window().as_ref() {
+-                    let width = native_window.width() as _;
+-                    let height = native_window.height() as _;
+-                    PhysicalSize::new(width, height)
+-                } else {
+-                    PhysicalSize::new(0, 0)
+-                };
++            if RESIZED.swap(false, Ordering::AcqRel) {
++                self.settling = PICTURES_TO_SETTLE;
++                let size = MonitorHandle::new(self.android_app.clone()).size();
+                 let event = event::Event::WindowEvent {
+                     window_id: window::WindowId(WindowId),
+                     event: event::WindowEvent::Resized(size),
+@@ -346,8 +363,9 @@
+             }
+ 
+             pending_redraw |= self.redraw_flag.get_and_reset();
+-            if pending_redraw {
+-                pending_redraw = false;
++            if pending_redraw || self.settling > 0 {
++                pending_redraw = self.settling > 0;
++                self.settling = self.settling.saturating_sub(1);
+                 let event = event::Event::WindowEvent {
+                     window_id: window::WindowId(WindowId),
+                     event: event::WindowEvent::RedrawRequested,
+@@ -549,7 +567,7 @@
          self.pending_redraw |= self.redraw_flag.get_and_reset();
  
          timeout =
 -            if self.running && (self.pending_redraw || self.user_events_receiver.has_incoming()) {
-+            if (self.running && self.pending_redraw) || self.user_events_receiver.has_incoming() {
++            if self.has_drawing() || self.user_events_receiver.has_incoming() {
                  // If we already have work to do then we don't want to block on the next poll
                  Some(Duration::ZERO)
              } else {
-@@ -577,10 +577,11 @@
+@@ -577,10 +595,10 @@
                      //
                      // For now, user_events and redraw_requests are the only reasons to expect
                      // a wake up here so we can ignore the wake up if there are no events/requests.
@@ -213,12 +340,33 @@ diff -ruN a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
                      self.pending_redraw |= self.redraw_flag.get_and_reset();
 -                    if !self.running
 -                        || (!self.pending_redraw && !self.user_events_receiver.has_incoming())
-+                    if !(self.running && self.pending_redraw)
-+                        && !self.user_events_receiver.has_incoming()
++                    if !self.has_drawing() && !self.user_events_receiver.has_incoming()
                      {
                          return;
                      }
-diff -ruN a/src/platform_impl/ios/app_state.rs b/src/platform_impl/ios/app_state.rs
+@@ -610,6 +628,10 @@
+         });
+     }
+ 
++    fn has_drawing(&self) -> bool {
++        self.running && (self.pending_redraw || RESIZED.load(Ordering::Acquire))
++    }
++
+     pub fn window_target(&self) -> &event_loop::ActiveEventLoop {
+         &self.window_target
+     }
+@@ -1082,7 +1104,9 @@
+ 
+     pub fn size(&self) -> PhysicalSize<u32> {
+         if let Some(native_window) = self.app.native_window() {
+-            PhysicalSize::new(native_window.width() as _, native_window.height() as _)
++            lock(&SURFACE).unwrap_or_else(|| {
++                PhysicalSize::new(native_window.width() as _, native_window.height() as _)
++            })
+         } else {
+             PhysicalSize::new(0, 0)
+         }
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/app_state.rs b/src/platform_impl/ios/app_state.rs
 --- a/src/platform_impl/ios/app_state.rs
 +++ b/src/platform_impl/ios/app_state.rs
 @@ -437,23 +437,6 @@
@@ -245,7 +393,7 @@ diff -ruN a/src/platform_impl/ios/app_state.rs b/src/platform_impl/ios/app_state
  
  pub(crate) fn will_launch(mtm: MainThreadMarker, queued_handler: EventLoopHandler) {
      AppState::get_mut(mtm).will_launch_transition(queued_handler)
-diff -ruN a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
 --- a/src/platform_impl/ios/event_loop.rs
 +++ b/src/platform_impl/ios/event_loop.rs
 @@ -19,7 +19,8 @@
@@ -311,7 +459,7 @@ diff -ruN a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_lo
              _did_become_active_observer,
              _will_resign_active_observer,
              _will_enter_foreground_observer,
-diff -ruN a/src/platform_impl/ios/frame_clock.rs b/src/platform_impl/ios/frame_clock.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/frame_clock.rs b/src/platform_impl/ios/frame_clock.rs
 --- a/src/platform_impl/ios/frame_clock.rs
 +++ b/src/platform_impl/ios/frame_clock.rs
 @@ -0,0 +1,134 @@
@@ -449,7 +597,7 @@ diff -ruN a/src/platform_impl/ios/frame_clock.rs b/src/platform_impl/ios/frame_c
 +        let _: () = unsafe { msg_send![&self.link, invalidate] };
 +    }
 +}
-diff -ruN a/src/platform_impl/ios/mod.rs b/src/platform_impl/ios/mod.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/mod.rs b/src/platform_impl/ios/mod.rs
 --- a/src/platform_impl/ios/mod.rs
 +++ b/src/platform_impl/ios/mod.rs
 @@ -2,8 +2,10 @@
@@ -463,7 +611,7 @@ diff -ruN a/src/platform_impl/ios/mod.rs b/src/platform_impl/ios/mod.rs
  mod view;
  mod view_controller;
  mod window;
-diff -ruN a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
 --- a/src/platform_impl/ios/scene.rs
 +++ b/src/platform_impl/ios/scene.rs
 @@ -0,0 +1,72 @@
@@ -539,7 +687,7 @@ diff -ruN a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
 +    // SAFETY: We just checked its class.
 +    unsafe { Retained::retain(scene.cast::<UIWindowScene>().cast_mut()) }
 +}
-diff -ruN a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
 --- a/src/platform_impl/ios/view.rs
 +++ b/src/platform_impl/ios/view.rs
 @@ -9,11 +9,12 @@
@@ -593,7 +741,7 @@ diff -ruN a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
          #[method(layoutSubviews)]
          fn layout_subviews(&self) {
              let mtm = MainThreadMarker::new().unwrap();
-diff -ruN a/src/platform_impl/ios/view_controller.rs b/src/platform_impl/ios/view_controller.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view_controller.rs b/src/platform_impl/ios/view_controller.rs
 --- a/src/platform_impl/ios/view_controller.rs
 +++ b/src/platform_impl/ios/view_controller.rs
 @@ -1,7 +1,7 @@
@@ -636,7 +784,7 @@ diff -ruN a/src/platform_impl/ios/view_controller.rs b/src/platform_impl/ios/vie
          }
  
          #[method(preferredStatusBarStyle)]
-diff -ruN a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
 --- a/src/platform_impl/ios/window.rs
 +++ b/src/platform_impl/ios/window.rs
 @@ -4,17 +4,18 @@
@@ -759,7 +907,7 @@ diff -ruN a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
          Ok(Window { inner: MainThreadBound::new(inner, mtm) })
      }
  
-diff -ruN a/src/platform_impl/linux/common/xkb/state.rs b/src/platform_impl/linux/common/xkb/state.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/common/xkb/state.rs b/src/platform_impl/linux/common/xkb/state.rs
 --- a/src/platform_impl/linux/common/xkb/state.rs
 +++ b/src/platform_impl/linux/common/xkb/state.rs
 @@ -7,7 +7,8 @@
@@ -850,7 +998,7 @@ diff -ruN a/src/platform_impl/linux/common/xkb/state.rs b/src/platform_impl/linu
      }
  
      /// Reload the modifiers.
-diff -ruN a/src/platform_impl/linux/wayland/event_loop/mod.rs b/src/platform_impl/linux/wayland/event_loop/mod.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/event_loop/mod.rs b/src/platform_impl/linux/wayland/event_loop/mod.rs
 --- a/src/platform_impl/linux/wayland/event_loop/mod.rs
 +++ b/src/platform_impl/linux/wayland/event_loop/mod.rs
 @@ -359,8 +359,13 @@
@@ -903,7 +1051,7 @@ diff -ruN a/src/platform_impl/linux/wayland/event_loop/mod.rs b/src/platform_imp
                      return None;
                  }
  
-diff -ruN a/src/platform_impl/linux/wayland/seat/mod.rs b/src/platform_impl/linux/wayland/seat/mod.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/seat/mod.rs b/src/platform_impl/linux/wayland/seat/mod.rs
 --- a/src/platform_impl/linux/wayland/seat/mod.rs
 +++ b/src/platform_impl/linux/wayland/seat/mod.rs
 @@ -9,6 +9,7 @@
@@ -954,7 +1102,7 @@ diff -ruN a/src/platform_impl/linux/wayland/seat/mod.rs b/src/platform_impl/linu
  
                  if let Some(pointer) = seat_state.pointer.take() {
                      let pointer_data = pointer.pointer().winit_data();
-diff -ruN a/src/platform_impl/linux/wayland/seat/pointer/gestures.rs b/src/platform_impl/linux/wayland/seat/pointer/gestures.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/seat/pointer/gestures.rs b/src/platform_impl/linux/wayland/seat/pointer/gestures.rs
 --- a/src/platform_impl/linux/wayland/seat/pointer/gestures.rs
 +++ b/src/platform_impl/linux/wayland/seat/pointer/gestures.rs
 @@ -0,0 +1,104 @@
@@ -1062,7 +1210,7 @@ diff -ruN a/src/platform_impl/linux/wayland/seat/pointer/gestures.rs b/src/platf
 +
 +delegate_dispatch!(WinitState: [ZwpPointerGesturesV1: GlobalData] => GesturesState);
 +delegate_dispatch!(WinitState: [ZwpPointerGesturePinchV1: PinchData] => GesturesState);
-diff -ruN a/src/platform_impl/linux/wayland/seat/pointer/mod.rs b/src/platform_impl/linux/wayland/seat/pointer/mod.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/seat/pointer/mod.rs b/src/platform_impl/linux/wayland/seat/pointer/mod.rs
 --- a/src/platform_impl/linux/wayland/seat/pointer/mod.rs
 +++ b/src/platform_impl/linux/wayland/seat/pointer/mod.rs
 @@ -33,6 +33,7 @@
@@ -1073,7 +1221,7 @@ diff -ruN a/src/platform_impl/linux/wayland/seat/pointer/mod.rs b/src/platform_i
  pub mod relative_pointer;
  
  impl PointerHandler for WinitState {
-diff -ruN a/src/platform_impl/linux/wayland/state.rs b/src/platform_impl/linux/wayland/state.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/state.rs b/src/platform_impl/linux/wayland/state.rs
 --- a/src/platform_impl/linux/wayland/state.rs
 +++ b/src/platform_impl/linux/wayland/state.rs
 @@ -26,8 +26,8 @@
@@ -1105,7 +1253,7 @@ diff -ruN a/src/platform_impl/linux/wayland/state.rs b/src/platform_impl/linux/w
              pointer_constraints: PointerConstraintsState::new(globals, queue_handle)
                  .map(Arc::new)
                  .ok(),
-diff -ruN a/src/platform_impl/linux/wayland/window/mod.rs b/src/platform_impl/linux/wayland/window/mod.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/window/mod.rs b/src/platform_impl/linux/wayland/window/mod.rs
 --- a/src/platform_impl/linux/wayland/window/mod.rs
 +++ b/src/platform_impl/linux/wayland/window/mod.rs
 @@ -190,6 +190,7 @@
@@ -1153,7 +1301,7 @@ diff -ruN a/src/platform_impl/linux/wayland/window/mod.rs b/src/platform_impl/li
  }
  
  impl TryFrom<&str> for Theme {
-diff -ruN a/src/platform_impl/linux/x11/event_processor.rs b/src/platform_impl/linux/x11/event_processor.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/x11/event_processor.rs b/src/platform_impl/linux/x11/event_processor.rs
 --- a/src/platform_impl/linux/x11/event_processor.rs
 +++ b/src/platform_impl/linux/x11/event_processor.rs
 @@ -34,8 +34,8 @@
@@ -1229,7 +1377,7 @@ diff -ruN a/src/platform_impl/linux/x11/event_processor.rs b/src/platform_impl/l
      fn xinput2_raw_button_input<T: 'static, F>(
          &self,
          xev: &XIRawEvent,
-diff -ruN a/src/platform_impl/linux/x11/gestures.rs b/src/platform_impl/linux/x11/gestures.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/x11/gestures.rs b/src/platform_impl/linux/x11/gestures.rs
 --- a/src/platform_impl/linux/x11/gestures.rs
 +++ b/src/platform_impl/linux/x11/gestures.rs
 @@ -0,0 +1,45 @@
@@ -1278,7 +1426,7 @@ diff -ruN a/src/platform_impl/linux/x11/gestures.rs b/src/platform_impl/linux/x1
 +    pub mods: XIModifierState,
 +    pub group: XIGroupState,
 +}
-diff -ruN a/src/platform_impl/linux/x11/mod.rs b/src/platform_impl/linux/x11/mod.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/x11/mod.rs b/src/platform_impl/linux/x11/mod.rs
 --- a/src/platform_impl/linux/x11/mod.rs
 +++ b/src/platform_impl/linux/x11/mod.rs
 @@ -41,6 +41,7 @@
@@ -1306,7 +1454,7 @@ diff -ruN a/src/platform_impl/linux/x11/mod.rs b/src/platform_impl/linux/x11/mod
              held_key_press: None,
              first_touch: None,
              active_window: None,
-diff -ruN a/src/platform_impl/linux/x11/window.rs b/src/platform_impl/linux/x11/window.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/x11/window.rs b/src/platform_impl/linux/x11/window.rs
 --- a/src/platform_impl/linux/x11/window.rs
 +++ b/src/platform_impl/linux/x11/window.rs
 @@ -502,6 +502,10 @@
@@ -1320,7 +1468,7 @@ diff -ruN a/src/platform_impl/linux/x11/window.rs b/src/platform_impl/linux/x11/
  
              // Set visibility (map window)
              if window_attrs.visible {
-diff -ruN a/src/platform_impl/macos/app_state.rs b/src/platform_impl/macos/app_state.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/app_state.rs b/src/platform_impl/macos/app_state.rs
 --- a/src/platform_impl/macos/app_state.rs
 +++ b/src/platform_impl/macos/app_state.rs
 @@ -8,7 +8,9 @@
@@ -1365,7 +1513,7 @@ diff -ruN a/src/platform_impl/macos/app_state.rs b/src/platform_impl/macos/app_s
              // The menubar initialization should be before the `NewEvents` event, to allow
              // overriding of the default menu even if it's created
              menu::initialize(&app);
-diff -ruN a/src/platform_impl/macos/cursor.rs b/src/platform_impl/macos/cursor.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/cursor.rs b/src/platform_impl/macos/cursor.rs
 --- a/src/platform_impl/macos/cursor.rs
 +++ b/src/platform_impl/macos/cursor.rs
 @@ -6,10 +6,9 @@
@@ -1474,7 +1622,7 @@ diff -ruN a/src/platform_impl/macos/cursor.rs b/src/platform_impl/macos/cursor.r
 +        }
 +    }
 +}
-diff -ruN a/src/platform_impl/macos/ffi.rs b/src/platform_impl/macos/ffi.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/ffi.rs b/src/platform_impl/macos/ffi.rs
 --- a/src/platform_impl/macos/ffi.rs
 +++ b/src/platform_impl/macos/ffi.rs
 @@ -10,8 +10,6 @@
@@ -1501,7 +1649,7 @@ diff -ruN a/src/platform_impl/macos/ffi.rs b/src/platform_impl/macos/ffi.rs
  }
  
  mod core_video {
-diff -ruN a/src/platform_impl/macos/view.rs b/src/platform_impl/macos/view.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/view.rs b/src/platform_impl/macos/view.rs
 --- a/src/platform_impl/macos/view.rs
 +++ b/src/platform_impl/macos/view.rs
 @@ -139,6 +139,9 @@
@@ -1638,7 +1786,7 @@ diff -ruN a/src/platform_impl/macos/view.rs b/src/platform_impl/macos/view.rs
      pub(super) fn set_cursor_icon(&self, icon: Retained<NSCursor>) {
          let mut cursor_state = self.ivars().cursor_state.borrow_mut();
          cursor_state.cursor = icon;
-diff -ruN a/src/platform_impl/macos/window_delegate.rs b/src/platform_impl/macos/window_delegate.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/window_delegate.rs b/src/platform_impl/macos/window_delegate.rs
 --- a/src/platform_impl/macos/window_delegate.rs
 +++ b/src/platform_impl/macos/window_delegate.rs
 @@ -367,15 +367,19 @@
@@ -1824,7 +1972,7 @@ diff -ruN a/src/platform_impl/macos/window_delegate.rs b/src/platform_impl/macos
      }
  
      #[inline]
-diff -ruN a/src/platform_impl/windows/event_loop.rs b/src/platform_impl/windows/event_loop.rs
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/windows/event_loop.rs b/src/platform_impl/windows/event_loop.rs
 --- a/src/platform_impl/windows/event_loop.rs
 +++ b/src/platform_impl/windows/event_loop.rs
 @@ -25,6 +25,7 @@
@@ -1875,7 +2023,7 @@ diff -ruN a/src/platform_impl/windows/event_loop.rs b/src/platform_impl/windows/
              });
  
              result = ProcResult::Value(0);
-diff -ruN a/src/window.rs b/src/window.rs
+diff -ruN '--exclude=hand_cursors' a/src/window.rs b/src/window.rs
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -1423,7 +1423,13 @@

@@ -1,6 +1,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+const UNKNOWN: &str = "application/octet-stream";
+
 /// A file the person chose or another app handed over, or a link.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct File {
@@ -9,6 +11,8 @@ pub struct File {
     pub name: Option<String>,
     /// In bytes. The app the file comes from may not know it, or be wrong.
     pub size: Option<u64>,
+    /// Such as `image/heic`, as the app the file comes from has it.
+    pub media_type: Option<String>,
 }
 
 impl File {
@@ -36,8 +40,7 @@ impl File {
     pub fn copy_to(&self, folder: &Path) -> io::Result<PathBuf> {
         let mut from = self.open()?;
         std::fs::create_dir_all(folder)?;
-        let name = safe_name(self.name.as_deref().unwrap_or_default());
-        let (path, mut to) = create_unused(folder, &name)?;
+        let (path, mut to) = create_unused(folder, &self.whole_name(super::platform::extension))?;
         if let Err(error) = io::copy(&mut from, &mut to) {
             drop(to);
             let _ = std::fs::remove_file(&path);
@@ -50,12 +53,40 @@ impl File {
     pub fn save_png(&self, folder: &Path) -> io::Result<PathBuf> {
         std::fs::create_dir_all(folder)?;
         let name = safe_name(self.name.as_deref().unwrap_or_default());
-        let stem = name.rsplit_once('.').map_or(&*name, |(stem, _)| stem);
+        let stem = parts(&name).0;
         let (path, _) = create_unused(folder, &format!("{stem}.png"))?;
         super::platform::save_png(&self.address, &path).inspect_err(|_| {
             let _ = std::fs::remove_file(&path);
         })?;
         Ok(path)
+    }
+
+    /// Some apps name a file without its extension, which its type then tells.
+    fn whole_name(&self, extension: impl FnOnce(&str) -> Option<String>) -> String {
+        let name = safe_name(self.name.as_deref().unwrap_or_default());
+        if parts(&name).1.is_some() {
+            return name;
+        }
+        let known = self.media_type.as_deref().filter(|kind| *kind != UNKNOWN);
+        match known.and_then(extension) {
+            Some(extension) => format!("{name}.{extension}"),
+            None => name,
+        }
+    }
+}
+
+/// The name and its extension; the end of "Minutes 3.12" is none.
+fn parts(name: &str) -> (&str, Option<&str>) {
+    match name.rsplit_once('.') {
+        Some((stem, extension))
+            if !stem.is_empty()
+                && (1..=16).contains(&extension.len())
+                && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                && !extension.bytes().all(|byte| byte.is_ascii_digit()) =>
+        {
+            (stem, Some(extension))
+        }
+        _ => (name, None),
     }
 }
 
@@ -128,6 +159,33 @@ mod tests {
     }
 
     #[test]
+    fn a_name_without_an_extension_gets_that_of_its_type() {
+        for (name, media_type, whole) in [
+            (Some("notes"), Some("text/plain"), "notes.txt"),
+            (Some("Minutes 3.12"), Some("text/plain"), "Minutes 3.12.txt"),
+            (Some("notes.md"), Some("text/plain"), "notes.md"),
+            (Some("song.mp3"), Some("text/plain"), "song.mp3"),
+            (Some("notes"), Some("application/odd"), "notes"),
+            (Some("notes"), Some(UNKNOWN), "notes"),
+            (Some("notes"), None, "notes"),
+            (None, Some("text/plain"), "file.txt"),
+        ] {
+            let file = File {
+                address: "content://a".into(),
+                name: name.map(str::to_owned),
+                size: None,
+                media_type: media_type.map(str::to_owned),
+            };
+            let extension = |kind: &str| match kind {
+                "text/plain" => Some("txt".to_owned()),
+                UNKNOWN => Some("bin".to_owned()),
+                _ => None,
+            };
+            assert_eq!(file.whole_name(extension), whole);
+        }
+    }
+
+    #[test]
     fn copies_never_replace_each_other() {
         let folder = tempfile::tempdir().unwrap();
         let from = folder.path().join("from.txt");
@@ -136,6 +194,7 @@ mod tests {
             address: from.to_str().unwrap().to_owned(),
             name: Some("../notes.txt".into()),
             size: Some(4),
+            media_type: None,
         };
         let into = folder.path().join("into");
         assert_eq!(file.copy_to(&into).unwrap(), into.join("notes.txt"));
@@ -147,6 +206,7 @@ mod tests {
     #[test]
     fn links_are_told_from_files() {
         let named = |address: &str| File {
+            media_type: None,
             address: address.into(),
             name: None,
             size: None,

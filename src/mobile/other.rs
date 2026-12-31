@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::future::{Future, ready};
 
-use super::{Choice, File, Permission, Photos, Screen};
+use super::{Choice, Enter, File, Permission, Photos, Screen, Typing};
 
 const NOT_HERE: &str = "only Android has this";
 
@@ -10,6 +10,8 @@ pub fn dress(_: Screen) -> bool {
 }
 
 pub fn keep_screen_on() {}
+
+pub fn set_field(_: Typing, _: Enter) {}
 
 pub fn open(address: &str, write: bool) -> std::io::Result<std::fs::File> {
     if write {
@@ -24,6 +26,10 @@ pub fn save_png(_address: &str, _to: &std::path::Path) -> std::io::Result<()> {
         std::io::ErrorKind::Unsupported,
         NOT_HERE,
     ))
+}
+
+pub fn extension(_media_type: &str) -> Option<String> {
+    None
 }
 
 /// The system's fonts, for the text the app's own lack. Give them to iced as it starts.
