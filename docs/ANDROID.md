@@ -106,8 +106,9 @@ Apps that play or record media also use scramble-media, whose
   wait there. Pad the view by `Event::Insets`, and when its bottom grows, as
   the keyboard opens, return `mobile::scroll_to_focused()`. Save on
   `Event::Leaving`: Android may end the app without another word.
-- A file's address is `content://`, not a path. `File::open` reads it, and
-  scramble-media plays `File::path()`. For code that needs a path,
+- `system::files::Dialog` asks for files, see SYSTEM.md. A chosen file's path
+  is a `content://` address. `File::open` reads it, and scramble-media plays
+  `File::path`. For code that needs a path,
   `File::copy_to` makes a copy; call it off the interface's thread and
   remove the copy later. Some apps give a name without an extension; the copy
   gets the one of `File::media_type`. `File::size` tells a file that is too

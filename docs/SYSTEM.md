@@ -23,7 +23,8 @@ A build that is not for release uses `sample-dev`, so it never touches the insta
 | `words` | `words` | Texts from Fluent files in the person's language, and a check of the translations |
 | `look` | `look` | Light or dark, the accent color, the size of text and whether things move, now and at each change |
 | `links` | `links` | Opens a link, a file or a folder in the app the person has for it, or shows a file in its folder |
-| `android` | `java` | The way to Java, on Android only. `look` and `links` turn it on |
+| `files` | `files` | Asks for files, a folder or where to save, and hands over what other apps open with this one |
+| `android` | `java` | The way to Java, on Android only. `files`, `look` and `links` turn it on |
 
 ## Folders
 
@@ -101,6 +102,32 @@ links::show(file).await?;
 
 `open` takes any address with a scheme, also `mailto:` and `ms-settings:`, and refuses a file, so a link in a page or a message starts no program. `open_path` does open one, so give it only what the person chose. On Linux both go through the portal, and without one through `xdg-open`. Phones open links only. An app with scramble-ui has `open` as `desktop::open_uri`.
 
+## Files
+
+One dialog serves every system. What a system has no use for changes nothing there.
+
+```rust
+let dialog = Dialog::new(title)
+    .kind(pictures, &["png", "jpg"], &["image/*"])
+    .kind(all_files, &[files::ANY], &[])
+    .folder(folder)
+    .photos_or_files(Photos::Pictures, Choice { photos, files, cancel });
+let chosen: Vec<File> = dialog.several().await?;
+```
+
+`one`, `several`, `whole_folder` and `save` ask. Nothing chosen is `None` or empty, and an error means that the dialog did not open.
+
+| | Shows |
+| --- | --- |
+| Linux | The portal's dialog, also with `menus` below the files |
+| Windows and macOS | The system's dialog. It begins where the last one ended, or in Documents |
+| Android | The file picker, or with `photos` the photo picker. `whole_folder` is an error |
+| iPhone | The same two. `save` asks nothing and gives a free name in `folder` or the app's documents |
+
+`File::path` is a path everywhere but on Android, where it is a `content://` address. `File::open`, `write` and `copy_to` work with both. An iPhone lets the app use a chosen file until the app ends. Chosen photos are copied to `files::copies()`, which an app may empty as it starts.
+
+`files::on_opened` hands over the files and links that other apps open with this one on Android. An app with scramble-ui gets them as `mobile::Event::Opened`. `files::path_of` gives the path of a `file:` address, such as a dropped file's.
+
 ## An activity of the app's own
 
-`ScrambleActivity` in scramble-ui does this by itself. Another activity calls, from its `onCreate` and `onDestroy`, functions of the app's that pass on to `android::created` and `android::gone`, and calls `look::changed` in `onConfigurationChanged` and `onResume`. `android::on_main` runs Rust on Android's own thread from then on.
+`ScrambleActivity` in scramble-ui does this by itself. Another activity calls, from its `onCreate` and `onDestroy`, functions of the app's that pass on to `android::created` and `android::gone`, and calls `look::changed` in `onConfigurationChanged` and `onResume`. For `files` it also passes on `onNewIntent`, `onActivityResult` and a click in the choice between photos and files, to `files::activity`. `android::on_main` runs Rust on Android's own thread from then on.
