@@ -2,13 +2,14 @@ use std::cell::Cell;
 
 use objc2::rc::Retained;
 use objc2::{declare_class, msg_send, msg_send_id, mutability, ClassType, DeclaredClass};
-use objc2_foundation::{MainThreadMarker, NSObject};
+use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol, NSSet};
 use objc2_ui_kit::{
-    UIDevice, UIInterfaceOrientationMask, UIRectEdge, UIResponder, UIStatusBarStyle,
-    UIUserInterfaceIdiom, UIView, UIViewController,
+    UIDevice, UIInterfaceOrientationMask, UIPress, UIPressesEvent, UIRectEdge, UIResponder,
+    UIStatusBarStyle, UIUserInterfaceIdiom, UIView, UIViewController,
 };
 
 use super::app_state::{self};
+use super::view::WinitView;
 use crate::platform::ios::{ScreenEdge, StatusBarStyle, ValidOrientations};
 use crate::window::WindowAttributes;
 
@@ -35,6 +36,42 @@ declare_class!(
     }
 
     unsafe impl WinitViewController {
+        #[method(viewDidAppear:)]
+        fn view_did_appear(&self, animated: bool) {
+            let _: () = unsafe { msg_send![super(self), viewDidAppear: animated] };
+            unsafe {
+                if self.view().is_some_and(|view| !view.isFirstResponder()) {
+                    self.becomeFirstResponder();
+                }
+            }
+        }
+
+        #[method(canBecomeFirstResponder)]
+        fn can_become_first_responder(&self) -> bool {
+            true
+        }
+
+        #[method(pressesBegan:withEvent:)]
+        fn presses_began(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
+            if !self.press_keys(presses, true) {
+                let _: () = unsafe { msg_send![super(self), pressesBegan: presses, withEvent: event] };
+            }
+        }
+
+        #[method(pressesEnded:withEvent:)]
+        fn presses_ended(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
+            if !self.press_keys(presses, false) {
+                let _: () = unsafe { msg_send![super(self), pressesEnded: presses, withEvent: event] };
+            }
+        }
+
+        #[method(pressesCancelled:withEvent:)]
+        fn presses_cancelled(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
+            if !self.press_keys(presses, false) {
+                let _: () = unsafe { msg_send![super(self), pressesCancelled: presses, withEvent: event] };
+            }
+        }
+
         #[method(shouldAutorotate)]
         fn should_autorotate(&self) -> bool {
             true
@@ -93,6 +130,21 @@ declare_class!(
 );
 
 impl WinitViewController {
+    /// What another view is shown over the app did not take is not the app's.
+    fn press_keys(&self, presses: &NSSet<UIPress>, pressed: bool) -> bool {
+        let Some(view) = self.view().filter(|view| view.is_kind_of::<WinitView>()) else {
+            return false;
+        };
+        let others =
+            unsafe { view.isFirstResponder() || self.presentedViewController().is_some() };
+        if pressed && others {
+            return false;
+        }
+        let view: *const UIView = &*view;
+        // SAFETY: We just checked its class.
+        unsafe { &*view.cast::<WinitView>() }.press_keys(presses, pressed)
+    }
+
     pub(crate) fn set_prefers_status_bar_hidden(&self, val: bool) {
         self.ivars().prefers_status_bar_hidden.set(val);
         self.setNeedsStatusBarAppearanceUpdate();
