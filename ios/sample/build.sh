@@ -14,6 +14,9 @@ flags=
 if [ "$sdk" = iphonesimulator ]; then
     # The simulator reads an app's rights, which its keychain asks for, from the program itself.
     flags="-Clink-arg=-Wl,-sectcreate,__TEXT,__entitlements,$PWD/rights.plist"
+    rights=$(mktemp)
+    derq query -f xml -i rights.plist -o "$rights" --raw
+    flags+=" -Clink-arg=-Wl,-sectcreate,__TEXT,__ents_der,$rights"
 fi
 RUSTFLAGS="$flags" cargo build --release --target "$target"
 

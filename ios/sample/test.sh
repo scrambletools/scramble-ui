@@ -46,6 +46,7 @@ TEST_RUNNER_KIND=$kind TEST_RUNNER_SHOTS=$shots TEST_RUNNER_SAID="$data/Document
     -destination "id=$device" -derivedDataPath "$work/touch" >"$shots/$kind.log" 2>&1 && passed=1
 grep -E "error:|Test Case.*(passed|failed)" "$shots/$kind.log" | cut -c1-6000 || true
 cp "$data/Documents/said.txt" "$shots/$kind-said.txt" || true
+[ -z "${CI:-}" ] || [ "$kind" = iPad ] || ./links.sh "$device" "$app" || passed=
 xcrun simctl shutdown "$device"
 cp "$HOME"/Library/Logs/DiagnosticReports/Sample* "$shots/" 2>/dev/null || true
 [ "$passed" ]

@@ -2,7 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>application-identifier</key><string>SAMPLE.tools.scramble.sample</string>
-    <key>keychain-access-groups</key><array><string>SAMPLE.tools.scramble.sample</string></array>
+    <key>application-identifier</key><string>SAMPLE1234.tools.scramble.sample</string>
+    <key>keychain-access-groups</key><array><string>SAMPLE1234.tools.scramble.sample</string></array>
+    <key>com.apple.developer.associated-domains</key>
+    <array><string>applinks:sample.scramble.test?mode=developer</string></array>
 </dict>
 </plist>
