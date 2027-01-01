@@ -2,7 +2,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{container, space, text_input};
 use iced::{Center, Element, Fill};
 use scramble_control::chat::{
-    CONTEXT_SIZES, DEFAULT_CONTEXT, HTTPS_ONLY, ModelInfo, Provider, example_model, key_page,
+    CONTEXT_SIZES, DEFAULT_CONTEXT, ModelInfo, Provider, example_model, key_page, needs_https,
     server_page,
 };
 
@@ -323,7 +323,7 @@ impl Form {
             }
             Found::NoServer => {
                 let values = [of, ("app", app)];
-                parts.push(note(if HTTPS_ONLY {
+                parts.push(note(if needs_https(&self.address) {
                     say_of("settings-https", &values)
                 } else {
                     let key = either("settings-no-server", "settings-no-server-phone");
@@ -337,7 +337,7 @@ impl Form {
             _ => {}
         }
         if shows_field {
-            let example = self.provider.example_address().unwrap_or_default();
+            let example = self.provider.default_address().unwrap_or_default();
             let name = say_of("settings-address", &[("example", example)]);
             let field = field(name, &self.address, Event::Address, Event::Search, false);
             let look = text_button("settings-look-again", (!looking).then_some(Event::Search));

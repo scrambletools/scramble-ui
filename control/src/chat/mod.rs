@@ -29,7 +29,7 @@ pub use models::{
 };
 pub use problem::Problem;
 pub use provider::{CONTEXT_SIZES, DEFAULT_CONTEXT, ModelChoice, Provider, example_model};
-pub use web::HTTPS_ONLY;
+pub use web::needs_https;
 
 /// How long [`test`] waits before it tries again after a rate limit.
 const RATE_WAIT: Duration = Duration::from_secs(10);

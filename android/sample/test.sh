@@ -262,6 +262,23 @@ hears 'camera true Allowed'
 act secret
 hears 'secrets good'
 
+echo "== a model server at home, without https"
+python3 -c '
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class Server(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200 if self.path == "/api/tags" else 404)
+        self.end_headers()
+HTTPServer(("127.0.0.1", 11434), Server).serve_forever()' 2>/dev/null &
+server=$!
+"$adb" reverse tcp:11434 tcp:11434 >/dev/null
+# By number, and by a name.
+for place in 10.0.2.2 localhost; do
+    act "server=http://$place:11434"
+    hears "server http://$place:11434 true"
+done
+kill "$server"
+
 echo "== screen"
 held() { "$adb" shell dumpsys window windows | grep -A 30 "Window{.*$activity" | grep -c KEEP_SCREEN_ON || true; }
 dark_clock 'at first'

@@ -17,6 +17,7 @@ name = "hand"
 [dependencies]
 iced = { version = "0.14", features = ["advanced", "image-without-codecs"] }
 log = "0.4"
+scramble-control = { path = "../../control", features = ["chat"] }
 scramble-system = { path = "../../system", features = ["awake", "permissions", "secrets"] }
 scramble-ui = { path = "../..", features = ["assistant"] }
 

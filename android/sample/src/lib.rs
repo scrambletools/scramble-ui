@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use iced::widget::{column, container, scrollable, text, text_input};
 use iced::{Element, Fill, Padding, Subscription, Task, Theme, keyboard, mouse};
+use scramble_control::chat;
 use scramble_system::awake::{self, Awake, Hold};
 use scramble_system::files::{Choice, Dialog, File, Photos, Saved};
 use scramble_system::permissions::{self, Permission};
@@ -211,6 +212,14 @@ fn secrets() -> Result<(), String> {
     SECRETS.delete("password")
 }
 
+/// Looks for a model server as the assistant's settings do.
+fn find_server(address: String) {
+    std::thread::spawn(move || {
+        let found = chat::find_server(chat::Provider::Ollama, Some(&address));
+        say(&format!("server {address} {}", found.is_some()));
+    });
+}
+
 fn kept() -> PathBuf {
     APP.state_dir().unwrap_or_default().join("kept")
 }
@@ -355,6 +364,10 @@ impl Sample {
                 return Task::batch(files.into_iter().map(|file| {
                     if let Some(action) = file.address().strip_prefix("sample:") {
                         if action == "again" {
+                            return Task::none();
+                        }
+                        if let Some(address) = action.strip_prefix("server=") {
+                            find_server(address.to_owned());
                             return Task::none();
                         }
                         return match actions().into_iter().find(|(name, _, _)| *name == action) {

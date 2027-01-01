@@ -3,15 +3,14 @@ use rig_core::operation::Completion;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::web::HTTPS_ONLY;
-
 macro_rules! connected {
     ($config:expr, $address:expr) => {{
         let mut config = $config;
         if let Some(address) = $address {
             config.base_url = address.to_owned();
         }
-        config.connect($crate::chat::web::client())
+        let client = $crate::chat::web::client(Some(&config.base_url));
+        config.connect(client)
     }};
 }
 pub(super) use connected;
@@ -81,13 +80,6 @@ impl Provider {
             Provider::Ollama => Some("http://localhost:11434"),
             Provider::OpenAiCompatible => Some("http://localhost:8080/v1"),
             _ => None,
-        }
-    }
-
-    pub fn example_address(self) -> Option<&'static str> {
-        match self.default_address() {
-            Some(_) if HTTPS_ONLY => Some("https://ai.example.com"),
-            usual => usual,
         }
     }
 }

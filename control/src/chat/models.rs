@@ -62,15 +62,14 @@ pub fn find_server(provider: Provider, given: Option<&str>) -> Option<String> {
         (None, Provider::OpenAiCompatible) => COMPATIBLE_ADDRESSES.map(str::to_owned).to_vec(),
         (None, _) => return None,
     };
-    let client = web::blocking().timeout(LOCAL_WAIT).build().ok()?;
     addresses.into_iter().find(|address| {
+        let client = web::blocking(Some(address)).timeout(LOCAL_WAIT).build();
         let probe = match provider {
             Provider::Ollama => format!("{address}/api/tags"),
             _ => format!("{address}/models"),
         };
         client
-            .get(probe)
-            .send()
+            .and_then(|client| client.get(probe).send())
             .is_ok_and(|reply| reply.status().is_success())
     })
 }
@@ -193,7 +192,7 @@ fn ollama_models(address: Option<&str>) -> Result<Vec<ModelInfo>, Problem> {
     let address = address
         .unwrap_or("http://localhost:11434")
         .trim_end_matches('/');
-    let client = web::blocking()
+    let client = web::blocking(Some(address))
         .timeout(Duration::from_secs(10))
         .build()
         .map_err(|error| Problem::Other(error.to_string()))?;
