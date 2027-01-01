@@ -52,7 +52,9 @@ use crate::core::{
     Background, Border, Color, Element, Event, InputMethod, Length, Padding,
     Pixels, Point, Rectangle, Shell, Size, SmolStr, Theme, Vector,
 };
+use crate::graphics;
 
+use std::any::Any;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::fmt;
@@ -122,6 +124,7 @@ pub struct TextEditor<
     max_height: f32,
     padding: Padding,
     wrapping: Wrapping,
+    align_x: text::Alignment,
     class: Theme::Class<'a>,
     key_binding: Option<Box<dyn Fn(KeyPress) -> Option<Binding<Message>> + 'a>>,
     on_edit: Option<Box<dyn Fn(Action) -> Message + 'a>>,
@@ -154,6 +157,7 @@ where
             max_height: f32::INFINITY,
             padding: Padding::new(5.0),
             wrapping: Wrapping::default(),
+            align_x: text::Alignment::Default,
             class: <Theme as Catalog>::default(),
             key_binding: None,
             on_edit: None,
@@ -259,6 +263,14 @@ where
         self
     }
 
+    /// Aligns every line of the [`TextEditor`], and its placeholder.
+    ///
+    /// By default each line starts on the side its text reads from.
+    pub fn align_x(mut self, alignment: impl Into<text::Alignment>) -> Self {
+        self.align_x = alignment.into();
+        self
+    }
+
     /// Highlights the [`TextEditor`] using the given syntax and theme.
     #[cfg(feature = "highlighter")]
     pub fn highlight(
@@ -301,6 +313,7 @@ where
             max_height: self.max_height,
             padding: self.padding,
             wrapping: self.wrapping,
+            align_x: self.align_x,
             class: self.class,
             key_binding: self.key_binding,
             on_edit: self.on_edit,
@@ -743,6 +756,12 @@ where
             .height(self.height)
             .min_height(self.min_height)
             .max_height(self.max_height);
+
+        // iced's `Editor` trait has no alignment.
+        let editor: &mut dyn Any = &mut internal.editor;
+        if let Some(editor) = editor.downcast_mut::<graphics::text::Editor>() {
+            editor.align(self.align_x);
+        }
 
         internal.editor.update(
             limits.shrink(self.padding).max(),
@@ -1208,12 +1227,21 @@ where
                             .unwrap_or_else(|| renderer.default_size()),
                         line_height: self.line_height,
                         font,
-                        align_x: text::Alignment::Default,
+                        align_x: self.align_x,
                         align_y: alignment::Vertical::Top,
                         shaping: text::Shaping::Advanced,
                         wrapping: self.wrapping,
                     },
-                    text_bounds.position(),
+                    Point::new(
+                        match self.align_x {
+                            text::Alignment::Center => text_bounds.center_x(),
+                            text::Alignment::Right => {
+                                text_bounds.x + text_bounds.width
+                            }
+                            _ => text_bounds.x,
+                        },
+                        text_bounds.y,
+                    ),
                     style.placeholder,
                     text_bounds,
                 );

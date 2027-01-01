@@ -82,6 +82,13 @@ border or header row tint.
 
 - `iced_widget/src/text_editor.rs`: a text editor draws its selection
   whether or not it is focused; the caret still shows only while it is.
+- `iced_widget/src/text_editor.rs` also takes an `align_x`, as a text
+  input does, for every line and the placeholder; without it each line
+  starts on the side its text reads from, as before. iced's `Editor`
+  trait has no alignment, so the widget sets it with `Editor::align` in
+  `iced_graphics/src/text/editor.rs`. There the caret of an empty line is
+  where its text will go, and in aligned text Up and Down keep to the
+  caret's place across the line, not to its count of characters.
 
 - `iced_widget/src/markdown.rs`: each piece of parsed text keeps the
   bytes of the Markdown it came from, and each line of a code block
@@ -102,11 +109,12 @@ border or header row tint.
 
 The full diffs are `iced_graphics-rtl.patch`, `iced_widget-rtl.patch`,
 `iced_widget-tooltip.patch`, `iced_widget-scrollable.patch`,
-`iced_widget-selection.patch`, `iced_widget-markdown.patch` and
-`iced_widget-table.patch`
+`iced_widget-selection.patch`, `iced_widget-markdown.patch`,
+`iced_widget-table.patch` and, on top of those, `text_editor-align.patch`
 (`diff -ruN` of `src/` against the crates.io releases). Tests in
 `src/font.rs` check the cursor positions and that right to left text
-stays within its width however it is aligned.
+stays within its width however it is aligned, and `tests/text_editor.rs`
+checks the text editor.
 
 **Updating:** when iced updates, re-apply the patches to the new versions,
 or drop the vendored copies once iced does all of this itself.
