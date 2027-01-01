@@ -5,7 +5,7 @@ density=$("$adb" shell wm density | tr -d '\r' | sed 's/.*: //' | tail -1)
 unzip -p "$apk" lib/x86_64/libhand.so >"$shots/hand"
 "$adb" push "$shots/hand" /data/local/tmp/hand >/dev/null
 rm "$shots/hand"
-# Android 9's emulator can't be given a mouse, but it has a keyboard.
+# Android 9's emulator has only its own keyboard.
 keys=
 if ! "$adb" shell su 0 ls /dev/uinput | grep -q '^/dev/uinput'; then
     keys=$("$adb" shell su 0 getevent -p | tr -d '\r' | grep -B1 'name: *"qwerty2"' | sed -n 's/^add device.*: //p')

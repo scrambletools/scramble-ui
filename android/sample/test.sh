@@ -6,6 +6,9 @@ apk=${1:?usage: test.sh APK SHOTS}
 shots=${2:?usage: test.sh APK SHOTS}
 image="system-images;android-${ANDROID_API:-35};google_apis;x86_64"
 device=pixel_7
+# Android 9's emulator can't be given a keyboard later.
+settings=()
+if [ "${ANDROID_API:-35}" = 28 ]; then settings=(hw.keyboard=yes); fi
 . "$(dirname "$0")/emulator.sh"
 # Android has an accent color from version 12.
 colored() { [ "${ANDROID_API:-35}" -lt 31 ] || hears 'look .*accent: Some'; }
