@@ -173,9 +173,10 @@ final class Touch: XCTestCase {
             sample.buttons[other].firstMatch.hover()
             rest(1)
         }
-        print("way hover: \(said().dropFirst(start))")
         button.coordinate(withNormalizedOffset: middle).click()
+        let before = heard
         hears("^mouse ButtonPressed\\(Left\\)")
+        heard = before
         hears("^awake true")
         button.coordinate(withNormalizedOffset: middle).rightClick()
         hears("^mouse ButtonPressed\\(Right\\)")
