@@ -164,12 +164,6 @@ impl Platform for Android {
         java::on_main(move |env, activity| screen::show_pointer(env, activity, interaction));
     }
 
-    fn resize(&self, width: u32, height: u32) {
-        java::on_main(move |env, activity| {
-            screen::resize(env, activity, width as i32, height as i32)
-        });
-    }
-
     /// Android 16 gives each press to the window too, before it tells the activity.
     fn takes_back(&self) -> bool {
         java::sdk() >= 36

@@ -1875,22 +1875,15 @@ fn run_action<'a, P, C>(
             }
             window::Action::Resize(id, size) => {
                 if let Some(window) = window_manager.get_mut(id) {
-                    let size = winit::dpi::LogicalSize {
-                        width: size.width,
-                        height: size.height,
-                    }
-                    .to_physical::<f32>(f64::from(
-                        window.state.scale_factor(),
-                    ));
-
-                    // ANDROID: the window's size is a Java API.
-                    #[cfg(target_os = "android")]
-                    if let Some(platform) = android::platform() {
-                        platform
-                            .resize(size.width as u32, size.height as u32);
-                    }
-
-                    let _ = window.raw.request_inner_size(size);
+                    let _ = window.raw.request_inner_size(
+                        winit::dpi::LogicalSize {
+                            width: size.width,
+                            height: size.height,
+                        }
+                        .to_physical::<f32>(f64::from(
+                            window.state.scale_factor(),
+                        )),
+                    );
                 }
             }
             window::Action::SetMinSize(id, size) => {

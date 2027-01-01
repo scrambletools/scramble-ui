@@ -36,22 +36,14 @@ sys.exit(ink < 100)
 PYTHON
 rm "$shots/desktop.pixels"
 
-"$adb" shell dumpsys package permission android.permission.REPOSITION_SELF_WINDOWS | head -20
-"$adb" shell dumpsys package tools.scramble.sample | grep -A3 REPOSITION
-bounds() { "$adb" shell dumpsys window windows | tr -d '\r' | sed -n '/Window #.*ScrambleActivity/,/Window #/p' | grep -E ' frame=|mBounds|mWindowingMode' | head -4; }
-bounds
-"$adb" shell am start -n "$activity" -a android.intent.action.VIEW -d sample:large
-hears 'window 900 by 600'
-bounds
-sleep 2
-fail "a picture, large"
-shot desktop-large
-"$adb" shell am start -n "$activity" -a android.intent.action.VIEW -d sample:small
-hears 'window 480 by 560'
-bounds
-sleep 2
-fail "a picture, small"
-shot desktop-small
+"$adb" shell dumpsys activity activities | grep -i -E "taskDescription|label=|title" | head -20 || true
+fail "a picture of the title"
+listen
+"$adb" shell am start -n "$activity" -a android.intent.action.VIEW -d sample:secret
+hears 'secrets good'
+listen
+"$adb" shell am start -W -a android.intent.action.VIEW -d sample:awake -n "$activity"
+hears 'awake true'
 
 if "$adb" logcat -d | grep -E 'a call to Java|sample: failed|panicked'; then failed=1; fi
 if [ "$failed" = 0 ]; then echo "everything works"; fi

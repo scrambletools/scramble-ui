@@ -26,8 +26,6 @@ pub trait Platform: Send + Sync + 'static {
     fn touch_started(&self) {}
     /// What is under the mouse's pointer wants another shape of it.
     fn show_pointer(&self, _interaction: mouse::Interaction) {}
-    /// The app asks for a window of this many pixels.
-    fn resize(&self, _width: u32, _height: u32) {}
     /// Whether the app hears of Back from Android itself and sends it with [`send_event`], so that its key must not count too.
     fn takes_back(&self) -> bool {
         false
