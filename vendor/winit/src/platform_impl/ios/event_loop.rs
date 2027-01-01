@@ -34,7 +34,7 @@ use crate::window::{CustomCursor, CustomCursorSource, Theme};
 
 use super::app_state::{send_occluded_event_for_all_windows, AppState, EventWrapper};
 use super::notification_center::create_observer;
-use super::{app_state, monitor, scene, window, MonitorHandle};
+use super::{app_state, keys, monitor, scene, window, MonitorHandle};
 
 #[derive(Debug)]
 pub struct ActiveEventLoop {
@@ -213,6 +213,7 @@ impl<T: 'static> EventLoop<T> {
             // `applicationWillResignActive:`
             unsafe { UIApplicationWillResignActiveNotification },
             move |_| {
+                keys::release_all(&UIApplication::sharedApplication(mtm));
                 app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Suspended));
             },
         );

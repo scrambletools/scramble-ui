@@ -370,8 +370,11 @@ impl Inner {
                 self.view.becomeFirstResponder();
             }
         } else {
+            // The view controller takes the keys of a keyboard, and brings up none.
             unsafe {
-                self.view.resignFirstResponder();
+                if self.view.isFirstResponder() && !self.view_controller.becomeFirstResponder() {
+                    self.view.resignFirstResponder();
+                }
             }
         }
     }

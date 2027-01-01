@@ -3,8 +3,10 @@
 mod app_state;
 mod event_loop;
 mod frame_clock;
+mod keys;
 mod monitor;
 mod notification_center;
+mod pointer;
 mod scene;
 mod view;
 mod view_controller;
@@ -42,7 +44,10 @@ impl DeviceId {
 pub(crate) const DEVICE_ID: RootDeviceId = RootDeviceId(DeviceId);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct KeyEventExtra {}
+pub struct KeyEventExtra {
+    pub(crate) text_with_all_modifiers: Option<smol_str::SmolStr>,
+    pub(crate) key_without_modifiers: crate::keyboard::Key,
+}
 
 #[derive(Debug)]
 pub enum OsError {}

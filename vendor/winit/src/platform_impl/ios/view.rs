@@ -7,18 +7,21 @@ use objc2::{declare_class, msg_send, msg_send_id, mutability, sel, ClassType, De
 use objc2_foundation::{CGFloat, CGPoint, CGRect, MainThreadMarker, NSObject, NSSet, NSString};
 use objc2_ui_kit::{
     UICoordinateSpace, UIEvent, UIForceTouchCapability, UIGestureRecognizer,
-    UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyInput, UIPanGestureRecognizer,
-    UIKeyboardType, UIPasteboard, UIPinchGestureRecognizer, UIResponder, UIReturnKeyType,
+    UIGestureRecognizerDelegate, UIGestureRecognizerState, UIHoverGestureRecognizer, UIKeyInput,
+    UIPanGestureRecognizer, UIKeyboardType, UIPasteboard, UIPinchGestureRecognizer, UIPress,
+    UIPressesEvent, UIResponder, UIReturnKeyType,
     UIRotationGestureRecognizer, UITapGestureRecognizer,
     UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitCollection,
     UITraitEnvironment, UIView,
 };
 
 use super::app_state::{self, EventWrapper};
+use super::keys::{to_modifiers, Keys};
+use super::pointer::Pointer;
 use super::window::{theme, WinitUIWindow};
 use crate::dpi::PhysicalPosition;
 use crate::event::{ElementState, Event, Force, KeyEvent, Touch, TouchPhase, WindowEvent};
-use crate::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey};
+use crate::keyboard::{Key, KeyCode, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey};
 use crate::platform_impl::platform::DEVICE_ID;
 use crate::platform_impl::KeyEventExtra;
 use crate::window::{WindowAttributes, WindowId as RootWindowId};
@@ -35,6 +38,8 @@ pub struct WinitViewState {
     pan_last_delta: Cell<CGPoint>,
     keyboard: Cell<Keyboard>,
     has_selection: Cell<bool>,
+    pub(super) keys: Keys,
+    pub(super) pointer: Pointer,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -189,23 +194,74 @@ declare_class!(
         }
 
         #[method(touchesBegan:withEvent:)]
-        fn touches_began(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
-            self.handle_touches(touches)
+        fn touches_began(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
+            self.handle_touches(touches, event)
         }
 
         #[method(touchesMoved:withEvent:)]
-        fn touches_moved(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
-            self.handle_touches(touches)
+        fn touches_moved(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
+            self.handle_touches(touches, event)
         }
 
         #[method(touchesEnded:withEvent:)]
-        fn touches_ended(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
-            self.handle_touches(touches)
+        fn touches_ended(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
+            self.handle_touches(touches, event)
         }
 
         #[method(touchesCancelled:withEvent:)]
-        fn touches_cancelled(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
-            self.handle_touches(touches)
+        fn touches_cancelled(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
+            self.handle_touches(touches, event)
+        }
+
+        #[method(pressesBegan:withEvent:)]
+        fn presses_began(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
+            if !self.press_keys(presses, true) {
+                let _: () = unsafe { msg_send![super(self), pressesBegan: presses, withEvent: event] };
+            }
+        }
+
+        #[method(pressesEnded:withEvent:)]
+        fn presses_ended(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
+            if !self.press_keys(presses, false) {
+                let _: () = unsafe { msg_send![super(self), pressesEnded: presses, withEvent: event] };
+            }
+        }
+
+        #[method(pressesCancelled:withEvent:)]
+        fn presses_cancelled(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
+            if !self.press_keys(presses, false) {
+                let _: () = unsafe { msg_send![super(self), pressesCancelled: presses, withEvent: event] };
+            }
+        }
+
+        #[method(repeatKey)]
+        fn repeat_key(&self) {
+            self.repeat_held_key();
+        }
+
+        #[method(hoverOfPointer:)]
+        fn hover_of_pointer(&self, recognizer: &UIHoverGestureRecognizer) {
+            self.hover(recognizer);
+        }
+
+        #[method(scrollOfPointer:)]
+        fn scroll_of_pointer(&self, recognizer: &UIPanGestureRecognizer) {
+            self.scroll(recognizer);
+        }
+
+        #[method(pinchOfPointer:)]
+        fn pinch_of_pointer(&self, recognizer: &UIPinchGestureRecognizer) {
+            self.pinch(recognizer);
+        }
+
+        #[method(turnOfPointer:)]
+        fn turn_of_pointer(&self, recognizer: &UIRotationGestureRecognizer) {
+            self.turn(recognizer);
+        }
+
+        #[method(leaveOfPointer)]
+        fn leave_of_pointer(&self) {
+            self.leave();
         }
 
         #[method(pinchGesture:)]
@@ -476,10 +532,13 @@ impl WinitView {
                 secure: false,
             }),
             has_selection: Cell::new(false),
+            keys: Keys::default(),
+            pointer: Pointer::default(),
         });
         let this: Retained<Self> = unsafe { msg_send_id![super(this), initWithFrame: frame] };
 
         this.setMultipleTouchEnabled(true);
+        this.follow_pointer();
 
         if let Some(scale_factor) = window_attributes.platform_specific.scale_factor {
             this.setContentScaleFactor(scale_factor as _);
@@ -488,7 +547,7 @@ impl WinitView {
         this
     }
 
-    fn window(&self) -> Option<Retained<WinitUIWindow>> {
+    pub(super) fn window(&self) -> Option<Retained<WinitUIWindow>> {
         // SAFETY: `WinitView`s are always installed in a `WinitUIWindow`
         (**self).window().map(|window| unsafe { Retained::cast(window) })
     }
@@ -596,13 +655,20 @@ impl WinitView {
         }
     }
 
-    fn handle_touches(&self, touches: &NSSet<UITouch>) {
+    fn handle_touches(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
         let window = self.window().unwrap();
+        if let Some(event) = event {
+            self.hold(to_modifiers(unsafe { event.modifierFlags() }));
+        }
         let mut touch_events = Vec::new();
         let os_supports_force = app_state::os_capabilities().force_touch;
         for touch in touches {
             let logical_location = touch.locationInView(None);
             let touch_type = touch.r#type();
+            if touch_type == UITouchType::IndirectPointer {
+                self.click(touch, event);
+                continue;
+            }
             let force = if os_supports_force {
                 let trait_collection = self.traitCollection();
                 let touch_capability = trait_collection.forceTouchCapability();
@@ -662,34 +728,6 @@ impl WinitView {
         app_state::handle_nonuser_events(mtm, touch_events);
     }
 
-    fn press_shortcut(&self, letter: &str, code: KeyCode) {
-        let window_id = RootWindowId(self.window().unwrap().id());
-        let modifiers = |state: ModifiersState| WindowEvent::ModifiersChanged(state.into());
-        let key = |state| WindowEvent::KeyboardInput {
-            device_id: DEVICE_ID,
-            event: KeyEvent {
-                state,
-                logical_key: Key::Character(letter.into()),
-                physical_key: PhysicalKey::Code(code),
-                platform_specific: KeyEventExtra {},
-                repeat: false,
-                location: KeyLocation::Standard,
-                text: None,
-            },
-            is_synthetic: false,
-        };
-        app_state::handle_nonuser_events(
-            MainThreadMarker::new().unwrap(),
-            [
-                modifiers(ModifiersState::CONTROL),
-                key(ElementState::Pressed),
-                key(ElementState::Released),
-                modifiers(ModifiersState::empty()),
-            ]
-            .map(|event| EventWrapper::StaticEvent(Event::WindowEvent { window_id, event })),
-        );
-    }
-
     fn handle_insert_text(&self, text: &NSString) {
         let window = self.window().unwrap();
         let window_id = RootWindowId(window.id());
@@ -717,7 +755,13 @@ impl WinitView {
                                 physical_key: PhysicalKey::Unidentified(
                                     NativeKeyCode::Unidentified,
                                 ),
-                                platform_specific: KeyEventExtra {},
+                                platform_specific: KeyEventExtra {
+                                    text_with_all_modifiers: (state == ElementState::Pressed)
+                                        .then(|| text.clone()),
+                                    key_without_modifiers: Key::Character(
+                                        text.to_lowercase().into(),
+                                    ),
+                                },
                             },
                             is_synthetic: false,
                             device_id: DEVICE_ID,
@@ -743,7 +787,10 @@ impl WinitView {
                             state,
                             logical_key: Key::Named(NamedKey::Backspace),
                             physical_key: PhysicalKey::Code(KeyCode::Backspace),
-                            platform_specific: KeyEventExtra {},
+                            platform_specific: KeyEventExtra {
+                                text_with_all_modifiers: None,
+                                key_without_modifiers: Key::Named(NamedKey::Backspace),
+                            },
                             repeat: false,
                             location: KeyLocation::Standard,
                             text: None,
