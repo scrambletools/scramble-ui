@@ -14,19 +14,14 @@ xcodegen generate --quiet --spec "$work/ui/project.yml"
 xcodebuild build-for-testing -quiet -project "$work/ui/Touch.xcodeproj" -scheme Touch \
     -destination "generic/platform=iOS Simulator" -derivedDataPath "$work/touch"
 
-runtime=$(xcrun simctl list runtimes -j | python3 -c '
-import json, sys
-found = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["platform"] == "iOS"]
-found.sort(key=lambda r: [int(n) for n in r["version"].split(".")])
-print(found[-1]["identifier"])')
-
+# An Xcode can have two systems of one version, one of them for a single iPhone.
 model=$(xcrun simctl list runtimes -j | python3 -c '
 import json, re, sys
-runtime, kind = sys.argv[1:]
-types = next(r for r in json.load(sys.stdin)["runtimes"] if r["identifier"] == runtime)["supportedDeviceTypes"]
-name = re.compile(r"iPhone (\d+) Pro$" if kind == "iPhone" else r"iPad Pro 13-inch \(M(\d+)\)")
-named = [(int(name.match(t["name"])[1]), t["identifier"]) for t in types if name.match(t["name"])]
-print(max(named)[1] if named else [t["identifier"] for t in types if t["productFamily"] == kind][-1])' "$runtime" "$kind")
+name = re.compile(r"iPhone (\d+) Pro$" if sys.argv[1] == "iPhone" else r"iPad Pro 13-inch \(M(\d+)\)")
+found = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["platform"] == "iOS"]
+found.sort(key=lambda r: [int(n) for n in r["version"].split(".")])
+models = [[(int(name.match(t["name"])[1]), t["identifier"]) for t in r["supportedDeviceTypes"] if name.match(t["name"])] for r in found]
+print(max([m for m in models if m][-1])[1])' "$kind")
 
 python3 - "$work/photo.png" <<'END'
 import struct, sys, zlib
@@ -36,9 +31,9 @@ with open(sys.argv[1], "wb") as file:
     file.write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", 200, 200, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b""))
 END
 
-device=$(xcrun simctl create "sample-$kind" "$model" "$runtime")
-echo "== $kind $device, $runtime"
+device=$(xcrun simctl create "sample-$kind" "$model")
 xcrun simctl bootstatus "$device" -b >/dev/null
+echo "== $model, iOS $(xcrun simctl getenv "$device" SIMULATOR_RUNTIME_VERSION)"
 # The simulator would show no keyboard while it takes the Mac's.
 xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 xcrun simctl install "$device" "$app"
