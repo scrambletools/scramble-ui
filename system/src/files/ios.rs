@@ -376,7 +376,7 @@ fn keep(from: &Path) -> Option<PathBuf> {
 /// What other apps open with this one. An app with scramble-ui calls `mobile::start` instead.
 pub mod scene {
     use objc2::ClassType;
-    use objc2_foundation::{NSSet, NSUserActivity, NSUserActivityTypeBrowsingWeb};
+    use objc2_foundation::NSSet;
     use objc2_ui_kit::{
         UIOpenURLContext, UIScene, UISceneConnectionOptions, UISceneDelegate, UISceneSession,
         UIWindowSceneDelegate,
@@ -409,22 +409,11 @@ pub mod scene {
                 if let Some(opened) = opened {
                     hand_over(&opened);
                 }
-                // SAFETY: as above.
-                let went_on: Option<Retained<NSSet<NSUserActivity>>> =
-                    unsafe { msg_send![options, userActivities] };
-                for activity in went_on.iter().flatten() {
-                    go_on(&activity);
-                }
             }
 
             #[unsafe(method(scene:openURLContexts:))]
             fn opens(&self, _: &UIScene, opened: &NSSet<UIOpenURLContext>) {
                 hand_over(opened);
-            }
-
-            #[unsafe(method(scene:continueUserActivity:))]
-            fn goes_on(&self, _: &UIScene, activity: &NSUserActivity) {
-                go_on(activity);
             }
         }
 
@@ -438,32 +427,17 @@ pub mod scene {
             if url.isFileURL() {
                 return lasting(&url).map(on_disk);
             }
-            link(&url)
+            Some(File {
+                path: url.absoluteString()?.to_string().into(),
+                name: None,
+                size: None,
+                media_type: None,
+            })
         });
         let files: Vec<_> = files.collect();
         if !files.is_empty() {
             super::super::hand_over(files);
         }
-    }
-
-    /// A page of the web that iOS opens with the app instead of a browser.
-    fn go_on(activity: &NSUserActivity) {
-        // SAFETY: a constant of the system.
-        if *activity.activityType() != *unsafe { NSUserActivityTypeBrowsingWeb } {
-            return;
-        }
-        if let Some(link) = activity.webpageURL().and_then(|url| link(&url)) {
-            super::super::hand_over(vec![link]);
-        }
-    }
-
-    fn link(url: &NSURL) -> Option<File> {
-        Some(File {
-            path: url.absoluteString()?.to_string().into(),
-            name: None,
-            size: None,
-            media_type: None,
-        })
     }
 
     /// Call it first in `main`. Info.plist names `ScrambleScene` as the class of the scene's delegate, which iOS looks up as the app starts.
