@@ -40,8 +40,6 @@ rm "$shots/desktop.pixels"
 read -r left up <<<"$("$adb" shell dumpsys window windows | tr -d '\r' | sed -n '/Window #.*ScrambleActivity/,/Window #/p' |
     sed -n 's/.* frame=\[\([0-9]*\),\([0-9]*\)\].*/\1 \2/p' | head -1)"
 echo "the window is at $left $up"
-"$adb" shell dumpsys window windows | tr -d '\r' | sed -n '/Window #.*ScrambleActivity/,/Window #/p' | head -60
-"$adb" shell dumpsys input | grep -iE 'position|cursor|mouse' | head -20
 # shellcheck disable=SC2046
 point $(spot_of 'Keep a secret')
 shot desktop-pointer
