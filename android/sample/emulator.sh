@@ -100,3 +100,10 @@ hears() {
     echo "it said:" >&2
     said | tail -8 >&2
 }
+# The middle of what has such a name.
+spot_of() {
+    "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+    "$adb" shell cat /sdcard/window.xml | tr '>' '\n' | grep -iE "(text|content-desc)=\"$1" | head -1 |
+        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
+        awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }'
+}
