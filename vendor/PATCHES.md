@@ -258,6 +258,12 @@ the side an empty text field starts on.
   from the keyboard, and Cut, Copy, Paste and Select all, from iOS's menu or a
   keyboard's Command, come as the shortcuts iced's fields know. winit's view
   had none of it.
+- `src/platform_impl/ios/keys.rs` and `pointer.rs` (new), called from
+  `view.rs`, `view_controller.rs`, `window.rs` and `event_loop.rs`: an iPad's
+  keyboard, mouse and trackpad. winit had only the letters typed in a text
+  field, and a mouse was a finger. Where no field has the focus the view
+  controller takes the keys, as it brings up no keyboard. UIKit types the
+  letters in a field, for the accents and languages it knows.
 - `src/platform_impl/ios/view_controller.rs`: the status bar goes on an
   iPhone on its side, as UIKit has it, and an app can set the bars and the
   ways up through the window's view controller, as iced keeps winit's
@@ -274,6 +280,14 @@ the side an empty text field starts on.
 - `src/platform_impl/android/mod.rs`: a window is drawn from the activity's
   start to its stop, rather than only while it is resumed. In picture in
   picture, and beside another app, it is paused and still seen.
+- `src/platform_impl/android/pointer.rs` (new), `keycodes.rs` and `mod.rs`: a
+  key comes with the modifiers held, and a mouse and a touchpad are no
+  fingers. Android shows a touchpad's scroll and pinch as fingers on the
+  screen, and ends the hovering just before a press. Ctrl with a letter, the
+  number pad without its lock, and a letter that takes no such accent typed
+  nothing or the wrong thing.
+- `src/platform/mod.rs`: Android and iOS tell a key without its modifiers, as
+  the others do.
 - `Cargo.toml`, `src/platform_impl/macos/view.rs` and `cursor.rs`: the
   feature `macos-public-api`, off by default, leaves out undocumented
   AppKit methods. Without `_wantsKeyDownForEvent:`, winit may not see
@@ -378,10 +392,13 @@ written anew in Rust where that has Java: the keyboard, clipboard, insets,
 system theme and fonts. Its license is beside them. Apps still take the
 author's fork of `android-activity`, which lets an app outlive its activity.
 
-On iOS, `iced_winit/src/conversion.rs` takes keys as it does on Android:
-winit gives no key without its modifiers there, and names Enter, Tab and
-Space by their characters. It also asks for no size, as winit makes a
-window of the size asked for in a corner of the screen. `src/clipboard.rs` uses
+On both, `src/conversion.rs` says when a finger or a mouse's button goes down
+or up, for the app's menu and the keyboard, and on Android `src/window.rs`
+passes on the pointer's shape.
+
+On iOS, `iced_winit/src/conversion.rs` names Enter, Tab and Space, which
+the keyboard on the screen types as characters. It also asks for no size, as
+winit makes a window of the size asked for in a corner of the screen. `src/clipboard.rs` uses
 iOS's clipboard, which `window_clipboard` leaves out, and `src/window.rs` shows
 the keyboard again as on Android. `iced_widget/src/ime_context.rs` tells when a
 field with the focus was drawn, for the kind of keyboard. Its `set` and

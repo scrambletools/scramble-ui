@@ -685,8 +685,8 @@ pub fn key(key: winit::keyboard::Key) -> keyboard::Key {
     use winit::keyboard::NamedKey;
 
     match key {
-        // ANDROID, iOS: winit reports every key with a character as that character, so Enter, Tab and Space, from a hardware keyboard on Android and any on iOS, arrive as "\n", "\t" and " "; other platforms name them.
-        #[cfg(any(target_os = "android", target_os = "ios"))]
+        // iOS: what the keyboard on the screen types comes as characters, also Enter, Tab and Space.
+        #[cfg(target_os = "ios")]
         winit::keyboard::Key::Character(c)
             if matches!(c.as_str(), "\n" | "\r" | "\t" | " ") =>
         {
