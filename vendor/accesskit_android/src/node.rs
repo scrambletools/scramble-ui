@@ -232,17 +232,11 @@ impl NodeWrapper<'_> {
         }
 
         if let Some(rect) = self.0.bounding_box() {
-            let location = env.new_int_array(2)?;
-            env.call_method(
-                host,
-                jni_str!("getLocationOnScreen"),
-                jni_sig!("([I)V"),
-                &[(&location).into()],
-            )?;
-            let mut location_buf = [0; 2];
-            location.get_region(env, 0, &mut location_buf)?;
-            let host_screen_x = location_buf[0];
-            let host_screen_y = location_buf[1];
+            // PATCHED: on a desktop the view starts below the window's title bar.
+            let on_screen = place_of(env, host, true)?;
+            let in_window = place_of(env, host, false)?;
+            let host_screen_x = on_screen[0] - in_window[0];
+            let host_screen_y = on_screen[1] - in_window[1];
             let android_rect_class = env.find_class(jni_str!("android/graphics/Rect"))?;
             let android_rect = env.new_object(
                 &android_rect_class,

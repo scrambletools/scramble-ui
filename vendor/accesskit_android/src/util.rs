@@ -254,3 +254,17 @@ pub(crate) fn is_accessibility_enabled(env: &mut Env, view: &JObject) -> Result<
     env.call_method(manager, jni_str!("isEnabled"), jni_sig!("()Z"), &[])?
         .z()
 }
+
+/// PATCHED: where the view is, from the corner of its window or of the screen.
+pub(crate) fn place_of(env: &mut Env, view: &JObject, on_screen: bool) -> Result<[jint; 2]> {
+    let method = if on_screen {
+        jni_str!("getLocationOnScreen")
+    } else {
+        jni_str!("getLocationInWindow")
+    };
+    let location = env.new_int_array(2)?;
+    env.call_method(view, method, jni_sig!("([I)V"), &[(&location).into()])?;
+    let mut place = [0; 2];
+    location.get_region(env, 0, &mut place)?;
+    Ok(place)
+}
