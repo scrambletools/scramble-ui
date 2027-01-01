@@ -134,6 +134,54 @@ final class Touch: XCTestCase {
         hears("^edited \"a\"")
     }
 
+    func testKeys() {
+        sample.typeKey("n", modifierFlags: .command)
+        hears("^key Character\\(\"n\"\\) Character\\(\"n\"\\) None Modifiers\\(CTRL\\)")
+        sample.typeKey("z", modifierFlags: [.command, .shift])
+        hears("^key Character\\(\"z\"\\) .* None Modifiers\\((SHIFT \\| CTRL|CTRL \\| SHIFT)\\)")
+        sample.typeKey(.downArrow, modifierFlags: [])
+        hears("^key Named\\(ArrowDown\\) .*Modifiers\\(0x0\\)")
+        sample.typeKey("j", modifierFlags: [])
+        hears("^key Character\\(\"j\"\\) Character\\(\"j\"\\) Some\\(\"j\"\\)")
+        field("Type here").tap()
+        rest(2)
+        sample.typeText("Hello you")
+        hears("^typed \"Hello you\"")
+        sample.typeKey(.leftArrow, modifierFlags: [.option, .shift])
+        sample.typeKey("x", modifierFlags: .command)
+        hears("^typed \"Hello \"")
+        sample.typeKey("v", modifierFlags: .command)
+        hears("^typed \"Hello you\"")
+        sample.typeKey(.delete, modifierFlags: [])
+        hears("^typed \"Hello yo\"")
+        sample.typeKey(.leftArrow, modifierFlags: .command)
+        sample.typeKey("o", modifierFlags: .shift)
+        hears("^typed \"OHello yo\"")
+        sample.typeKey("a", modifierFlags: .command)
+        sample.typeKey(.delete, modifierFlags: [])
+        hears("^typed \"\"")
+    }
+
+    func testPointer() {
+        guard XCUIDevice.shared.supportsPointerInteraction else { return }
+        let button = sample.buttons["Stay awake"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "a screen reader finds no button")
+        let (start, middle) = (said().count, CGVector(dx: 0.5, dy: 0.5))
+        button.coordinate(withNormalizedOffset: middle).hover()
+        hears("^pointer [0-9]+ [0-9]+")
+        button.coordinate(withNormalizedOffset: middle).click()
+        hears("^mouse ButtonPressed\\(Left\\)")
+        hears("^awake true")
+        button.coordinate(withNormalizedOffset: middle).rightClick()
+        hears("^mouse ButtonPressed\\(Right\\)")
+        hears("^mouse ButtonReleased\\(Right\\)")
+        button.coordinate(withNormalizedOffset: middle).scroll(byDeltaX: 0, deltaY: -60)
+        hears("^mouse WheelScrolled .*Pixels .*y: -[0-9]")
+        XCTAssertFalse(said().dropFirst(start).contains("finger"), "the pointer is a finger")
+        press("Stay awake")
+        hears("^finger")
+    }
+
     func testTurning() {
         XCUIDevice.shared.orientation = .landscapeLeft
         hears("^event Turned")

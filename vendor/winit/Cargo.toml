@@ -431,23 +431,30 @@ features = [
     "NSRunLoop",
     "NSThread",
     "NSSet",
+    "NSValue",
 ]
 
 [target.'cfg(target_os = "ios")'.dependencies.objc2-ui-kit]
 version = "0.2.2"
 features = [
     "UIApplication",
+    "UICommand",
     "UIDevice",
     "UIEvent",
     "UIGeometry",
     "UIGestureRecognizer",
+    "UIHoverGestureRecognizer",
     "UIInterface",
+    "UIKey",
+    "UIKeyConstants",
     "UITextInput",
     "UITextInputTraits",
     "UIOrientation",
     "UIPanGestureRecognizer",
     "UIPasteboard",
     "UIPinchGestureRecognizer",
+    "UIPress",
+    "UIPressesEvent",
     "UIResponder",
     "UIRotationGestureRecognizer",
     "UIScene",
