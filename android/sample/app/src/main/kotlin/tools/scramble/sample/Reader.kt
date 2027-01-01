@@ -20,9 +20,12 @@ class Reader : AccessibilityService() {
         override fun onReceive(context: Context, intent: Intent) {
             val name = intent.getStringExtra("name")
             val press = intent.getBooleanExtra("press", false)
-            // A menu for text is a window of its own.
+            rootInActiveWindow?.let { read(it, name, press) }
+            // A menu for text is a window of its own. Android 9 leaves them all out at first.
             for (window in windows) {
-                if (window.type == AccessibilityWindowInfo.TYPE_APPLICATION) window.root?.let { read(it, name, press) }
+                if (window.type == AccessibilityWindowInfo.TYPE_APPLICATION && !window.isActive) {
+                    window.root?.let { read(it, name, press) }
+                }
             }
         }
     }
