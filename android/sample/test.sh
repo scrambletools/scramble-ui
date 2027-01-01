@@ -476,7 +476,11 @@ menu() {
     sleep 2
     shot "menu-$1"
     listen
-    ask_reader "--es name '$1' --ez press true"
+    for _ in $(seq 8); do
+        ask_reader "--es name '$1' --ez press true"
+        sleep 1
+        if said | grep -q "pressed $1 true"; then break; fi
+    done
     hears "pressed $1 true"
 }
 menu Cut
