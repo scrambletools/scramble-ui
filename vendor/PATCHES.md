@@ -192,9 +192,13 @@ Copied from crates.io. License: MIT, Apache-2.0 or Zlib. `iced_wgpu` takes
 this copy by its path, so an app needs no line for it.
 
 **Why:** the Android emulator's OpenGL reads `0xff000000` in a shader as
-`0x7fffffff`, so text showed at half its strength.
+`0x7fffffff`, so text showed at half its strength. And the OpenGL of an
+Android desktop, ANGLE, refused the text's fragment shader for an
+`invariant` position, so an app showed an empty window and stopped.
 
 - `src/shader.wgsl`: the color's highest byte is read without that number.
+- `src/shader.wgsl`: the fragment shader takes only what it reads, without
+  the position.
 
 The full diff is `cryoglyph.patch`.
 
