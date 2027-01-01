@@ -51,6 +51,9 @@ point $(spot_of 'Type here')
 click 272
 # Where the keyboard app takes seconds to start, Android gives a key to both.
 sleep 10
+for word in Abc Def Ghi Jkl Mno Pqr; do "$adb" emu event text $word >/dev/null; sleep 6; done
+"$adb" logcat -d -v time | grep -E 'sample: (typed|key)' | sed 's/^/trial /'
+"$adb" logcat -d -v time | grep -iE 'inputmethodmanager|timeout waiting for IME' | tail -40 | cut -c1-200 | sed 's/^/trial /'
 chord 42 35
 chord 23
 hears 'typed ".*Hi"'
