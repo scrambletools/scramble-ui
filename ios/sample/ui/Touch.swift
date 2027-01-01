@@ -183,6 +183,12 @@ final class Touch: XCTestCase {
 
     func testAsking() {
         press("Ask for the camera")
+        rest(3)
+        // A new simulator can lose its first touch.
+        if !said().contains(where: { $0.hasPrefix("had camera") }) {
+            print("the first touch did nothing")
+            press("Ask for the camera")
+        }
         hears("^had camera NotAsked")
         let allow = system.alerts.buttons.element(boundBy: 1)
         XCTAssertTrue(allow.waitForExistence(timeout: 10), "iOS does not ask")
