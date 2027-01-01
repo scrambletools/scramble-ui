@@ -481,11 +481,15 @@ listen
 "$adb" shell input keyevent KEYCODE_DEL
 hears 'edited "hell"'
 menu() {
-    "$adb" shell input swipe 540 "$(down 150)" 540 "$(down 150)" 1000
-    sleep 2
-    shot "menu-$1"
+    local try
     listen
-    for _ in $(seq 8); do
+    # A slow emulator can make a tap of a long press.
+    for try in $(seq 9); do
+        if [ $((try % 3)) = 1 ]; then
+            "$adb" shell input swipe 540 "$(down 150)" 540 "$(down 150)" 1000
+            sleep 2
+            shot "menu-$1"
+        fi
         ask_reader "--es name '$1' --ez press true"
         sleep 1
         if said | grep -q "pressed $1 true"; then break; fi
@@ -520,18 +524,22 @@ chord() {
     hand "${lines[@]}" "wait 60"
 }
 click() { hand "mouse 1 $1 1" "wait 60" "mouse 1 $1 0" "wait 60"; }
-# The mouse to a place on the screen. Android moves it as far as asked only when it rested before.
+# The mouse to a place on the screen. After a rest Android moves it a fixed percentage of what it is asked.
+percent=100
 point() {
-    local x y
-    hand "mouse 2 0 -9000 2 1 -9000" "wait 700" "mouse 2 0 $1 2 1 $2" "wait 100"
-    for _ in 1 2 3 4 5 6; do
+    local x=0 y=0 from
+    hand "mouse 2 0 -9000 2 1 -9000"
+    for _ in 1 2 3 4 5 6 7 8; do
+        from=$y
+        hand "wait 700" "mouse 2 0 $((($1 - x) * 100 / percent)) 2 1 $((($2 - y) * 100 / percent))" "wait 100"
         sleep 1
         read -r x y <<<"$(said | sed -n 's/^pointer //p' | tail -1)"
-        x=$(($1 - ${x:-0} * density / 160)) y=$(($2 - ${y:-0} * density / 160))
-        if [ $((x * x + y * y)) -lt 200 ]; then echo "ok: the pointer is there"; return; fi
-        hand "wait 700" "mouse 2 0 $x 2 1 $y" "wait 100"
+        x=$((${x:-0} * density / 160)) y=$((${y:-0} * density / 160))
+        if [ $((($1 - x) ** 2 + ($2 - y) ** 2)) -lt 200 ]; then echo "ok: the pointer is there"; return; fi
+        if [ $((($2 - from) ** 2)) -gt 10000 ] && [ "$y" -gt "$from" ]; then percent=$(((y - from) * percent / ($2 - from))); fi
+        echo "the pointer is at $x $y and goes $percent percent"
     done
-    fail "the pointer is $x and $y away"
+    fail "the pointer is $(($1 - x)) and $(($2 - y)) away"
 }
 no_finger() { if said | grep -qx finger; then fail "$1 counts as a finger"; fi; }
 sleep 4
@@ -562,6 +570,9 @@ for code in 35 18 38 38 24; do chord $code; done
 hears 'typed "hello"'
 chord 15
 hears 'key Named\(Tab\)'
+# The keyboard on the screen takes the first one to close itself.
+chord 1
+sleep 1
 chord 1
 hears 'key Named\(Escape\)'
 listen
