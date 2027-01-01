@@ -81,13 +81,6 @@ two_fingers() {
         echo "e 3 47 0; e 3 57 4294967295; e 3 47 1; e 3 57 4294967295; e 1 330 0; e 0 0 0"
     } | "$adb" shell su 0 sh
 }
-# The middle of what has such a name.
-spot_of() {
-    "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
-    "$adb" shell cat /sdcard/window.xml | tr '>' '\n' | grep -iE "(text|content-desc)=\"$1" | head -1 |
-        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
-        awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }'
-}
 tap_on() {
     local spot before=""
     for _ in $(seq 15); do
@@ -419,45 +412,7 @@ act own
 hears 'own false'
 
 echo "== a keyboard, a mouse and a touchpad"
-unzip -p "$apk" lib/x86_64/libhand.so >"$shots/hand"
-"$adb" push "$shots/hand" /data/local/tmp/hand >/dev/null
-rm "$shots/hand"
-# Android 9's emulator can't be given a mouse, but it has a keyboard.
-keys=
-if ! "$adb" shell su 0 ls /dev/uinput | grep -q '^/dev/uinput'; then
-    keys=$("$adb" shell su 0 getevent -p | tr -d '\r' | grep -B1 'name: *"qwerty2"' | sed -n 's/^add device.*: //p')
-    echo "the keyboard is ${keys:?not there}"
-fi
-"$adb" shell "su 0 sh -c 'cd /data/local/tmp && chmod 755 hand && rm -f lines && mkfifo lines && (./hand lines $keys >hand.txt 2>&1 &)'"
-# What hand.rs does, a line for each step.
-hand() { printf '%s\n' "$@" | "$adb" shell "su 0 sh -c 'cat >/data/local/tmp/lines'"; }
-chord() {
-    local code lines=()
-    for code in "$@"; do lines+=("keys 1 $code 1" "wait 30"); done
-    for code in "$@"; do lines+=("keys 1 $code 0"); done
-    hand "${lines[@]}" "wait 60"
-}
-click() { hand "mouse 1 $1 1" "wait 60" "mouse 1 $1 0" "wait 60"; }
-# The mouse to a place on the screen. After a rest Android moves it a fixed percentage of what it is asked.
-percent=100
-point() {
-    local x=0 y=0 from
-    hand "mouse 2 0 -9000 2 1 -9000"
-    for _ in 1 2 3 4 5 6 7 8; do
-        from=$y
-        hand "wait 700" "mouse 2 0 $((($1 - x) * 100 / percent)) 2 1 $((($2 - y) * 100 / percent))" "wait 100"
-        sleep 1
-        read -r x y <<<"$(said | sed -n 's/^pointer //p' | tail -1)"
-        x=$((${x:-0} * density / 160)) y=$((${y:-0} * density / 160))
-        if [ $((($1 - x) ** 2 + ($2 - y) ** 2)) -lt 200 ]; then echo "ok: the pointer is there"; return; fi
-        if [ $((($2 - from) ** 2)) -gt 10000 ] && [ "$y" -gt "$from" ]; then percent=$(((y - from) * percent / ($2 - from))); fi
-        echo "the pointer is at $x $y and goes $percent percent"
-    done
-    fail "the pointer is $(($1 - x)) and $(($2 - y)) away"
-}
-no_finger() { if said | grep -qx finger; then fail "$1 counts as a finger"; fi; }
-sleep 4
-"$adb" shell "su 0 cat /data/local/tmp/hand.txt"
+. "$(dirname "$0")/hand.sh"
 listen
 if [ -n "$keys" ]; then
     "$adb" shell input tap 540 "$(down 150)"
