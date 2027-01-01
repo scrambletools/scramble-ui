@@ -29,6 +29,7 @@ let mut stream = scramble_tls::connect("example.com", socket, Trust::System)?;
 ```
 
 - `connect` gives a `Stream` to read and write. `Trust::Only` takes an authority of the app's own, as tests do, and `Trust::Anyone` any certificate, as a Chromecast needs.
+- An app that pairs with a device connects with `Trust::Anyone` the first time only, reads `stream.certificate()`, has the person compare digits made from it on both sides, and keeps it. From then on `Trust::Exactly` with that certificate refuses every other one before `connect` returns. The server sees no certificate of the client's, so the client has to prove who it is above TLS.
 - The handshake is done when `connect` returns. After it, `stream.socket()` takes other timeouts, or `set_nonblocking`. Without blocking, call `flush` until it is `Ok`: what a write left over waits for that.
 - `stream.split()` gives a reader and a writer for two threads.
 - `Identity::kept` (feature `server`) makes a certificate for the names a page is reached by and keeps it in a folder, and `accept` answers a connection with it. On Apple's systems the files have other names, so a browser asks once more about a certificate made by an older version.

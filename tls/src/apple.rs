@@ -30,6 +30,7 @@ pub(crate) fn connect(name: &str, socket: TcpStream, trust: Trust<'_>) -> io::Re
                 .anchor_certificates(&authorities)
                 .trust_anchor_certificates_only(true);
         }
+        Trust::Exactly(_) => return Err(io::ErrorKind::Unsupported.into()),
         Trust::Anyone => {
             builder
                 .danger_accept_invalid_certs(true)
@@ -50,7 +51,7 @@ pub(crate) fn socket(tls: &Tls) -> &TcpStream {
 
 // Its successor needs macOS 12.
 #[allow(deprecated)]
-pub(crate) fn certificate(tls: &mut Tls) -> io::Result<Option<Vec<u8>>> {
+pub(crate) fn certificate(tls: &Tls) -> io::Result<Option<Vec<u8>>> {
     let trust = tls.context().peer_trust2().map_err(io::Error::other)?;
     Ok(trust
         .and_then(|trust| trust.certificate_at_index(0))

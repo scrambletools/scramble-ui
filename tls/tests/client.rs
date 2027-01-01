@@ -79,6 +79,77 @@ fn only_a_trusted_certificate_for_the_name_will_do() {
     assert!(attempt("localhost", -1, |own| Trust::Only(own)).is_err());
 }
 
+/// Connects to a server that shows `shown`, and signs with `key`.
+fn shows(
+    shown: &[Vec<u8>],
+    key: &rcgen::KeyPair,
+    trust: Trust<'_>,
+) -> std::io::Result<Option<Vec<u8>>> {
+    #[derive(Debug)]
+    struct Shows(Arc<rustls::sign::CertifiedKey>);
+    impl rustls::server::ResolvesServerCert for Shows {
+        fn resolve(
+            &self,
+            _: rustls::server::ClientHello<'_>,
+        ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+            Some(self.0.clone())
+        }
+    }
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let key = PrivatePkcs8KeyDer::from(key.serialize_der()).into();
+    let signer = provider.key_provider.load_private_key(key).unwrap();
+    let shown = shown.iter().map(|one| one.clone().into()).collect();
+    let config = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_cert_resolver(Arc::new(Shows(Arc::new(rustls::sign::CertifiedKey::new(
+            shown, signer,
+        )))));
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    let served = std::thread::spawn(move || {
+        let connection = ServerConnection::new(Arc::new(config)).unwrap();
+        echo(StreamOwned::new(connection, listener.accept().unwrap().0));
+    });
+    let seen = connect("paired", socket, trust).and_then(|stream| stream.certificate());
+    served.join().unwrap();
+    seen
+}
+
+#[test]
+fn a_paired_server_is_known_by_its_certificate() {
+    let make = || {
+        let made = rcgen::generate_simple_self_signed(["paired".to_owned()]).unwrap();
+        (made.cert.der().to_vec(), made.signing_key)
+    };
+    let (own, own_key) = make();
+    let (other, other_key) = make();
+    let own_alone = [own.clone()];
+    let both = [other.clone(), own.clone()];
+
+    for trust in [Trust::Anyone, Trust::Exactly(&own)] {
+        assert_eq!(
+            shows(&own_alone, &own_key, trust).unwrap().as_ref(),
+            Some(&own)
+        );
+        let borrowed = shows(&own_alone, &other_key, trust);
+        assert!(borrowed.is_err(), "a certificate without its key will do");
+    }
+    assert_eq!(
+        shows(&both, &other_key, Trust::Anyone).unwrap(),
+        Some(other.clone())
+    );
+    for shown in [&[other][..], &both] {
+        let error = shows(shown, &other_key, Trust::Exactly(&own)).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::PermissionDenied);
+    }
+    assert!(shows(&own_alone, &own_key, Trust::Exactly(&[])).is_err());
+}
+
 #[test]
 fn a_server_that_says_nothing_is_given_up() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

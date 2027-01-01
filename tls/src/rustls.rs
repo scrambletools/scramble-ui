@@ -64,6 +64,7 @@ pub(crate) fn connect(name: &str, socket: TcpStream, trust: Trust<'_>) -> io::Re
             }
             config.with_root_certificates(roots)
         }
+        Trust::Exactly(_) => return Err(io::ErrorKind::Unsupported.into()),
         Trust::Anyone => config
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(AnyCertificate(provider))),
@@ -116,7 +117,7 @@ pub(crate) fn socket(tls: &Tls) -> &TcpStream {
     either!(tls, stream => &stream.sock)
 }
 
-pub(crate) fn certificate(tls: &mut Tls) -> io::Result<Option<Vec<u8>>> {
+pub(crate) fn certificate(tls: &Tls) -> io::Result<Option<Vec<u8>>> {
     let all = either!(tls, stream => stream.conn.peer_certificates());
     Ok(all.and_then(|all| all.first()).map(|first| first.to_vec()))
 }

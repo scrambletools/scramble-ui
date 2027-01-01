@@ -21,6 +21,8 @@ pub enum Trust<'a> {
     System,
     /// Those of these authorities alone, in DER.
     Only(&'a [Vec<u8>]),
+    /// This certificate alone, in DER, whatever its names and dates: that of a server the app has paired with.
+    Exactly(&'a [u8]),
     /// Any at all: this keeps out listeners, but not someone who answers in the server's place.
     Anyone,
 }
@@ -29,7 +31,17 @@ pub enum Trust<'a> {
 ///
 /// The socket has to block. The handshake fails once one of its timeouts passes.
 pub fn connect(name: &str, socket: TcpStream, trust: Trust<'_>) -> io::Result<Stream> {
-    system::connect(name, socket, trust).map(Stream)
+    let Trust::Exactly(expected) = trust else {
+        return system::connect(name, socket, trust).map(Stream);
+    };
+    let stream = Stream(system::connect(name, socket, Trust::Anyone)?);
+    if stream.certificate()?.as_deref() != Some(expected) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the server has another certificate than the one expected",
+        ));
+    }
+    Ok(stream)
 }
 
 /// Fills `bytes` with the system's random numbers, good enough for keys.
@@ -54,9 +66,11 @@ impl Stream {
         system::socket(&self.0)
     }
 
-    /// The certificate the other side proved to have, in DER. A server sees none.
-    pub fn certificate(&mut self) -> io::Result<Option<Vec<u8>>> {
-        system::certificate(&mut self.0)
+    /// The certificate whose key the server proved to have, in DER, and `None` on the server's own side.
+    ///
+    /// After `Trust::Anyone` nobody has compared it yet; `Trust::Exactly` does.
+    pub fn certificate(&self) -> io::Result<Option<Vec<u8>>> {
+        system::certificate(&self.0)
     }
 
     /// Tells the other side that nothing more comes.
