@@ -1,7 +1,11 @@
-use android_activity::input::{KeyAction, KeyEvent, KeyMapChar, Keycode};
+use android_activity::input::{KeyAction, KeyEvent, KeyMapChar, Keycode, MetaState};
 use android_activity::AndroidApp;
 
-use crate::keyboard::{Key, KeyCode, KeyLocation, NamedKey, NativeKey, NativeKeyCode, PhysicalKey};
+use smol_str::SmolStr;
+
+use crate::keyboard::{
+    Key, KeyCode, KeyLocation, ModifiersState, NamedKey, NativeKey, NativeKeyCode, PhysicalKey,
+};
 
 pub fn to_physical_key(keycode: Keycode) -> PhysicalKey {
     PhysicalKey::Code(match keycode {
@@ -184,7 +188,8 @@ pub fn character_map_and_combine_key(
                 let combined_unicode = if let Some(accent) = combining_accent {
                     match key_map.get_dead_char(*accent, unicode) {
                         Ok(Some(key)) => Some(key),
-                        Ok(None) => None,
+                        // PATCHED: a letter that takes no such accent is still typed.
+                        Ok(None) => Some(unicode),
                         Err(err) => {
                             tracing::warn!(
                                 "KeyEvent: Failed to combine 'dead key' accent '{accent}' with \
@@ -221,12 +226,74 @@ pub fn character_map_and_combine_key(
     }
 }
 
+// PATCHED: Android says with each key which modifiers are held.
+pub fn to_modifiers(meta: MetaState) -> ModifiersState {
+    let mut modifiers = ModifiersState::empty();
+    modifiers.set(ModifiersState::SHIFT, meta.shift_on());
+    modifiers.set(ModifiersState::CONTROL, meta.ctrl_on());
+    modifiers.set(ModifiersState::ALT, meta.alt_on());
+    modifiers.set(ModifiersState::SUPER, meta.meta_on());
+    modifiers
+}
+
+// PATCHED: the key as the modifiers make it, the key alone, and what it types.
+pub fn to_keys(
+    app: &AndroidApp,
+    key_event: &KeyEvent<'_>,
+    combining_accent: &mut Option<char>,
+) -> (Key, Key, Option<SmolStr>) {
+    let keycode = key_event.key_code();
+    let meta = key_event.meta_state();
+    let typed = character_map_and_combine_key(app, key_event, combining_accent);
+    if typed.is_none() && !meta.num_lock_on() {
+        if let Some(named) = without_num_lock(keycode) {
+            return (Key::Named(named), Key::Named(named), None);
+        }
+    }
+    let logical = to_logical(typed, keycode);
+    let text = match &logical {
+        Key::Named(_) if !meta.ctrl_on() && !meta.meta_on() => logical.to_text(),
+        _ if typed.is_some() => logical.to_text(),
+        _ => None,
+    }
+    .map(SmolStr::new);
+    let alone = app
+        .device_key_character_map(key_event.device_id())
+        .and_then(|map| map.get(keycode, MetaState(0)))
+        .ok()
+        .map(|alone| match alone {
+            KeyMapChar::CombiningAccent(accent) => KeyMapChar::Unicode(accent),
+            alone => alone,
+        });
+    (logical, to_logical(alone, keycode), text)
+}
+
+fn without_num_lock(keycode: Keycode) -> Option<NamedKey> {
+    Some(match keycode {
+        Keycode::Numpad0 => NamedKey::Insert,
+        Keycode::Numpad1 => NamedKey::End,
+        Keycode::Numpad2 => NamedKey::ArrowDown,
+        Keycode::Numpad3 => NamedKey::PageDown,
+        Keycode::Numpad4 => NamedKey::ArrowLeft,
+        Keycode::Numpad6 => NamedKey::ArrowRight,
+        Keycode::Numpad7 => NamedKey::Home,
+        Keycode::Numpad8 => NamedKey::ArrowUp,
+        Keycode::Numpad9 => NamedKey::PageUp,
+        Keycode::NumpadDot => NamedKey::Delete,
+        _ => return None,
+    })
+}
+
 pub fn to_logical(key_char: Option<KeyMapChar>, keycode: Keycode) -> Key {
     use android_activity::input::Keycode::*;
 
     let native = NativeKey::Android(keycode.into());
 
     match key_char {
+        // PATCHED: these type a character too, but other systems know them by their names.
+        Some(KeyMapChar::Unicode('\n' | '\r')) => Key::Named(NamedKey::Enter),
+        Some(KeyMapChar::Unicode('\t')) => Key::Named(NamedKey::Tab),
+        Some(KeyMapChar::Unicode(' ')) => Key::Named(NamedKey::Space),
         Some(KeyMapChar::Unicode(c)) => Key::Character(smol_str::SmolStr::from_iter([c])),
         Some(KeyMapChar::CombiningAccent(c)) => Key::Dead(Some(c)),
         None | Some(KeyMapChar::None) => match keycode {

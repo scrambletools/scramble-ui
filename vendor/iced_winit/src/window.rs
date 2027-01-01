@@ -261,6 +261,12 @@ where
 
     pub fn update_mouse(&mut self, interaction: mouse::Interaction) {
         if interaction != self.mouse_interaction {
+            // ANDROID: the pointer's shape is a Java API.
+            #[cfg(target_os = "android")]
+            if let Some(platform) = crate::android::platform() {
+                platform.show_pointer(interaction);
+            }
+
             if let Some(icon) = conversion::mouse_interaction(interaction) {
                 self.raw.set_cursor(icon);
 

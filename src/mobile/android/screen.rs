@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use iced::Padding;
+use iced::mouse::Interaction;
 use iced::theme::Mode;
 use jni::JNIEnv;
 use jni::errors::Result;
@@ -75,6 +76,47 @@ fn window<'a>(env: &mut JNIEnv<'a>, activity: &JObject) -> Result<JObject<'a>> {
 fn decor<'a>(env: &mut JNIEnv<'a>, window: &JObject) -> Result<JObject<'a>> {
     env.call_method(window, "getDecorView", "()Landroid/view/View;", &[])?
         .l()
+}
+
+pub fn show_pointer(env: &mut JNIEnv, activity: &JObject, interaction: Interaction) -> Result<()> {
+    let shape = [JValue::Object(activity), JValue::Int(shape(interaction))];
+    let to_icon = "(Landroid/content/Context;I)Landroid/view/PointerIcon;";
+    let icons = "android/view/PointerIcon";
+    let icon = env
+        .call_static_method(icons, "getSystemIcon", to_icon, &shape)?
+        .l()?;
+    let window = window(env, activity)?;
+    let decor = decor(env, &window)?;
+    let icon = [JValue::Object(&icon)];
+    env.call_method(&decor, "setPointerIcon", "(Landroid/view/PointerIcon;)V", &icon)?;
+    Ok(())
+}
+
+/// `PointerIcon`'s number for it.
+fn shape(interaction: Interaction) -> i32 {
+    match interaction {
+        Interaction::None | Interaction::Idle => 1000,
+        Interaction::Hidden => 0,
+        Interaction::ContextMenu => 1001,
+        Interaction::Pointer => 1002,
+        Interaction::Help => 1003,
+        Interaction::Progress | Interaction::Wait => 1004,
+        Interaction::Cell => 1006,
+        Interaction::Crosshair => 1007,
+        Interaction::Text => 1008,
+        Interaction::Alias => 1010,
+        Interaction::Copy => 1011,
+        Interaction::NoDrop | Interaction::NotAllowed => 1012,
+        Interaction::Move | Interaction::AllScroll => 1013,
+        Interaction::ResizingHorizontally | Interaction::ResizingColumn => 1014,
+        Interaction::ResizingVertically | Interaction::ResizingRow => 1015,
+        Interaction::ResizingDiagonallyUp => 1016,
+        Interaction::ResizingDiagonallyDown => 1017,
+        Interaction::ZoomIn => 1018,
+        Interaction::ZoomOut => 1019,
+        Interaction::Grab => 1020,
+        Interaction::Grabbing => 1021,
+    }
 }
 
 /// Lets the app draw behind the system's bars.

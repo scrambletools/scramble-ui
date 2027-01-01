@@ -13,6 +13,8 @@ for abi in "$@"; do
     esac
     mkdir -p "$libraries/$abi"
     cp "${CARGO_TARGET_DIR:-target}/$target/release/libscramble_sample.so" "$libraries/$abi/"
+    # Gradle takes only names like this; test.sh runs it from the app's file.
+    cp "${CARGO_TARGET_DIR:-target}/$target/release/hand" "$libraries/$abi/libhand.so"
 done
 gradle --no-daemon --quiet assembleDebug lintDebug
 ls app/build/outputs/apk/debug/*.apk

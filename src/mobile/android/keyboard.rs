@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use iced::advanced::input_method::{Event as InputMethod, Purpose};
 use iced::keyboard::key::{Code, Named, Physical};
 use iced::keyboard::{Event as Keyboard, Key, Location, Modifiers};
+use iced::mouse::Interaction;
 use iced::{Event, Point};
 use iced_widget::ime_context;
 use iced_winit::android::{self as runtime, AndroidApp, Platform};
@@ -157,6 +158,10 @@ impl Platform for Android {
         if lock(&MENU).is_some() {
             java::on_main(|env, _| close_menu(env));
         }
+    }
+
+    fn show_pointer(&self, interaction: Interaction) {
+        java::on_main(move |env, activity| screen::show_pointer(env, activity, interaction));
     }
 
     /// Android 16 gives each press to the window too, before it tells the activity.
