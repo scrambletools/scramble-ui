@@ -36,6 +36,38 @@ sys.exit(ink < 100)
 PYTHON
 rm "$shots/desktop.pixels"
 
+. "$(dirname "$0")/hand.sh"
+read -r left up <<<"$("$adb" shell dumpsys window windows | tr -d '\r' | sed -n '/Window #.*ScrambleActivity/,/Window #/p' |
+    sed -n 's/.* frame=\[\([0-9]*\),\([0-9]*\)\].*/\1 \2/p' | head -1)"
+echo "the window is at $left $up"
+# shellcheck disable=SC2046
+point $(spot_of 'Keep a secret')
+shot desktop-pointer
+click 272
+hears 'mouse ButtonPressed\(Left\)'
+hears 'secrets good'
+# shellcheck disable=SC2046
+point $(spot_of 'Type here')
+click 272
+# Where the keyboard app takes seconds to start, Android gives a key to both.
+sleep 10
+chord 42 35
+chord 23
+hears 'typed ".*Hi"'
+chord 29 30
+chord 29 45
+hears 'typed ""'
+chord 42 29 44
+hears 'key Character\("z"\) .* None Modifiers\(SHIFT . CTRL\)'
+chord 1
+hears 'key Named\(Escape\)'
+click 273
+hears 'mouse ButtonPressed\(Right\)'
+hand "mouse 2 8 -1"
+hears 'mouse WheelScrolled . delta: Lines . x: -?0.0, y: -1.0'
+no_finger "a mouse"
+shot desktop-typed
+
 if "$adb" logcat -d | grep -E 'a call to Java|sample: failed|panicked'; then failed=1; fi
 if [ "$failed" = 0 ]; then echo "everything works"; fi
 exit "$failed"

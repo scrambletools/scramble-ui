@@ -193,6 +193,24 @@ fn pinch(
     })
 }
 
+/// ANDROID, iOS: whether a finger or a mouse's button goes down or up.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn press(event: &winit::event::WindowEvent) -> Option<bool> {
+    use winit::event::{ElementState, TouchPhase, WindowEvent};
+
+    match event {
+        WindowEvent::Touch(touch) => match touch.phase {
+            TouchPhase::Started => Some(true),
+            TouchPhase::Ended => Some(false),
+            _ => None,
+        },
+        WindowEvent::MouseInput { state, .. } => {
+            Some(*state == ElementState::Pressed)
+        }
+        _ => None,
+    }
+}
+
 /// Converts a winit window event into an iced event.
 pub fn window_event(
     event: winit::event::WindowEvent,
@@ -271,18 +289,13 @@ pub fn window_event(
         WindowEvent::KeyboardInput { is_synthetic, .. } if is_synthetic => None,
         WindowEvent::KeyboardInput { event, .. } => Some(Event::Keyboard({
             let key = {
-                #[cfg(not(any(
-                    target_arch = "wasm32",
-                    target_os = "android",
-                    target_os = "ios"
-                )))]
+                #[cfg(not(target_arch = "wasm32"))]
                 {
                     use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
                     event.key_without_modifiers()
                 }
 
-                // ANDROID, iOS: winit has no modifier supplement there either.
-                #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+                #[cfg(target_arch = "wasm32")]
                 {
                     // TODO: Fix inconsistent API on Wasm
                     event.logical_key.clone()
@@ -290,7 +303,7 @@ pub fn window_event(
             };
 
             let text = {
-                #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+                #[cfg(not(target_arch = "wasm32"))]
                 {
                     use crate::core::SmolStr;
                     use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
@@ -298,7 +311,7 @@ pub fn window_event(
                     event.text_with_all_modifiers().map(SmolStr::new)
                 }
 
-                #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+                #[cfg(target_arch = "wasm32")]
                 {
                     // TODO: Fix inconsistent API on Wasm
                     event.text
@@ -672,8 +685,8 @@ pub fn key(key: winit::keyboard::Key) -> keyboard::Key {
     use winit::keyboard::NamedKey;
 
     match key {
-        // ANDROID, iOS: winit reports every key with a character as that character, so Enter, Tab and Space, from a hardware keyboard on Android and any on iOS, arrive as "\n", "\t" and " "; other platforms name them.
-        #[cfg(any(target_os = "android", target_os = "ios"))]
+        // iOS: what the keyboard on the screen types comes as characters, also Enter, Tab and Space.
+        #[cfg(target_os = "ios")]
         winit::keyboard::Key::Character(c)
             if matches!(c.as_str(), "\n" | "\r" | "\t" | " ") =>
         {

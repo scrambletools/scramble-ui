@@ -9,25 +9,37 @@ diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
  mint = ["dpi/mint"]
  rwh_04 = [
      "dep:rwh_04",
-@@ -427,6 +428,7 @@
+@@ -427,25 +428,37 @@
      "NSOperation",
      "NSString",
      "NSProcessInfo",
 +    "NSRunLoop",
      "NSThread",
      "NSSet",
++    "NSValue",
  ]
-@@ -439,13 +441,17 @@
+ 
+ [target.'cfg(target_os = "ios")'.dependencies.objc2-ui-kit]
+ version = "0.2.2"
+ features = [
+     "UIApplication",
++    "UICommand",
+     "UIDevice",
      "UIEvent",
      "UIGeometry",
      "UIGestureRecognizer",
++    "UIHoverGestureRecognizer",
 +    "UIInterface",
++    "UIKey",
++    "UIKeyConstants",
      "UITextInput",
      "UITextInputTraits",
      "UIOrientation",
      "UIPanGestureRecognizer",
 +    "UIPasteboard",
      "UIPinchGestureRecognizer",
++    "UIPress",
++    "UIPressesEvent",
      "UIResponder",
      "UIRotationGestureRecognizer",
 +    "UIScene",
@@ -35,7 +47,7 @@ diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
      "UIScreen",
      "UIScreenMode",
      "UITapGestureRecognizer",
-@@ -454,6 +460,7 @@
+@@ -454,6 +467,7 @@
      "UIView",
      "UIViewController",
      "UIWindow",
@@ -43,7 +55,7 @@ diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
  ]
  
  [target.'cfg(target_os = "macos")'.dependencies.core-graphics]
-@@ -509,6 +516,7 @@
+@@ -509,6 +523,7 @@
      "NSRunLoop",
      "NSString",
      "NSThread",
@@ -172,6 +184,15 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/mod.rs b/src/platform/mod.rs
  pub mod startup_notify;
  #[cfg(any(wayland_platform, docsrs))]
  pub mod wayland;
+@@ -44,6 +50,8 @@
+ #[cfg(any(
+     windows_platform,
+     macos_platform,
++    android_platform,
++    ios_platform,
+     x11_platform,
+     wayland_platform,
+     orbital_platform,
 diff -ruN '--exclude=hand_cursors' a/src/platform/open_files.rs b/src/platform/open_files.rs
 --- a/src/platform/open_files.rs
 +++ b/src/platform/open_files.rs
@@ -211,10 +232,112 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/open_files.rs b/src/platform/o
 +        None => PENDING.lock().unwrap_or_else(|e| e.into_inner()).extend(paths),
 +    }
 +}
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/keycodes.rs b/src/platform_impl/android/keycodes.rs
+--- a/src/platform_impl/android/keycodes.rs
++++ b/src/platform_impl/android/keycodes.rs
+@@ -1,7 +1,11 @@
+-use android_activity::input::{KeyAction, KeyEvent, KeyMapChar, Keycode};
++use android_activity::input::{KeyAction, KeyEvent, KeyMapChar, Keycode, MetaState};
+ use android_activity::AndroidApp;
+ 
+-use crate::keyboard::{Key, KeyCode, KeyLocation, NamedKey, NativeKey, NativeKeyCode, PhysicalKey};
++use smol_str::SmolStr;
++
++use crate::keyboard::{
++    Key, KeyCode, KeyLocation, ModifiersState, NamedKey, NativeKey, NativeKeyCode, PhysicalKey,
++};
+ 
+ pub fn to_physical_key(keycode: Keycode) -> PhysicalKey {
+     PhysicalKey::Code(match keycode {
+@@ -184,7 +188,8 @@
+                 let combined_unicode = if let Some(accent) = combining_accent {
+                     match key_map.get_dead_char(*accent, unicode) {
+                         Ok(Some(key)) => Some(key),
+-                        Ok(None) => None,
++                        // PATCHED: a letter that takes no such accent is still typed.
++                        Ok(None) => Some(unicode),
+                         Err(err) => {
+                             tracing::warn!(
+                                 "KeyEvent: Failed to combine 'dead key' accent '{accent}' with \
+@@ -221,12 +226,74 @@
+     }
+ }
+ 
++// PATCHED: Android says with each key which modifiers are held.
++pub fn to_modifiers(meta: MetaState) -> ModifiersState {
++    let mut modifiers = ModifiersState::empty();
++    modifiers.set(ModifiersState::SHIFT, meta.shift_on());
++    modifiers.set(ModifiersState::CONTROL, meta.ctrl_on());
++    modifiers.set(ModifiersState::ALT, meta.alt_on());
++    modifiers.set(ModifiersState::SUPER, meta.meta_on());
++    modifiers
++}
++
++// PATCHED: the key as the modifiers make it, the key alone, and what it types.
++pub fn to_keys(
++    app: &AndroidApp,
++    key_event: &KeyEvent<'_>,
++    combining_accent: &mut Option<char>,
++) -> (Key, Key, Option<SmolStr>) {
++    let keycode = key_event.key_code();
++    let meta = key_event.meta_state();
++    let typed = character_map_and_combine_key(app, key_event, combining_accent);
++    if typed.is_none() && !meta.num_lock_on() {
++        if let Some(named) = without_num_lock(keycode) {
++            return (Key::Named(named), Key::Named(named), None);
++        }
++    }
++    let logical = to_logical(typed, keycode);
++    let text = match &logical {
++        Key::Named(_) if !meta.ctrl_on() && !meta.meta_on() => logical.to_text(),
++        _ if typed.is_some() => logical.to_text(),
++        _ => None,
++    }
++    .map(SmolStr::new);
++    let alone = app
++        .device_key_character_map(key_event.device_id())
++        .and_then(|map| map.get(keycode, MetaState(0)))
++        .ok()
++        .map(|alone| match alone {
++            KeyMapChar::CombiningAccent(accent) => KeyMapChar::Unicode(accent),
++            alone => alone,
++        });
++    (logical, to_logical(alone, keycode), text)
++}
++
++fn without_num_lock(keycode: Keycode) -> Option<NamedKey> {
++    Some(match keycode {
++        Keycode::Numpad0 => NamedKey::Insert,
++        Keycode::Numpad1 => NamedKey::End,
++        Keycode::Numpad2 => NamedKey::ArrowDown,
++        Keycode::Numpad3 => NamedKey::PageDown,
++        Keycode::Numpad4 => NamedKey::ArrowLeft,
++        Keycode::Numpad6 => NamedKey::ArrowRight,
++        Keycode::Numpad7 => NamedKey::Home,
++        Keycode::Numpad8 => NamedKey::ArrowUp,
++        Keycode::Numpad9 => NamedKey::PageUp,
++        Keycode::NumpadDot => NamedKey::Delete,
++        _ => return None,
++    })
++}
++
+ pub fn to_logical(key_char: Option<KeyMapChar>, keycode: Keycode) -> Key {
+     use android_activity::input::Keycode::*;
+ 
+     let native = NativeKey::Android(keycode.into());
+ 
+     match key_char {
++        // PATCHED: these type a character too, but other systems know them by their names.
++        Some(KeyMapChar::Unicode('\n' | '\r')) => Key::Named(NamedKey::Enter),
++        Some(KeyMapChar::Unicode('\t')) => Key::Named(NamedKey::Tab),
++        Some(KeyMapChar::Unicode(' ')) => Key::Named(NamedKey::Space),
+         Some(KeyMapChar::Unicode(c)) => Key::Character(smol_str::SmolStr::from_iter([c])),
+         Some(KeyMapChar::CombiningAccent(c)) => Key::Dead(Some(c)),
+         None | Some(KeyMapChar::None) => match keycode {
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
 --- a/src/platform_impl/android/mod.rs
 +++ b/src/platform_impl/android/mod.rs
-@@ -3,7 +3,7 @@
+@@ -3,10 +3,10 @@
  use std::hash::Hash;
  use std::marker::PhantomData;
  use std::sync::atomic::{AtomicBool, Ordering};
@@ -222,8 +345,28 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
 +use std::sync::{mpsc, Arc, Mutex, PoisonError};
  use std::time::{Duration, Instant};
  
- use android_activity::input::{InputEvent, KeyAction, Keycode, MotionAction};
-@@ -34,6 +34,25 @@
+-use android_activity::input::{InputEvent, KeyAction, Keycode, MotionAction};
++use android_activity::input::{InputEvent, KeyAction, Keycode, MetaState, MotionAction};
+ use android_activity::{
+     AndroidApp, AndroidAppWaker, ConfigurationRef, InputStatus, MainEvent, Rect,
+ };
+@@ -18,6 +18,7 @@
+ use crate::error::EventLoopError;
+ use crate::event::{self, Force, InnerSizeWriter, StartCause};
+ use crate::event_loop::{self, ActiveEventLoop as RootAEL, ControlFlow, DeviceEvents};
++use crate::keyboard::{Key, ModifiersState};
+ use crate::platform::pump_events::PumpStatus;
+ use crate::platform_impl::Fullscreen;
+ use crate::window::{
+@@ -26,6 +27,7 @@
+ };
+ 
+ mod keycodes;
++mod pointer;
+ 
+ pub(crate) use crate::cursor::{
+     NoCustomCursor as PlatformCustomCursor, NoCustomCursor as PlatformCustomCursorSource,
+@@ -34,6 +36,25 @@
  
  static HAS_FOCUS: AtomicBool = AtomicBool::new(true);
  
@@ -249,7 +392,19 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
  /// Returns the minimum `Option<Duration>`, taking into account that `None`
  /// equates to an infinite timeout, not a zero timeout (so can't just use
  /// `Option::min`)
-@@ -140,6 +159,7 @@
+@@ -129,7 +150,10 @@
+ }
+ 
+ #[derive(Debug, Clone, Eq, PartialEq, Hash)]
+-pub struct KeyEventExtra {}
++pub struct KeyEventExtra {
++    pub(crate) text_with_all_modifiers: Option<smol_str::SmolStr>,
++    pub(crate) key_without_modifiers: Key,
++}
+ 
+ pub struct EventLoop<T: 'static> {
+     pub(crate) android_app: AndroidApp,
+@@ -140,9 +164,12 @@
      loop_running: bool,                        // Dispatched `NewEvents<Init>`
      running: bool,
      pending_redraw: bool,
@@ -257,7 +412,12 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
      cause: StartCause,
      ignore_volume_keys: bool,
      combining_accent: Option<char>,
-@@ -168,6 +188,7 @@
++    modifiers: ModifiersState,
++    pointer: pointer::Pointer,
+ }
+ 
+ #[derive(Debug, Clone, PartialEq)]
+@@ -168,6 +195,7 @@
               Android",
          );
          let redraw_flag = SharedFlag::new();
@@ -265,7 +425,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
  
          Ok(Self {
              android_app: android_app.clone(),
-@@ -189,6 +210,7 @@
+@@ -189,9 +217,12 @@
              loop_running: false,
              running: false,
              pending_redraw: false,
@@ -273,7 +433,12 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
              cause: StartCause::Init,
              ignore_volume_keys: attributes.ignore_volume_keys,
              combining_accent: None,
-@@ -203,7 +225,6 @@
++            modifiers: ModifiersState::empty(),
++            pointer: pointer::Pointer::default(),
+         })
+     }
+ 
+@@ -203,7 +234,6 @@
  
          let cause = self.cause;
          let mut pending_redraw = self.pending_redraw;
@@ -281,7 +446,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
  
          callback(event::Event::NewEvents(cause), self.window_target());
  
-@@ -216,8 +237,9 @@
+@@ -216,8 +246,9 @@
                  },
                  MainEvent::TerminateWindow { .. } => {
                      callback(event::Event::Suspended, self.window_target());
@@ -292,7 +457,15 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                  MainEvent::RedrawNeeded { .. } => pending_redraw = true,
                  MainEvent::ContentRectChanged { .. } => {
                      warn!("TODO: find a way to notify application of content rect change");
-@@ -266,12 +288,12 @@
+@@ -234,6 +265,7 @@
+                 },
+                 MainEvent::LostFocus => {
+                     HAS_FOCUS.store(false, Ordering::Relaxed);
++                    self.hold(MetaState(0), callback);
+                     callback(
+                         event::Event::WindowEvent {
+                             window_id: window::WindowId(WindowId),
+@@ -266,12 +298,12 @@
                      callback(event::Event::MemoryWarning, self.window_target());
                  },
                  MainEvent::Start => {
@@ -309,7 +482,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                  },
                  MainEvent::SaveState { .. } => {
                      // XXX: how to forward this state to applications?
-@@ -279,12 +301,11 @@
+@@ -279,12 +311,11 @@
                      warn!("TODO: forward saveState notification to application");
                  },
                  MainEvent::Pause => {
@@ -325,7 +498,18 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                  },
                  MainEvent::Destroy => {
                      // XXX: maybe exit mainloop to drop things before being
-@@ -330,14 +351,9 @@
+@@ -322,6 +353,10 @@
+             },
+         }
+ 
++        if let Some(event) = self.pointer.leave() {
++            self.tell(event, callback);
++        }
++
+         // Empty the user event buffer
+         {
+             while let Ok(event) = self.user_events_receiver.try_recv() {
+@@ -330,14 +365,9 @@
          }
  
          if self.running {
@@ -343,7 +527,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                  let event = event::Event::WindowEvent {
                      window_id: window::WindowId(WindowId),
                      event: event::WindowEvent::Resized(size),
-@@ -346,8 +362,9 @@
+@@ -346,8 +376,9 @@
              }
  
              pending_redraw |= self.redraw_flag.get_and_reset();
@@ -355,21 +539,102 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                  let event = event::Event::WindowEvent {
                      window_id: window::WindowId(WindowId),
                      event: event::WindowEvent::RedrawRequested,
-@@ -384,6 +401,13 @@
+@@ -362,6 +393,24 @@
+         self.pending_redraw = pending_redraw;
+     }
+ 
++    fn tell<F>(&self, event: event::WindowEvent, callback: &mut F)
++    where
++        F: FnMut(event::Event<T>, &RootAEL),
++    {
++        let window_id = window::WindowId(WindowId);
++        callback(event::Event::WindowEvent { window_id, event }, self.window_target());
++    }
++
++    fn hold<F>(&mut self, meta: MetaState, callback: &mut F)
++    where
++        F: FnMut(event::Event<T>, &RootAEL),
++    {
++        let modifiers = keycodes::to_modifiers(meta);
++        if std::mem::replace(&mut self.modifiers, modifiers) != modifiers {
++            self.tell(event::WindowEvent::ModifiersChanged(modifiers.into()), callback);
++        }
++    }
++
+     fn handle_input_event<F>(
+         &mut self,
+         android_app: &AndroidApp,
+@@ -373,6 +422,15 @@
+     {
+         let mut input_status = InputStatus::Handled;
+         match event {
++            InputEvent::MotionEvent(motion_event) if pointer::is_pointer(motion_event) => {
++                for event in self.pointer.follow(motion_event) {
++                    self.tell(event, callback);
++                }
++                // The window's view shows the pointer's shape, and a screen reader says what is under it.
++                if pointer::is_hover(motion_event) {
++                    input_status = InputStatus::Unhandled;
++                }
++            },
+             InputEvent::MotionEvent(motion_event) => {
+                 let window_id = window::WindowId(WindowId);
+                 let device_id = event::DeviceId(DeviceId(motion_event.device_id()));
+@@ -384,9 +442,14 @@
                      MotionAction::Up | MotionAction::PointerUp => Some(event::TouchPhase::Ended),
                      MotionAction::Move => Some(event::TouchPhase::Moved),
                      MotionAction::Cancel => Some(event::TouchPhase::Cancelled),
+-                    _ => {
+-                        None // TODO mouse events
 +                    // A finger exploring for a screen reader, which the window's view answers.
 +                    MotionAction::HoverEnter
 +                    | MotionAction::HoverMove
 +                    | MotionAction::HoverExit => {
 +                        input_status = InputStatus::Unhandled;
 +                        None
-+                    },
-                     _ => {
-                         None // TODO mouse events
                      },
-@@ -549,7 +573,7 @@
++                    _ => None,
+                 };
+                 if let Some(phase) = phase {
+                     let pointers: Box<dyn Iterator<Item = android_activity::input::Pointer<'_>>> =
+@@ -440,18 +503,10 @@
+                             _ => event::ElementState::Released,
+                         };
+ 
+-                        let key_char = keycodes::character_map_and_combine_key(
+-                            android_app,
+-                            key,
+-                            &mut self.combining_accent,
+-                        );
+-
+-                        let logical_key = keycodes::to_logical(key_char, keycode);
+-                        let text = if state == event::ElementState::Pressed {
+-                            logical_key.to_text().map(smol_str::SmolStr::new)
+-                        } else {
+-                            None
+-                        };
++                        self.hold(key.meta_state(), callback);
++                        let (logical_key, key_without_modifiers, text) =
++                            keycodes::to_keys(android_app, key, &mut self.combining_accent);
++                        let text = text.filter(|_| state == event::ElementState::Pressed);
+ 
+                         let event = event::Event::WindowEvent {
+                             window_id: window::WindowId(WindowId),
+@@ -463,8 +518,11 @@
+                                     logical_key,
+                                     location: keycodes::to_location(keycode),
+                                     repeat: key.repeat_count() > 0,
+-                                    text,
+-                                    platform_specific: KeyEventExtra {},
++                                    text: text.clone(),
++                                    platform_specific: KeyEventExtra {
++                                        text_with_all_modifiers: text,
++                                        key_without_modifiers,
++                                    },
+                                 },
+                                 is_synthetic: false,
+                             },
+@@ -549,7 +607,7 @@
          self.pending_redraw |= self.redraw_flag.get_and_reset();
  
          timeout =
@@ -378,7 +643,15 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                  // If we already have work to do then we don't want to block on the next poll
                  Some(Duration::ZERO)
              } else {
-@@ -577,10 +601,10 @@
+@@ -563,6 +621,7 @@
+ 
+                 min_timeout(control_flow_timeout, timeout)
+             };
++        timeout = min_timeout(timeout, self.pointer.wait());
+ 
+         let app = self.android_app.clone(); // Don't borrow self as part of poll expression
+         app.poll_events(timeout, |poll_event| {
+@@ -577,10 +636,10 @@
                      //
                      // For now, user_events and redraw_requests are the only reasons to expect
                      // a wake up here so we can ignore the wake up if there are no events/requests.
@@ -392,7 +665,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                      {
                          return;
                      }
-@@ -610,6 +634,10 @@
+@@ -610,6 +669,10 @@
          });
      }
  
@@ -403,7 +676,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
      pub fn window_target(&self) -> &event_loop::ActiveEventLoop {
          &self.window_target
      }
-@@ -1082,7 +1110,9 @@
+@@ -1082,7 +1145,9 @@
  
      pub fn size(&self) -> PhysicalSize<u32> {
          if let Some(native_window) = self.app.native_window() {
@@ -414,6 +687,230 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
          } else {
              PhysicalSize::new(0, 0)
          }
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/pointer.rs b/src/platform_impl/android/pointer.rs
+--- a/src/platform_impl/android/pointer.rs
++++ b/src/platform_impl/android/pointer.rs
+@@ -0,0 +1,220 @@
++//! PATCHED: a mouse and a touchpad. Android shows a touchpad's gestures as fingers on the screen.
++
++use std::time::{Duration, Instant};
++
++use android_activity::input::{Axis, MotionAction, MotionEvent, Pointer as Spot, Source, ToolType};
++
++use crate::dpi::PhysicalPosition;
++use crate::event::{
++    DeviceId, ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent,
++};
++
++const PRIMARY: u32 = 1;
++const BUTTONS: [(u32, MouseButton); 3] =
++    [(PRIMARY, MouseButton::Left), (2, MouseButton::Right), (4, MouseButton::Middle)];
++/// A press ends the hovering too, just before it comes.
++const PRESS_FOLLOWS: Duration = Duration::from_millis(50);
++
++pub fn is_pointer(event: &MotionEvent<'_>) -> bool {
++    let mouse = u32::from(Source::Mouse);
++    u32::from(event.source()) & mouse == mouse
++}
++
++pub fn is_hover(event: &MotionEvent<'_>) -> bool {
++    matches!(
++        event.action(),
++        MotionAction::HoverEnter | MotionAction::HoverMove | MotionAction::HoverExit
++    )
++}
++
++#[derive(Default)]
++pub struct Pointer {
++    inside: bool,
++    leaves: Option<Instant>,
++    buttons: u32,
++    gesture: Option<Gesture>,
++}
++
++#[derive(Clone, Copy)]
++struct Gesture {
++    fingers: Fingers,
++    moved: bool,
++}
++
++#[derive(Clone, Copy, PartialEq)]
++struct Fingers {
++    count: usize,
++    middle: PhysicalPosition<f64>,
++    /// From the first finger to the second.
++    across: (f64, f64),
++}
++
++impl Fingers {
++    fn of(spots: &[PhysicalPosition<f64>]) -> Self {
++        let count = spots.len().max(1) as f64;
++        let (x, y) = spots.iter().fold((0.0, 0.0), |(x, y), spot| (x + spot.x, y + spot.y));
++        let across = match spots {
++            [one, two] => (two.x - one.x, two.y - one.y),
++            _ => (0.0, 0.0),
++        };
++        Self { count: spots.len(), middle: PhysicalPosition::new(x / count, y / count), across }
++    }
++}
++
++impl Pointer {
++    pub fn wait(&self) -> Option<Duration> {
++        self.leaves.map(|at| at.saturating_duration_since(Instant::now()))
++    }
++
++    pub fn leave(&mut self) -> Option<WindowEvent> {
++        if self.leaves.map_or(true, |at| Instant::now() < at) {
++            return None;
++        }
++        self.leaves = None;
++        self.inside = false;
++        Some(WindowEvent::CursorLeft { device_id: DeviceId::dummy() })
++    }
++
++    pub fn follow(&mut self, event: &MotionEvent<'_>) -> Vec<WindowEvent> {
++        let device_id = DeviceId(super::DeviceId(event.device_id()));
++        let action = event.action();
++        let place = |spot: &Spot<'_>| PhysicalPosition::new(spot.x() as f64, spot.y() as f64);
++        let first = event.pointer_at_index(0);
++        let buttons = event.button_state().0;
++        let mut told = Vec::new();
++
++        self.leaves = None;
++        match action {
++            MotionAction::HoverExit => self.leaves = Some(Instant::now() + PRESS_FOLLOWS),
++            MotionAction::Down if first.tool_type() == ToolType::Finger && buttons == 0 => {
++                self.point(device_id, place(&first), &mut told);
++                self.gesture =
++                    Some(Gesture { fingers: Fingers::of(&[place(&first)]), moved: false });
++            },
++            MotionAction::PointerDown
++            | MotionAction::PointerUp
++            | MotionAction::Move
++            | MotionAction::Up
++            | MotionAction::Cancel
++                if self.gesture.is_some() =>
++            {
++                let gone = (action == MotionAction::PointerUp).then(|| event.pointer_index());
++                let spots: Vec<_> = event
++                    .pointers()
++                    .filter(|spot| Some(spot.pointer_index()) != gone)
++                    .map(|spot| place(&spot))
++                    .collect();
++                self.gesture(device_id, action, Fingers::of(&spots), &mut told);
++            },
++            MotionAction::Scroll => {
++                self.point(device_id, place(&first), &mut told);
++                let (x, y) = (first.axis_value(Axis::Hscroll), first.axis_value(Axis::Vscroll));
++                told.push(WindowEvent::MouseWheel {
++                    device_id,
++                    delta: MouseScrollDelta::LineDelta(-x, y),
++                    phase: TouchPhase::Moved,
++                });
++            },
++            MotionAction::Up | MotionAction::Cancel => {
++                self.point(device_id, place(&first), &mut told);
++                self.press(device_id, 0, &mut told);
++            },
++            _ => {
++                self.point(device_id, place(&first), &mut told);
++                let pressed = match action {
++                    MotionAction::Down if buttons == 0 => PRIMARY,
++                    MotionAction::Move if buttons == 0 => self.buttons,
++                    _ => buttons,
++                };
++                self.press(device_id, pressed, &mut told);
++            },
++        }
++        told
++    }
++
++    fn point(
++        &mut self,
++        device_id: DeviceId,
++        position: PhysicalPosition<f64>,
++        told: &mut Vec<WindowEvent>,
++    ) {
++        if !std::mem::replace(&mut self.inside, true) {
++            told.push(WindowEvent::CursorEntered { device_id });
++        }
++        told.push(WindowEvent::CursorMoved { device_id, position });
++    }
++
++    fn press(&mut self, device_id: DeviceId, buttons: u32, told: &mut Vec<WindowEvent>) {
++        let changed = std::mem::replace(&mut self.buttons, buttons) ^ buttons;
++        for (bit, button) in BUTTONS {
++            if changed & bit != 0 {
++                let state = if buttons & bit != 0 {
++                    ElementState::Pressed
++                } else {
++                    ElementState::Released
++                };
++                told.push(WindowEvent::MouseInput { device_id, state, button });
++            }
++        }
++    }
++
++    fn gesture(
++        &mut self,
++        device_id: DeviceId,
++        action: MotionAction,
++        now: Fingers,
++        told: &mut Vec<WindowEvent>,
++    ) {
++        let Some(before) = self.gesture else { return };
++        let fingers = before.fingers;
++        self.gesture = Some(Gesture { fingers: now, moved: before.moved || now.count > 1 });
++        match action {
++            MotionAction::Move if now.count == fingers.count && now != fingers => {
++                let phase = if before.moved { TouchPhase::Moved } else { TouchPhase::Started };
++                self.gesture = Some(Gesture { fingers: now, moved: true });
++                told.extend(moves(device_id, phase, fingers, now));
++            },
++            MotionAction::Up | MotionAction::Cancel => {
++                self.gesture = None;
++                if before.moved {
++                    told.push(WindowEvent::MouseWheel {
++                        device_id,
++                        delta: MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, 0.0)),
++                        phase: TouchPhase::Ended,
++                    });
++                } else if action == MotionAction::Up {
++                    self.press(device_id, PRIMARY, told);
++                    self.press(device_id, 0, told);
++                }
++            },
++            _ => {},
++        }
++    }
++}
++
++fn moves(
++    device_id: DeviceId,
++    phase: TouchPhase,
++    before: Fingers,
++    now: Fingers,
++) -> impl Iterator<Item = WindowEvent> {
++    let (x, y) = (now.middle.x - before.middle.x, now.middle.y - before.middle.y);
++    // Three fingers or more are for the system.
++    let wheel = (now.count < 3 && (x, y) != (0.0, 0.0)).then(|| WindowEvent::MouseWheel {
++        device_id,
++        delta: MouseScrollDelta::PixelDelta(PhysicalPosition::new(x, y)),
++        phase,
++    });
++    let length = |(x, y): (f64, f64)| x.hypot(y);
++    let spread = length(now.across) / length(before.across);
++    let pinch = (spread.is_finite() && spread > 0.0 && spread != 1.0)
++        .then(|| WindowEvent::PinchGesture { device_id, delta: spread - 1.0, phase });
++    let way = |(x, y): (f64, f64)| y.atan2(x).to_degrees();
++    let turned = (way(now.across) - way(before.across) + 540.0).rem_euclid(360.0) - 180.0;
++    let turn = (turned != 0.0).then(|| WindowEvent::RotationGesture {
++        device_id,
++        delta: -turned as f32,
++        phase,
++    });
++    [wheel, pinch, turn].into_iter().flatten()
++}
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/app_state.rs b/src/platform_impl/ios/app_state.rs
 --- a/src/platform_impl/ios/app_state.rs
 +++ b/src/platform_impl/ios/app_state.rs
@@ -459,7 +956,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/event_loop.rs b/src/p
  use super::app_state::{send_occluded_event_for_all_windows, AppState, EventWrapper};
  use super::notification_center::create_observer;
 -use super::{app_state, monitor, MonitorHandle};
-+use super::{app_state, monitor, scene, window, MonitorHandle};
++use super::{app_state, keys, monitor, scene, window, MonitorHandle};
  
  #[derive(Debug)]
  pub struct ActiveEventLoop {
@@ -499,7 +996,15 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/event_loop.rs b/src/p
          let _did_become_active_observer = create_observer(
              &center,
              // `applicationDidBecomeActive:`
-@@ -261,6 +275,7 @@
+@@ -199,6 +213,7 @@
+             // `applicationWillResignActive:`
+             unsafe { UIApplicationWillResignActiveNotification },
+             move |_| {
++                keys::release_all(&UIApplication::sharedApplication(mtm));
+                 app_state::handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::Suspended));
+             },
+         );
+@@ -261,6 +276,7 @@
              receiver,
              window_target: RootActiveEventLoop { p: ActiveEventLoop { mtm }, _marker: PhantomData },
              _did_finish_launching_observer,
@@ -645,20 +1150,628 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/frame_clock.rs b/src/
 +        let _: () = unsafe { msg_send![&self.link, invalidate] };
 +    }
 +}
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/keys.rs b/src/platform_impl/ios/keys.rs
+--- a/src/platform_impl/ios/keys.rs
++++ b/src/platform_impl/ios/keys.rs
+@@ -0,0 +1,374 @@
++//! PATCHED: the keys of an iPad's keyboard. Command is told as Ctrl, as iced has it on iOS, and Control as the key of the system.
++
++use std::cell::{Cell, RefCell};
++
++use objc2::{sel, DeclaredClass};
++use objc2_foundation::{MainThreadMarker, NSObjectProtocol, NSProcessInfo, NSSet};
++use objc2_ui_kit::{UIApplication, UIKeyModifierFlags, UIPress};
++use smol_str::SmolStr;
++
++use super::app_state::{self, EventWrapper};
++use super::view::WinitView;
++use super::window::WinitUIWindow;
++use crate::event::{ElementState, Event, KeyEvent, WindowEvent};
++use crate::keyboard::{
++    Key, KeyCode, KeyLocation, ModifiersState, NamedKey, NativeKey, NativeKeyCode, PhysicalKey,
++};
++use crate::platform_impl::platform::DEVICE_ID;
++use crate::platform_impl::KeyEventExtra;
++use crate::window::WindowId as RootWindowId;
++
++const REPEATS_AFTER: f64 = 0.4;
++const REPEATS_EACH: f64 = 0.04;
++
++#[derive(Default)]
++pub(super) struct Keys {
++    modifiers: Cell<ModifiersState>,
++    held: RefCell<Vec<Held>>,
++    repeats: Cell<Option<isize>>,
++    /// When UIKit last did a shortcut of its own, in seconds since the start of the system.
++    shortcut: Cell<f64>,
++}
++
++#[derive(Clone)]
++struct Held {
++    usage: isize,
++    event: KeyEvent,
++    /// Instead of those that are held.
++    modifiers: Option<ModifiersState>,
++}
++
++impl WinitView {
++    /// Whether the app was told of them all, so that UIKit must not type them too.
++    pub(super) fn press_keys(&self, presses: &NSSet<UIPress>, pressed: bool) -> bool {
++        presses.iter().fold(true, |told, press| self.press_key(press, pressed) && told)
++    }
++
++    fn press_key(&self, press: &UIPress, pressed: bool) -> bool {
++        let Some(key) = (unsafe { press.key(MainThreadMarker::from(self)) }) else { return false };
++        let usage = unsafe { key.keyCode() }.0 as isize;
++        let code = key_code(usage);
++        let named = code.and_then(named);
++        let mut modifiers = to_modifiers(unsafe { key.modifierFlags() });
++        if let Some(modifier) = named.and_then(modifier) {
++            modifiers.set(modifier, pressed);
++        }
++        self.hold(modifiers);
++        if !pressed {
++            return self.release_key(usage);
++        }
++
++        let command = modifiers.intersects(ModifiersState::CONTROL | ModifiersState::SUPER);
++        let typing = unsafe { self.isFirstResponder() };
++        if typing && !command && named.map_or(true, |named| named == NamedKey::Space) {
++            return false;
++        }
++        if edits(code) && unsafe { press.timestamp() } <= self.ivars().keys.shortcut.get() {
++            return true;
++        }
++
++        let character = |characters: String| match characters.as_str() {
++            "" => Key::Unidentified(NativeKey::Unidentified),
++            characters if characters.starts_with("UIKeyInput") => {
++                Key::Unidentified(NativeKey::Unidentified)
++            },
++            characters => Key::Character(characters.into()),
++        };
++        let (logical, alone) = match named {
++            Some(named) => (Key::Named(named), Key::Named(named)),
++            None => unsafe {
++                (
++                    character(key.characters().to_string()),
++                    character(key.charactersIgnoringModifiers().to_string().to_lowercase()),
++                )
++            },
++        };
++        let text = logical.to_text().filter(|_| !command).map(SmolStr::new);
++        let mut held = Held {
++            usage,
++            event: KeyEvent {
++                physical_key: code
++                    .map_or(PhysicalKey::Unidentified(NativeKeyCode::Unidentified), |code| {
++                        PhysicalKey::Code(code)
++                    }),
++                logical_key: logical,
++                text: text.clone(),
++                location: location(code),
++                state: ElementState::Pressed,
++                repeat: false,
++                platform_specific: KeyEventExtra {
++                    text_with_all_modifiers: text,
++                    key_without_modifiers: alone,
++                },
++            },
++            modifiers: None,
++        };
++        if let Some((named, modifiers)) =
++            named.filter(|_| typing).and_then(|named| in_a_field(named, modifiers))
++        {
++            held.event.logical_key = Key::Named(named);
++            held.event.platform_specific.key_without_modifiers = Key::Named(named);
++            held.modifiers = Some(modifiers);
++        }
++
++        self.ivars().keys.held.borrow_mut().push(held.clone());
++        self.tell_key(held);
++        if named.and_then(modifier).is_none() && named != Some(NamedKey::CapsLock) {
++            self.stop_repeating();
++            self.ivars().keys.repeats.set(Some(usage));
++            self.repeat_after(REPEATS_AFTER);
++        }
++        true
++    }
++
++    fn release_key(&self, usage: isize) -> bool {
++        let keys = &self.ivars().keys;
++        if keys.repeats.get() == Some(usage) {
++            self.stop_repeating();
++        }
++        let held = {
++            let mut held = keys.held.borrow_mut();
++            held.iter().position(|held| held.usage == usage).map(|at| held.remove(at))
++        };
++        let Some(mut held) = held else { return false };
++        held.event.state = ElementState::Released;
++        held.event.text = None;
++        held.event.platform_specific.text_with_all_modifiers = None;
++        self.tell_key(held);
++        true
++    }
++
++    /// Nothing says later that a key was released while another app had the keyboard.
++    pub(super) fn release_keys(&self) {
++        let usages: Vec<_> =
++            self.ivars().keys.held.borrow().iter().map(|held| held.usage).collect();
++        for usage in usages {
++            self.release_key(usage);
++        }
++        self.hold(ModifiersState::empty());
++    }
++
++    pub(super) fn hold(&self, modifiers: ModifiersState) {
++        if self.ivars().keys.modifiers.replace(modifiers) != modifiers {
++            self.tell([WindowEvent::ModifiersChanged(modifiers.into())]);
++        }
++    }
++
++    pub(super) fn repeat_held_key(&self) {
++        let keys = &self.ivars().keys;
++        let held = {
++            let held = keys.held.borrow();
++            held.iter().find(|held| Some(held.usage) == keys.repeats.get()).cloned()
++        };
++        if let Some(mut held) = held {
++            held.event.repeat = true;
++            self.repeat_after(REPEATS_EACH);
++            self.tell_key(held);
++        }
++    }
++
++    fn repeat_after(&self, seconds: f64) {
++        self.call_after(sel!(repeatKey), seconds);
++    }
++
++    fn stop_repeating(&self) {
++        self.ivars().keys.repeats.set(None);
++        self.call_off(sel!(repeatKey));
++    }
++
++    fn tell_key(&self, held: Held) {
++        let key =
++            WindowEvent::KeyboardInput { device_id: DEVICE_ID, event: held.event, is_synthetic: false };
++        let now = self.ivars().keys.modifiers.get();
++        match held.modifiers {
++            Some(instead) if instead != now => self.tell([
++                WindowEvent::ModifiersChanged(instead.into()),
++                key,
++                WindowEvent::ModifiersChanged(now.into()),
++            ]),
++            _ => self.tell([key]),
++        }
++    }
++
++    /// One of Cut, Copy, Paste and Select all, from a menu or from the keyboard.
++    pub(super) fn press_shortcut(&self, letter: &str, code: KeyCode) {
++        let keys = &self.ivars().keys;
++        let told = PhysicalKey::Code(code);
++        if keys.held.borrow().iter().any(|held| held.event.physical_key == told) {
++            return;
++        }
++        keys.shortcut.set(unsafe { NSProcessInfo::processInfo().systemUptime() });
++        for state in [ElementState::Pressed, ElementState::Released] {
++            self.tell_key(Held {
++                usage: 0,
++                event: KeyEvent {
++                    state,
++                    logical_key: Key::Character(letter.into()),
++                    physical_key: told,
++                    platform_specific: KeyEventExtra {
++                        text_with_all_modifiers: None,
++                        key_without_modifiers: Key::Character(letter.into()),
++                    },
++                    repeat: false,
++                    location: KeyLocation::Standard,
++                    text: None,
++                },
++                modifiers: Some(ModifiersState::CONTROL),
++            });
++        }
++    }
++
++    pub(super) fn tell(&self, events: impl IntoIterator<Item = WindowEvent>) {
++        let Some(window) = self.window() else { return };
++        let window_id = RootWindowId(window.id());
++        app_state::handle_nonuser_events(
++            MainThreadMarker::from(self),
++            events
++                .into_iter()
++                .map(|event| EventWrapper::StaticEvent(Event::WindowEvent { window_id, event })),
++        );
++    }
++}
++
++pub(super) fn release_all(application: &UIApplication) {
++    #[allow(deprecated)]
++    for window in application.windows().iter() {
++        let view = window
++            .is_kind_of::<WinitUIWindow>()
++            .then(|| window.rootViewController())
++            .flatten()
++            .and_then(|root| root.view());
++        if let Some(view) = view.filter(|view| view.is_kind_of::<WinitView>()) {
++            let view: *const objc2_ui_kit::UIView = &*view;
++            // SAFETY: We just checked its class.
++            unsafe { &*view.cast::<WinitView>() }.release_keys();
++        }
++    }
++}
++
++pub(super) fn to_modifiers(flags: UIKeyModifierFlags) -> ModifiersState {
++    let mut modifiers = ModifiersState::empty();
++    for (flag, modifier) in [
++        (UIKeyModifierFlags::UIKeyModifierShift, ModifiersState::SHIFT),
++        (UIKeyModifierFlags::UIKeyModifierCommand, ModifiersState::CONTROL),
++        (UIKeyModifierFlags::UIKeyModifierAlternate, ModifiersState::ALT),
++        (UIKeyModifierFlags::UIKeyModifierControl, ModifiersState::SUPER),
++    ] {
++        modifiers.set(modifier, flags.contains(flag));
++    }
++    modifiers
++}
++
++fn modifier(named: NamedKey) -> Option<ModifiersState> {
++    Some(match named {
++        NamedKey::Shift => ModifiersState::SHIFT,
++        NamedKey::Control => ModifiersState::CONTROL,
++        NamedKey::Alt => ModifiersState::ALT,
++        NamedKey::Super => ModifiersState::SUPER,
++        _ => return None,
++    })
++}
++
++/// UIKit has shortcuts of its own for these in a text field.
++fn edits(code: Option<KeyCode>) -> bool {
++    matches!(code, Some(KeyCode::KeyA | KeyCode::KeyC | KeyCode::KeyV | KeyCode::KeyX))
++}
++
++/// An iPad goes by words with Option and to the ends with Command, where iced has Ctrl, Home and End.
++fn in_a_field(named: NamedKey, modifiers: ModifiersState) -> Option<(NamedKey, ModifiersState)> {
++    use NamedKey::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Backspace, Delete, End, Home};
++
++    let ends = modifiers.contains(ModifiersState::CONTROL);
++    let words = modifiers.contains(ModifiersState::ALT);
++    let rest = modifiers - ModifiersState::CONTROL - ModifiersState::ALT;
++    Some(match named {
++        ArrowLeft if ends => (Home, rest),
++        ArrowRight if ends => (End, rest),
++        ArrowUp if ends => (Home, rest | ModifiersState::CONTROL),
++        ArrowDown if ends => (End, rest | ModifiersState::CONTROL),
++        ArrowLeft | ArrowRight | Backspace | Delete if words => {
++            (named, rest | ModifiersState::CONTROL)
++        },
++        _ => return None,
++    })
++}
++
++fn location(code: Option<KeyCode>) -> KeyLocation {
++    use KeyCode::*;
++
++    match code {
++        Some(ShiftLeft | ControlLeft | AltLeft | SuperLeft) => KeyLocation::Left,
++        Some(ShiftRight | ControlRight | AltRight | SuperRight) => KeyLocation::Right,
++        Some(
++            Numpad0 | Numpad1 | Numpad2 | Numpad3 | Numpad4 | Numpad5 | Numpad6 | Numpad7
++            | Numpad8 | Numpad9 | NumpadAdd | NumpadComma | NumpadDecimal | NumpadDivide
++            | NumpadEnter | NumpadEqual | NumpadMultiply | NumpadSubtract | NumLock,
++        ) => KeyLocation::Numpad,
++        _ => KeyLocation::Standard,
++    }
++}
++
++fn named(code: KeyCode) -> Option<NamedKey> {
++    Some(match code {
++        KeyCode::Enter | KeyCode::NumpadEnter => NamedKey::Enter,
++        KeyCode::Escape => NamedKey::Escape,
++        KeyCode::Backspace => NamedKey::Backspace,
++        KeyCode::Tab => NamedKey::Tab,
++        KeyCode::Space => NamedKey::Space,
++        KeyCode::CapsLock => NamedKey::CapsLock,
++        KeyCode::F1 => NamedKey::F1,
++        KeyCode::F2 => NamedKey::F2,
++        KeyCode::F3 => NamedKey::F3,
++        KeyCode::F4 => NamedKey::F4,
++        KeyCode::F5 => NamedKey::F5,
++        KeyCode::F6 => NamedKey::F6,
++        KeyCode::F7 => NamedKey::F7,
++        KeyCode::F8 => NamedKey::F8,
++        KeyCode::F9 => NamedKey::F9,
++        KeyCode::F10 => NamedKey::F10,
++        KeyCode::F11 => NamedKey::F11,
++        KeyCode::F12 => NamedKey::F12,
++        KeyCode::Insert => NamedKey::Insert,
++        KeyCode::Home => NamedKey::Home,
++        KeyCode::End => NamedKey::End,
++        KeyCode::PageUp => NamedKey::PageUp,
++        KeyCode::PageDown => NamedKey::PageDown,
++        KeyCode::Delete => NamedKey::Delete,
++        KeyCode::ArrowLeft => NamedKey::ArrowLeft,
++        KeyCode::ArrowRight => NamedKey::ArrowRight,
++        KeyCode::ArrowUp => NamedKey::ArrowUp,
++        KeyCode::ArrowDown => NamedKey::ArrowDown,
++        KeyCode::ContextMenu => NamedKey::ContextMenu,
++        KeyCode::ShiftLeft | KeyCode::ShiftRight => NamedKey::Shift,
++        KeyCode::AltLeft | KeyCode::AltRight => NamedKey::Alt,
++        KeyCode::SuperLeft | KeyCode::SuperRight => NamedKey::Control,
++        KeyCode::ControlLeft | KeyCode::ControlRight => NamedKey::Super,
++        _ => return None,
++    })
++}
++
++/// From the keyboard page of USB's usage tables.
++fn key_code(usage: isize) -> Option<KeyCode> {
++    use KeyCode::*;
++
++    const FROM_A: [KeyCode; 99] = [
++        KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM, KeyN, KeyO,
++        KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, KeyZ, Digit1, Digit2, Digit3,
++        Digit4, Digit5, Digit6, Digit7, Digit8, Digit9, Digit0, Enter, Escape, Backspace, Tab,
++        Space, Minus, Equal, BracketLeft, BracketRight, Backslash, Backslash, Semicolon, Quote,
++        Backquote, Comma, Period, Slash, CapsLock, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11,
++        F12, PrintScreen, ScrollLock, Pause, Insert, Home, PageUp, Delete, End, PageDown,
++        ArrowRight, ArrowLeft, ArrowDown, ArrowUp, NumLock, NumpadDivide, NumpadMultiply,
++        NumpadSubtract, NumpadAdd, NumpadEnter, Numpad1, Numpad2, Numpad3, Numpad4, Numpad5,
++        Numpad6, Numpad7, Numpad8, Numpad9, Numpad0, NumpadDecimal, IntlBackslash, ContextMenu,
++        Power,
++    ];
++    const FROM_CONTROL: [KeyCode; 8] = [
++        ControlLeft, ShiftLeft, AltLeft, SuperLeft, ControlRight, ShiftRight, AltRight, SuperRight,
++    ];
++
++    let at = |keys: &[KeyCode], first| {
++        usize::try_from(usage - first).ok().and_then(|at| keys.get(at)).copied()
++    };
++    at(&FROM_A, 0x04).or_else(|| at(&FROM_CONTROL, 0xE0))
++}
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/mod.rs b/src/platform_impl/ios/mod.rs
 --- a/src/platform_impl/ios/mod.rs
 +++ b/src/platform_impl/ios/mod.rs
-@@ -2,8 +2,10 @@
+@@ -2,8 +2,12 @@
  
  mod app_state;
  mod event_loop;
 +mod frame_clock;
++mod keys;
  mod monitor;
  mod notification_center;
++mod pointer;
 +mod scene;
  mod view;
  mod view_controller;
  mod window;
+@@ -40,7 +44,10 @@
+ pub(crate) const DEVICE_ID: RootDeviceId = RootDeviceId(DeviceId);
+ 
+ #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+-pub struct KeyEventExtra {}
++pub struct KeyEventExtra {
++    pub(crate) text_with_all_modifiers: Option<smol_str::SmolStr>,
++    pub(crate) key_without_modifiers: crate::keyboard::Key,
++}
+ 
+ #[derive(Debug)]
+ pub enum OsError {}
+diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/pointer.rs b/src/platform_impl/ios/pointer.rs
+--- a/src/platform_impl/ios/pointer.rs
++++ b/src/platform_impl/ios/pointer.rs
+@@ -0,0 +1,212 @@
++//! PATCHED: an iPad's mouse and trackpad.
++
++use std::cell::Cell;
++
++use objc2::runtime::{AnyObject, ProtocolObject, Sel};
++use objc2::{class, msg_send, sel, DeclaredClass};
++use objc2_foundation::{CGPoint, MainThreadMarker, NSArray, NSNumber};
++use objc2_ui_kit::{
++    UIEvent, UIEventButtonMask, UIGestureRecognizer, UIGestureRecognizerState,
++    UIHoverGestureRecognizer, UIPanGestureRecognizer, UIPinchGestureRecognizer,
++    UIRotationGestureRecognizer, UIScrollTypeMask, UITouch, UITouchPhase, UITouchType,
++};
++
++use super::keys::to_modifiers;
++use super::view::WinitView;
++use crate::dpi::{LogicalPosition, PhysicalPosition};
++use crate::event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
++use crate::platform_impl::platform::DEVICE_ID;
++
++const BUTTONS: [(UIEventButtonMask, MouseButton); 3] = [
++    (UIEventButtonMask::Primary, MouseButton::Left),
++    (UIEventButtonMask::Secondary, MouseButton::Right),
++    (UIEventButtonMask(4), MouseButton::Middle),
++];
++/// A press can end the hovering too.
++const LEAVES_AFTER: f64 = 0.05;
++
++#[derive(Default)]
++pub(super) struct Pointer {
++    inside: Cell<bool>,
++    hovers: Cell<bool>,
++    buttons: Cell<u8>,
++}
++
++impl WinitView {
++    /// Fingers stay with the touches.
++    pub(super) fn follow_pointer(&self) {
++        let mtm = MainThreadMarker::from(self);
++        let add = |recognizer: &UIGestureRecognizer, touches: &NSArray<NSNumber>| unsafe {
++            recognizer.setAllowedTouchTypes(touches);
++            recognizer.setCancelsTouchesInView(false);
++            recognizer.setDelaysTouchesEnded(false);
++            recognizer.setDelegate(Some(ProtocolObject::from_ref(self)));
++            self.addGestureRecognizer(recognizer);
++        };
++        let pointer = NSArray::from_id_slice(&[NSNumber::new_isize(UITouchType::IndirectPointer.0)]);
++        let none = NSArray::new();
++        unsafe {
++            add(
++                &UIHoverGestureRecognizer::initWithTarget_action(
++                    mtm.alloc(),
++                    Some(self),
++                    Some(sel!(hoverOfPointer:)),
++                ),
++                &pointer,
++            );
++            let scroll = UIPanGestureRecognizer::initWithTarget_action(
++                mtm.alloc(),
++                Some(self),
++                Some(sel!(scrollOfPointer:)),
++            );
++            scroll.setAllowedScrollTypesMask(UIScrollTypeMask::All);
++            add(&scroll, &none);
++            add(
++                &UIPinchGestureRecognizer::initWithTarget_action(
++                    mtm.alloc(),
++                    Some(self),
++                    Some(sel!(pinchOfPointer:)),
++                ),
++                &none,
++            );
++            add(
++                &UIRotationGestureRecognizer::initWithTarget_action(
++                    mtm.alloc(),
++                    Some(self),
++                    Some(sel!(turnOfPointer:)),
++                ),
++                &none,
++            );
++        }
++    }
++
++    pub(super) fn hover(&self, recognizer: &UIHoverGestureRecognizer) {
++        let hovers = self.follow(recognizer) != TouchPhase::Ended;
++        if hovers {
++            self.point(unsafe { recognizer.locationInView(Some(self)) });
++        }
++        self.ivars().pointer.hovers.set(hovers);
++        self.leave_unless_used();
++    }
++
++    pub(super) fn click(&self, touch: &UITouch, event: Option<&UIEvent>) {
++        let pointer = &self.ivars().pointer;
++        self.point(touch.locationInView(None));
++        let held = match touch.phase() {
++            UITouchPhase::Ended | UITouchPhase::Cancelled => 0,
++            phase => match event.map_or(0, |event| unsafe { event.buttonMask() }.0 as u8) {
++                0 if phase == UITouchPhase::Began => UIEventButtonMask::Primary.0 as u8,
++                0 => pointer.buttons.get(),
++                held => held,
++            },
++        };
++        let changed = pointer.buttons.replace(held) ^ held;
++        self.tell(BUTTONS.iter().filter_map(|(bit, button)| {
++            let bit = bit.0 as u8;
++            (changed & bit != 0).then(|| WindowEvent::MouseInput {
++                device_id: DEVICE_ID,
++                state: if held & bit != 0 { ElementState::Pressed } else { ElementState::Released },
++                button: *button,
++            })
++        }));
++        self.leave_unless_used();
++    }
++
++    pub(super) fn scroll(&self, recognizer: &UIPanGestureRecognizer) {
++        let moved = recognizer.translationInView(Some(self));
++        let place = unsafe { recognizer.locationInView(Some(self)) };
++        // The place moves with the scrolling, though the pointer doesn't.
++        self.enter(CGPoint::new(place.x - moved.x, place.y - moved.y));
++        let phase = self.follow(recognizer);
++        recognizer.setTranslation_inView(CGPoint::new(0.0, 0.0), Some(self));
++        self.tell([WindowEvent::MouseWheel {
++            device_id: DEVICE_ID,
++            delta: MouseScrollDelta::PixelDelta(self.physical(moved)),
++            phase,
++        }]);
++        self.leave_unless_used();
++    }
++
++    pub(super) fn pinch(&self, recognizer: &UIPinchGestureRecognizer) {
++        self.enter(unsafe { recognizer.locationInView(Some(self)) });
++        let phase = self.follow(recognizer);
++        let delta = recognizer.scale() - 1.0;
++        unsafe { recognizer.setScale(1.0) };
++        self.tell([WindowEvent::PinchGesture { device_id: DEVICE_ID, delta, phase }]);
++        self.leave_unless_used();
++    }
++
++    pub(super) fn turn(&self, recognizer: &UIRotationGestureRecognizer) {
++        self.enter(unsafe { recognizer.locationInView(Some(self)) });
++        let phase = self.follow(recognizer);
++        let delta = -recognizer.rotation().to_degrees() as f32;
++        unsafe { recognizer.setRotation(0.0) };
++        self.tell([WindowEvent::RotationGesture { device_id: DEVICE_ID, delta, phase }]);
++        self.leave_unless_used();
++    }
++
++    fn follow(&self, recognizer: &UIGestureRecognizer) -> TouchPhase {
++        self.hold(to_modifiers(unsafe { recognizer.modifierFlags() }));
++        match recognizer.state() {
++            UIGestureRecognizerState::Began => TouchPhase::Started,
++            UIGestureRecognizerState::Changed => TouchPhase::Moved,
++            _ => TouchPhase::Ended,
++        }
++    }
++
++    /// Where the pointer is, unless that is known.
++    fn enter(&self, place: CGPoint) {
++        if !self.ivars().pointer.inside.get() {
++            self.point(place);
++        }
++    }
++
++    fn point(&self, place: CGPoint) {
++        self.call_off(sel!(leaveOfPointer));
++        if !self.ivars().pointer.inside.replace(true) {
++            self.tell([WindowEvent::CursorEntered { device_id: DEVICE_ID }]);
++        }
++        let position = self.physical(place);
++        self.tell([WindowEvent::CursorMoved { device_id: DEVICE_ID, position }]);
++    }
++
++    fn leave_unless_used(&self) {
++        let pointer = &self.ivars().pointer;
++        if !pointer.hovers.get() && pointer.buttons.get() == 0 {
++            self.call_off(sel!(leaveOfPointer));
++            self.call_after(sel!(leaveOfPointer), LEAVES_AFTER);
++        }
++    }
++
++    pub(super) fn leave(&self) {
++        if self.ivars().pointer.inside.replace(false) {
++            self.tell([WindowEvent::CursorLeft { device_id: DEVICE_ID }]);
++        }
++    }
++
++    fn physical(&self, place: CGPoint) -> PhysicalPosition<f64> {
++        LogicalPosition::new(place.x as f64, place.y as f64)
++            .to_physical(self.contentScaleFactor() as f64)
++    }
++
++    pub(super) fn call_after(&self, action: Sel, seconds: f64) {
++        let none: Option<&AnyObject> = None;
++        // SAFETY: each such method of the view takes nothing.
++        unsafe {
++            let _: () =
++                msg_send![self, performSelector: action, withObject: none, afterDelay: seconds];
++        }
++    }
++
++    pub(super) fn call_off(&self, action: Sel) {
++        let none: Option<&AnyObject> = None;
++        unsafe {
++            let _: () = msg_send![
++                class!(NSObject),
++                cancelPreviousPerformRequestsWithTarget: self,
++                selector: action,
++                object: none,
++            ];
++        }
++    }
++}
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
 --- a/src/platform_impl/ios/scene.rs
 +++ b/src/platform_impl/ios/scene.rs
@@ -738,7 +1851,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/scene.rs b/src/platfo
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
 --- a/src/platform_impl/ios/view.rs
 +++ b/src/platform_impl/ios/view.rs
-@@ -2,21 +2,23 @@
+@@ -2,18 +2,23 @@
  use std::cell::{Cell, RefCell};
  
  use objc2::rc::Retained;
@@ -748,10 +1861,12 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
  use objc2_foundation::{CGFloat, CGPoint, CGRect, MainThreadMarker, NSObject, NSSet, NSString};
  use objc2_ui_kit::{
      UICoordinateSpace, UIEvent, UIForceTouchCapability, UIGestureRecognizer,
-     UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyInput, UIPanGestureRecognizer,
+-    UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyInput, UIPanGestureRecognizer,
 -    UIPinchGestureRecognizer, UIResponder, UIRotationGestureRecognizer, UITapGestureRecognizer,
 -    UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitEnvironment, UIView,
-+    UIKeyboardType, UIPasteboard, UIPinchGestureRecognizer, UIResponder, UIReturnKeyType,
++    UIGestureRecognizerDelegate, UIGestureRecognizerState, UIHoverGestureRecognizer, UIKeyInput,
++    UIPanGestureRecognizer, UIKeyboardType, UIPasteboard, UIPinchGestureRecognizer, UIPress,
++    UIPressesEvent, UIResponder, UIReturnKeyType,
 +    UIRotationGestureRecognizer, UITapGestureRecognizer,
 +    UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitCollection,
 +    UITraitEnvironment, UIView,
@@ -759,20 +1874,20 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
  
  use super::app_state::{self, EventWrapper};
 -use super::window::WinitUIWindow;
++use super::keys::{to_modifiers, Keys};
++use super::pointer::Pointer;
 +use super::window::{theme, WinitUIWindow};
  use crate::dpi::PhysicalPosition;
  use crate::event::{ElementState, Event, Force, KeyEvent, Touch, TouchPhase, WindowEvent};
--use crate::keyboard::{Key, KeyCode, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey};
-+use crate::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey};
- use crate::platform_impl::platform::DEVICE_ID;
- use crate::platform_impl::KeyEventExtra;
- use crate::window::{WindowAttributes, WindowId as RootWindowId};
-@@ -31,6 +33,15 @@
+ use crate::keyboard::{Key, KeyCode, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey};
+@@ -31,6 +36,17 @@
      rotation_last_delta: Cell<CGFloat>,
      pinch_last_delta: Cell<CGFloat>,
      pan_last_delta: Cell<CGPoint>,
 +    keyboard: Cell<Keyboard>,
 +    has_selection: Cell<bool>,
++    pub(super) keys: Keys,
++    pub(super) pointer: Pointer,
 +}
 +
 +#[derive(Clone, Copy, PartialEq)]
@@ -783,7 +1898,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
  }
  
  declare_class!(
-@@ -62,6 +73,35 @@
+@@ -62,6 +78,35 @@
              let _: () = unsafe { msg_send![super(self), drawRect: rect] };
          }
  
@@ -819,7 +1934,90 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
          #[method(layoutSubviews)]
          fn layout_subviews(&self) {
              let mtm = MainThreadMarker::new().unwrap();
-@@ -321,6 +361,44 @@
+@@ -149,23 +194,74 @@
+         }
+ 
+         #[method(touchesBegan:withEvent:)]
+-        fn touches_began(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
+-            self.handle_touches(touches)
++        fn touches_began(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
++            self.handle_touches(touches, event)
+         }
+ 
+         #[method(touchesMoved:withEvent:)]
+-        fn touches_moved(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
+-            self.handle_touches(touches)
++        fn touches_moved(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
++            self.handle_touches(touches, event)
+         }
+ 
+         #[method(touchesEnded:withEvent:)]
+-        fn touches_ended(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
+-            self.handle_touches(touches)
++        fn touches_ended(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
++            self.handle_touches(touches, event)
+         }
+ 
+         #[method(touchesCancelled:withEvent:)]
+-        fn touches_cancelled(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
+-            self.handle_touches(touches)
++        fn touches_cancelled(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
++            self.handle_touches(touches, event)
++        }
++
++        #[method(pressesBegan:withEvent:)]
++        fn presses_began(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
++            if !self.press_keys(presses, true) {
++                let _: () = unsafe { msg_send![super(self), pressesBegan: presses, withEvent: event] };
++            }
++        }
++
++        #[method(pressesEnded:withEvent:)]
++        fn presses_ended(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
++            if !self.press_keys(presses, false) {
++                let _: () = unsafe { msg_send![super(self), pressesEnded: presses, withEvent: event] };
++            }
++        }
++
++        #[method(pressesCancelled:withEvent:)]
++        fn presses_cancelled(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
++            if !self.press_keys(presses, false) {
++                let _: () = unsafe { msg_send![super(self), pressesCancelled: presses, withEvent: event] };
++            }
++        }
++
++        #[method(repeatKey)]
++        fn repeat_key(&self) {
++            self.repeat_held_key();
++        }
++
++        #[method(hoverOfPointer:)]
++        fn hover_of_pointer(&self, recognizer: &UIHoverGestureRecognizer) {
++            self.hover(recognizer);
++        }
++
++        #[method(scrollOfPointer:)]
++        fn scroll_of_pointer(&self, recognizer: &UIPanGestureRecognizer) {
++            self.scroll(recognizer);
++        }
++
++        #[method(pinchOfPointer:)]
++        fn pinch_of_pointer(&self, recognizer: &UIPinchGestureRecognizer) {
++            self.pinch(recognizer);
++        }
++
++        #[method(turnOfPointer:)]
++        fn turn_of_pointer(&self, recognizer: &UIRotationGestureRecognizer) {
++            self.turn(recognizer);
++        }
++
++        #[method(leaveOfPointer)]
++        fn leave_of_pointer(&self) {
++            self.leave();
+         }
+ 
+         #[method(pinchGesture:)]
+@@ -321,6 +417,44 @@
          fn can_become_first_responder(&self) -> bool {
              true
          }
@@ -864,7 +2062,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
      }
  
      unsafe impl NSObjectProtocol for WinitView {}
-@@ -333,6 +411,30 @@
+@@ -333,6 +467,30 @@
      }
  
      unsafe impl UITextInputTraits for WinitView {
@@ -895,7 +2093,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
      }
  
      unsafe impl UIKeyInput for WinitView {
-@@ -368,6 +470,12 @@
+@@ -368,10 +526,19 @@
              rotation_last_delta: Cell::new(0.0),
              pinch_last_delta: Cell::new(0.0),
              pan_last_delta: Cell::new(CGPoint { x: 0.0, y: 0.0 }),
@@ -905,10 +2103,23 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
 +                secure: false,
 +            }),
 +            has_selection: Cell::new(false),
++            keys: Keys::default(),
++            pointer: Pointer::default(),
          });
          let this: Retained<Self> = unsafe { msg_send_id![super(this), initWithFrame: frame] };
  
-@@ -385,6 +493,20 @@
+         this.setMultipleTouchEnabled(true);
++        this.follow_pointer();
+ 
+         if let Some(scale_factor) = window_attributes.platform_specific.scale_factor {
+             this.setContentScaleFactor(scale_factor as _);
+@@ -380,11 +547,25 @@
+         this
+     }
+ 
+-    fn window(&self) -> Option<Retained<WinitUIWindow>> {
++    pub(super) fn window(&self) -> Option<Retained<WinitUIWindow>> {
+         // SAFETY: `WinitView`s are always installed in a `WinitUIWindow`
          (**self).window().map(|window| unsafe { Retained::cast(window) })
      }
  
@@ -929,54 +2140,122 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
      pub(crate) fn recognize_pinch_gesture(&self, should_recognize: bool) {
          let mtm = MainThreadMarker::from(self);
          if should_recognize {
-@@ -540,6 +662,34 @@
-         app_state::handle_nonuser_events(mtm, touch_events);
+@@ -474,13 +655,20 @@
+         }
      }
  
-+    fn press_shortcut(&self, letter: &str, code: KeyCode) {
-+        let window_id = RootWindowId(self.window().unwrap().id());
-+        let modifiers = |state: ModifiersState| WindowEvent::ModifiersChanged(state.into());
-+        let key = |state| WindowEvent::KeyboardInput {
-+            device_id: DEVICE_ID,
-+            event: KeyEvent {
-+                state,
-+                logical_key: Key::Character(letter.into()),
-+                physical_key: PhysicalKey::Code(code),
-+                platform_specific: KeyEventExtra {},
-+                repeat: false,
-+                location: KeyLocation::Standard,
-+                text: None,
-+            },
-+            is_synthetic: false,
-+        };
-+        app_state::handle_nonuser_events(
-+            MainThreadMarker::new().unwrap(),
-+            [
-+                modifiers(ModifiersState::CONTROL),
-+                key(ElementState::Pressed),
-+                key(ElementState::Released),
-+                modifiers(ModifiersState::empty()),
-+            ]
-+            .map(|event| EventWrapper::StaticEvent(Event::WindowEvent { window_id, event })),
-+        );
-+    }
-+
-     fn handle_insert_text(&self, text: &NSString) {
+-    fn handle_touches(&self, touches: &NSSet<UITouch>) {
++    fn handle_touches(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
          let window = self.window().unwrap();
-         let window_id = RootWindowId(window.id());
++        if let Some(event) = event {
++            self.hold(to_modifiers(unsafe { event.modifierFlags() }));
++        }
+         let mut touch_events = Vec::new();
+         let os_supports_force = app_state::os_capabilities().force_touch;
+         for touch in touches {
+             let logical_location = touch.locationInView(None);
+             let touch_type = touch.r#type();
++            if touch_type == UITouchType::IndirectPointer {
++                self.click(touch, event);
++                continue;
++            }
+             let force = if os_supports_force {
+                 let trait_collection = self.traitCollection();
+                 let touch_capability = trait_collection.forceTouchCapability();
+@@ -567,7 +755,13 @@
+                                 physical_key: PhysicalKey::Unidentified(
+                                     NativeKeyCode::Unidentified,
+                                 ),
+-                                platform_specific: KeyEventExtra {},
++                                platform_specific: KeyEventExtra {
++                                    text_with_all_modifiers: (state == ElementState::Pressed)
++                                        .then(|| text.clone()),
++                                    key_without_modifiers: Key::Character(
++                                        text.to_lowercase().into(),
++                                    ),
++                                },
+                             },
+                             is_synthetic: false,
+                             device_id: DEVICE_ID,
+@@ -593,7 +787,10 @@
+                             state,
+                             logical_key: Key::Named(NamedKey::Backspace),
+                             physical_key: PhysicalKey::Code(KeyCode::Backspace),
+-                            platform_specific: KeyEventExtra {},
++                            platform_specific: KeyEventExtra {
++                                text_with_all_modifiers: None,
++                                key_without_modifiers: Key::Named(NamedKey::Backspace),
++                            },
+                             repeat: false,
+                             location: KeyLocation::Standard,
+                             text: None,
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view_controller.rs b/src/platform_impl/ios/view_controller.rs
 --- a/src/platform_impl/ios/view_controller.rs
 +++ b/src/platform_impl/ios/view_controller.rs
-@@ -1,7 +1,7 @@
+@@ -1,14 +1,15 @@
  use std::cell::Cell;
  
  use objc2::rc::Retained;
 -use objc2::{declare_class, msg_send_id, mutability, ClassType, DeclaredClass};
+-use objc2_foundation::{MainThreadMarker, NSObject};
 +use objc2::{declare_class, msg_send, msg_send_id, mutability, ClassType, DeclaredClass};
- use objc2_foundation::{MainThreadMarker, NSObject};
++use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol, NSSet};
  use objc2_ui_kit::{
-     UIDevice, UIInterfaceOrientationMask, UIRectEdge, UIResponder, UIStatusBarStyle,
-@@ -42,7 +42,30 @@
+-    UIDevice, UIInterfaceOrientationMask, UIRectEdge, UIResponder, UIStatusBarStyle,
+-    UIUserInterfaceIdiom, UIView, UIViewController,
++    UIDevice, UIInterfaceOrientationMask, UIPress, UIPressesEvent, UIRectEdge, UIResponder,
++    UIStatusBarStyle, UIUserInterfaceIdiom, UIView, UIViewController,
+ };
+ 
+ use super::app_state::{self};
++use super::view::WinitView;
+ use crate::platform::ios::{ScreenEdge, StatusBarStyle, ValidOrientations};
+ use crate::window::WindowAttributes;
+ 
+@@ -35,6 +36,42 @@
+     }
+ 
+     unsafe impl WinitViewController {
++        #[method(viewDidAppear:)]
++        fn view_did_appear(&self, animated: bool) {
++            let _: () = unsafe { msg_send![super(self), viewDidAppear: animated] };
++            unsafe {
++                if self.view().is_some_and(|view| !view.isFirstResponder()) {
++                    self.becomeFirstResponder();
++                }
++            }
++        }
++
++        #[method(canBecomeFirstResponder)]
++        fn can_become_first_responder(&self) -> bool {
++            true
++        }
++
++        #[method(pressesBegan:withEvent:)]
++        fn presses_began(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
++            if !self.press_keys(presses, true) {
++                let _: () = unsafe { msg_send![super(self), pressesBegan: presses, withEvent: event] };
++            }
++        }
++
++        #[method(pressesEnded:withEvent:)]
++        fn presses_ended(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
++            if !self.press_keys(presses, false) {
++                let _: () = unsafe { msg_send![super(self), pressesEnded: presses, withEvent: event] };
++            }
++        }
++
++        #[method(pressesCancelled:withEvent:)]
++        fn presses_cancelled(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
++            if !self.press_keys(presses, false) {
++                let _: () = unsafe { msg_send![super(self), pressesCancelled: presses, withEvent: event] };
++            }
++        }
++
+         #[method(shouldAutorotate)]
+         fn should_autorotate(&self) -> bool {
+             true
+@@ -42,7 +79,30 @@
  
          #[method(prefersStatusBarHidden)]
          fn prefers_status_bar_hidden(&self) -> bool {
@@ -1007,6 +2286,28 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view_controller.rs b/
          }
  
          #[method(preferredStatusBarStyle)]
+@@ -70,6 +130,21 @@
+ );
+ 
+ impl WinitViewController {
++    /// What another view is shown over the app did not take is not the app's.
++    fn press_keys(&self, presses: &NSSet<UIPress>, pressed: bool) -> bool {
++        let Some(view) = self.view().filter(|view| view.is_kind_of::<WinitView>()) else {
++            return false;
++        };
++        let others =
++            unsafe { view.isFirstResponder() || self.presentedViewController().is_some() };
++        if pressed && others {
++            return false;
++        }
++        let view: *const UIView = &*view;
++        // SAFETY: We just checked its class.
++        unsafe { &*view.cast::<WinitView>() }.press_keys(presses, pressed)
++    }
++
+     pub(crate) fn set_prefers_status_bar_hidden(&self, val: bool) {
+         self.ivars().prefers_status_bar_hidden.set(val);
+         self.setNeedsStatusBarAppearanceUpdate();
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
 --- a/src/platform_impl/ios/window.rs
 +++ b/src/platform_impl/ios/window.rs
@@ -1096,7 +2397,17 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platf
              None => {
                  warn!("`Window::set_fullscreen(None)` ignored on iOS");
                  return;
-@@ -383,8 +376,8 @@
+@@ -377,14 +370,17 @@
+                 self.view.becomeFirstResponder();
+             }
+         } else {
++            // The view controller takes the keys of a keyboard, and brings up none.
+             unsafe {
+-                self.view.resignFirstResponder();
++                if self.view.isFirstResponder() && !self.view_controller.becomeFirstResponder() {
++                    self.view.resignFirstResponder();
++                }
+             }
          }
      }
  
@@ -1107,7 +2418,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platf
      }
  
      pub fn focus_window(&self) {
-@@ -452,8 +445,7 @@
+@@ -452,8 +448,7 @@
      }
  
      pub fn theme(&self) -> Option<Theme> {
@@ -1117,7 +2428,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platf
      }
  
      pub fn set_content_protected(&self, _protected: bool) {}
-@@ -522,12 +514,10 @@
+@@ -522,12 +517,10 @@
  
          let view = WinitView::new(mtm, &window_attributes, frame);
  
@@ -1131,7 +2442,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platf
          app_state::set_key_window(mtm, &window);
  
          // Like the Windows and macOS backends, we send a `ScaleFactorChanged` and `Resized`
-@@ -560,7 +550,8 @@
+@@ -560,7 +553,8 @@
              );
          }
  

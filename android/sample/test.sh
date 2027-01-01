@@ -6,6 +6,9 @@ apk=${1:?usage: test.sh APK SHOTS}
 shots=${2:?usage: test.sh APK SHOTS}
 image="system-images;android-${ANDROID_API:-35};google_apis;x86_64"
 device=pixel_7
+# Android 9's emulator can't be given a keyboard later.
+settings=()
+if [ "${ANDROID_API:-35}" = 28 ]; then settings=(hw.keyboard=yes); fi
 . "$(dirname "$0")/emulator.sh"
 # Android has an accent color from version 12.
 colored() { [ "${ANDROID_API:-35}" -lt 31 ] || hears 'look .*accent: Some'; }
@@ -82,16 +85,13 @@ two_fingers() {
     } | "$adb" shell su 0 sh
 }
 tap_on() {
-    local spot left top right bottom before=""
+    local spot before=""
     for _ in $(seq 15); do
-        "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
-        spot=$("$adb" shell cat /sdcard/window.xml | tr '>' '\n' | grep -iE "(text|content-desc)=\"$1" | head -1 |
-            sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p') || true
+        spot=$(spot_of "$1") || true
         # Android drops a tap while its window still moves in.
         if [ -n "$spot" ] && [ "$spot" = "$before" ]; then
-            read -r left top right bottom <<<"$spot"
-            set -- $(((left + right) / 2)) $(((top + bottom) / 2))
-            "$adb" shell input swipe "$1" "$2" "$1" "$2" 60
+            # shellcheck disable=SC2086
+            "$adb" shell input swipe $spot $spot 60
             return
         fi
         before=$spot
@@ -385,11 +385,15 @@ listen
 "$adb" shell input keyevent KEYCODE_DEL
 hears 'edited "hell"'
 menu() {
-    "$adb" shell input swipe 540 "$(down 150)" 540 "$(down 150)" 1000
-    sleep 2
-    shot "menu-$1"
+    local try
     listen
-    for _ in $(seq 8); do
+    # A slow emulator can make a tap of a long press.
+    for try in $(seq 9); do
+        if [ $((try % 3)) = 1 ]; then
+            "$adb" shell input swipe 540 "$(down 150)" 540 "$(down 150)" 1000
+            sleep 2
+            shot "menu-$1"
+        fi
         ask_reader "--es name '$1' --ez press true"
         sleep 1
         if said | grep -q "pressed $1 true"; then break; fi
@@ -409,6 +413,106 @@ hears 'edited "a"'
 stop_reader
 act own
 hears 'own false'
+
+echo "== a keyboard, a mouse and a touchpad"
+. "$(dirname "$0")/hand.sh"
+listen
+if [ -n "$keys" ]; then
+    "$adb" shell input tap 540 "$(down 150)"
+else
+    point 540 "$(down 150)"
+    hears 'mouse CursorEntered'
+    shot pointer-text
+    click 272
+    hears 'mouse ButtonPressed\(Left\)'
+    hears 'mouse ButtonReleased\(Left\)'
+    no_finger "a mouse"
+fi
+# From 16 on the keyboard on the screen stays small beside a real one.
+if [ "${ANDROID_API:-35}" -lt 36 ]; then hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'; fi
+chord 42 35
+chord 23
+hears 'typed ".*Hi"'
+# Android 9's has no Ctrl and no Escape.
+if [ -z "$keys" ]; then
+    chord 29 30
+    hears 'key Character\("a"\) Character\("a"\) None Modifiers\(CTRL\)'
+    chord 29 45
+    hears 'typed ""'
+    chord 29 44
+    hears 'key Character\("z"\) .* None Modifiers\(CTRL\)'
+    chord 42 29 44
+    hears 'key Character\("z"\) .* None Modifiers\(SHIFT . CTRL\)'
+fi
+chord 56 105
+hears 'key Named\(ArrowLeft\) .* Modifiers\(ALT\)'
+chord 28
+hears 'key Named\(Enter\) .* Modifiers\(0x0\)'
+if [ -z "$keys" ]; then
+    for code in 35 18 38 38 24; do chord $code; done
+    hears 'typed "hello"'
+fi
+chord 15
+hears 'key Named\(Tab\)'
+if [ -z "$keys" ]; then
+    # The keyboard on the screen takes the first one to close itself.
+    chord 1
+    sleep 1
+    chord 1
+    hears 'key Named\(Escape\)'
+fi
+# One or two fingers on the touchpad, each as where it starts and how far it goes at each step.
+pad() {
+    local i line fingers=1 lines=() id=$RANDOM
+    if [ $# -gt 4 ]; then fingers=2; fi
+    for i in $(seq 0 40); do
+        line="pad 3 47 0 3 53 $(($1 + i * $3)) 3 54 $(($2 + i * $4))"
+        if [ $i = 0 ]; then line+=" 3 57 $id 3 58 60 3 48 12"; fi
+        if [ $fingers = 2 ]; then line+=" 3 47 1 3 53 $(($5 + i * $7)) 3 54 $(($6 + i * $8))"; fi
+        if [ $i = 0 ]; then
+            if [ $fingers = 2 ]; then line+=" 3 57 $((id + 1)) 3 58 60 3 48 12"; fi
+            line+=" 1 330 1 1 $((fingers == 2 ? 333 : 325)) 1"
+        fi
+        lines+=("$line 3 0 $(($1 + i * $3)) 3 1 $(($2 + i * $4))" "wait 10")
+    done
+    line="pad 3 47 0 3 57 -1"
+    if [ $fingers = 2 ]; then line+=" 3 47 1 3 57 -1"; fi
+    hand "${lines[@]}" "$line 1 330 0 1 325 0 1 333 0" "wait 300"
+}
+if [ -z "$keys" ]; then
+    listen
+    click 273
+    hears 'mouse ButtonPressed\(Right\)'
+    hand "mouse 2 8 -1" "wait 50" "mouse 2 6 1"
+    hears 'mouse WheelScrolled . delta: Lines . x: -?0.0, y: -1.0'
+    hears 'mouse WheelScrolled . delta: Lines . x: -1.0, y: -?0.0'
+    "$adb" shell input tap 540 "$(down 60)"
+    hears 'finger'
+    sleep 2
+    spot=$(spot_of 'Keep a secret')
+    listen
+    # shellcheck disable=SC2086
+    point $spot
+    shot pointer-button
+    click 272
+    hears 'secrets good'
+    no_finger "a mouse on a button"
+    hand "mouse 2 1 -9000"
+    hears 'mouse CursorLeft'
+    # shellcheck disable=SC2086
+    point $spot
+    listen
+    pad 900 500 2 2
+    hears 'pointer '
+    pad 800 800 0 -8 1100 800 0 -8
+    hears 'mouse WheelScrolled . delta: Pixels . x: -?[0-9.]+, y: -[1-9]'
+    pad 900 600 -8 0 1100 600 8 0
+    hears 'pinched 1\.[0-9]*[1-9]'
+    no_finger "a touchpad"
+    shot pad
+fi
+"$adb" shell su 0 pkill -f ./hand
+sleep 2
 
 echo "== leaving"
 act link

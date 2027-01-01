@@ -36,6 +36,9 @@ the same calls as on Android, so an app writes its phone side once.
    without it no file or link of another app arrives. `CFBundleURLTypes` says
    which links the app takes and `CFBundleDocumentTypes` which files.
 
+   `UIApplicationSupportsIndirectInputEvents` makes a mouse and a trackpad
+   more than a finger.
+
 4. **Chinese.** iOS has it only in a format iced can't draw. An app that
    wants it puts `NotoSansSC-Regular.otf` and `NotoSansTC-Regular.otf` in a
    folder `fonts` beside its program.
@@ -53,8 +56,13 @@ the same calls as on Android, so an app writes its phone side once.
   letters Chinese and Japanese share: call it as the app starts and when its
   language changes.
 - `Typing::Number` and `Typing::Phone` bring up pads that have no Enter key.
-- A long press in a text field opens iOS's own menu, and a keyboard's
-  Command-C, X, V and A work.
+- A long press in a text field opens iOS's own menu.
+- A keyboard's keys come with their modifiers, also where no text field has
+  the focus. Command comes as Ctrl, so `modifiers.command()` is true for it,
+  and Control as `logo`. In a text field Option with an arrow goes by words,
+  and Command with an arrow to the ends.
+- A mouse and a trackpad come as iced's mouse events, as on a computer. iOS
+  gives the pointer its shape.
 - `Screen::sideways` turns an iPhone. An iPad turns only as it is held.
 - Call `std::process::exit` to end an app. `iced::exit` can't leave iOS's loop.
 

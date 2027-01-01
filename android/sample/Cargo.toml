@@ -9,6 +9,9 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[[bin]]
+name = "hand"
+
 [workspace]
 
 [dependencies]
@@ -16,6 +19,9 @@ iced = { version = "0.14", features = ["advanced", "image-without-codecs"] }
 log = "0.4"
 scramble-system = { path = "../../system", features = ["awake", "permissions", "secrets"] }
 scramble-ui = { path = "../..", features = ["assistant"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+libc = "0.2"
 
 # As every app that uses scramble-ui on Android, see docs/ANDROID.md.
 [patch.crates-io]

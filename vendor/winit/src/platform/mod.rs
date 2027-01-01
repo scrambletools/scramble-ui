@@ -50,6 +50,8 @@ pub mod pump_events;
 #[cfg(any(
     windows_platform,
     macos_platform,
+    android_platform,
+    ios_platform,
     x11_platform,
     wayland_platform,
     orbital_platform,

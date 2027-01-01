@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use android_activity::input::{InputEvent, KeyAction, Keycode, MotionAction};
+use android_activity::input::{InputEvent, KeyAction, Keycode, MetaState, MotionAction};
 use android_activity::{
     AndroidApp, AndroidAppWaker, ConfigurationRef, InputStatus, MainEvent, Rect,
 };
@@ -18,6 +18,7 @@ use crate::error;
 use crate::error::EventLoopError;
 use crate::event::{self, Force, InnerSizeWriter, StartCause};
 use crate::event_loop::{self, ActiveEventLoop as RootAEL, ControlFlow, DeviceEvents};
+use crate::keyboard::{Key, ModifiersState};
 use crate::platform::pump_events::PumpStatus;
 use crate::platform_impl::Fullscreen;
 use crate::window::{
@@ -26,6 +27,7 @@ use crate::window::{
 };
 
 mod keycodes;
+mod pointer;
 
 pub(crate) use crate::cursor::{
     NoCustomCursor as PlatformCustomCursor, NoCustomCursor as PlatformCustomCursorSource,
@@ -148,7 +150,10 @@ impl RedrawRequester {
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
-pub struct KeyEventExtra {}
+pub struct KeyEventExtra {
+    pub(crate) text_with_all_modifiers: Option<smol_str::SmolStr>,
+    pub(crate) key_without_modifiers: Key,
+}
 
 pub struct EventLoop<T: 'static> {
     pub(crate) android_app: AndroidApp,
@@ -163,6 +168,8 @@ pub struct EventLoop<T: 'static> {
     cause: StartCause,
     ignore_volume_keys: bool,
     combining_accent: Option<char>,
+    modifiers: ModifiersState,
+    pointer: pointer::Pointer,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -214,6 +221,8 @@ impl<T: 'static> EventLoop<T> {
             cause: StartCause::Init,
             ignore_volume_keys: attributes.ignore_volume_keys,
             combining_accent: None,
+            modifiers: ModifiersState::empty(),
+            pointer: pointer::Pointer::default(),
         })
     }
 
@@ -256,6 +265,7 @@ impl<T: 'static> EventLoop<T> {
                 },
                 MainEvent::LostFocus => {
                     HAS_FOCUS.store(false, Ordering::Relaxed);
+                    self.hold(MetaState(0), callback);
                     callback(
                         event::Event::WindowEvent {
                             window_id: window::WindowId(WindowId),
@@ -343,6 +353,10 @@ impl<T: 'static> EventLoop<T> {
             },
         }
 
+        if let Some(event) = self.pointer.leave() {
+            self.tell(event, callback);
+        }
+
         // Empty the user event buffer
         {
             while let Ok(event) = self.user_events_receiver.try_recv() {
@@ -379,6 +393,24 @@ impl<T: 'static> EventLoop<T> {
         self.pending_redraw = pending_redraw;
     }
 
+    fn tell<F>(&self, event: event::WindowEvent, callback: &mut F)
+    where
+        F: FnMut(event::Event<T>, &RootAEL),
+    {
+        let window_id = window::WindowId(WindowId);
+        callback(event::Event::WindowEvent { window_id, event }, self.window_target());
+    }
+
+    fn hold<F>(&mut self, meta: MetaState, callback: &mut F)
+    where
+        F: FnMut(event::Event<T>, &RootAEL),
+    {
+        let modifiers = keycodes::to_modifiers(meta);
+        if std::mem::replace(&mut self.modifiers, modifiers) != modifiers {
+            self.tell(event::WindowEvent::ModifiersChanged(modifiers.into()), callback);
+        }
+    }
+
     fn handle_input_event<F>(
         &mut self,
         android_app: &AndroidApp,
@@ -390,6 +422,15 @@ impl<T: 'static> EventLoop<T> {
     {
         let mut input_status = InputStatus::Handled;
         match event {
+            InputEvent::MotionEvent(motion_event) if pointer::is_pointer(motion_event) => {
+                for event in self.pointer.follow(motion_event) {
+                    self.tell(event, callback);
+                }
+                // The window's view shows the pointer's shape, and a screen reader says what is under it.
+                if pointer::is_hover(motion_event) {
+                    input_status = InputStatus::Unhandled;
+                }
+            },
             InputEvent::MotionEvent(motion_event) => {
                 let window_id = window::WindowId(WindowId);
                 let device_id = event::DeviceId(DeviceId(motion_event.device_id()));
@@ -408,9 +449,7 @@ impl<T: 'static> EventLoop<T> {
                         input_status = InputStatus::Unhandled;
                         None
                     },
-                    _ => {
-                        None // TODO mouse events
-                    },
+                    _ => None,
                 };
                 if let Some(phase) = phase {
                     let pointers: Box<dyn Iterator<Item = android_activity::input::Pointer<'_>>> =
@@ -464,18 +503,10 @@ impl<T: 'static> EventLoop<T> {
                             _ => event::ElementState::Released,
                         };
 
-                        let key_char = keycodes::character_map_and_combine_key(
-                            android_app,
-                            key,
-                            &mut self.combining_accent,
-                        );
-
-                        let logical_key = keycodes::to_logical(key_char, keycode);
-                        let text = if state == event::ElementState::Pressed {
-                            logical_key.to_text().map(smol_str::SmolStr::new)
-                        } else {
-                            None
-                        };
+                        self.hold(key.meta_state(), callback);
+                        let (logical_key, key_without_modifiers, text) =
+                            keycodes::to_keys(android_app, key, &mut self.combining_accent);
+                        let text = text.filter(|_| state == event::ElementState::Pressed);
 
                         let event = event::Event::WindowEvent {
                             window_id: window::WindowId(WindowId),
@@ -487,8 +518,11 @@ impl<T: 'static> EventLoop<T> {
                                     logical_key,
                                     location: keycodes::to_location(keycode),
                                     repeat: key.repeat_count() > 0,
-                                    text,
-                                    platform_specific: KeyEventExtra {},
+                                    text: text.clone(),
+                                    platform_specific: KeyEventExtra {
+                                        text_with_all_modifiers: text,
+                                        key_without_modifiers,
+                                    },
                                 },
                                 is_synthetic: false,
                             },
@@ -587,6 +621,7 @@ impl<T: 'static> EventLoop<T> {
 
                 min_timeout(control_flow_timeout, timeout)
             };
+        timeout = min_timeout(timeout, self.pointer.wait());
 
         let app = self.android_app.clone(); // Don't borrow self as part of poll expression
         app.poll_events(timeout, |poll_event| {

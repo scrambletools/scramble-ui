@@ -7,7 +7,7 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 
 use iced::widget::{column, container, scrollable, text, text_input};
-use iced::{Element, Fill, Padding, Subscription, Task, Theme, keyboard};
+use iced::{Element, Fill, Padding, Subscription, Task, Theme, keyboard, mouse};
 use scramble_system::awake::{self, Awake, Hold};
 use scramble_system::files::{Choice, Dialog, File, Photos, Saved};
 use scramble_system::permissions::{self, Permission};
@@ -16,7 +16,7 @@ use scramble_system::{App, atomic, sandbox};
 use scramble_ui::button::{Kind, button};
 use scramble_ui::mobile::{self, Enter, Event, Field, Screen};
 use scramble_ui::touch::{Fingertip, Gesture, Gestures};
-use scramble_ui::{desktop, scheme};
+use scramble_ui::{desktop, pinch, scheme};
 
 const APP: App = App::new("sample", false);
 const SECRETS: Secrets = Secrets {
@@ -136,6 +136,7 @@ enum Message {
     Edited(String),
     Typed(String),
     Gesture(Gesture),
+    Heard(String),
 }
 
 #[derive(Default)]
@@ -244,6 +245,29 @@ fn reopen() -> std::io::Result<String> {
     ))
 }
 
+/// What a keyboard, a mouse, a touchpad and fingers do, whoever takes it.
+fn heard(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    let pinched = pinch::read(&event);
+    Some(Message::Heard(match event {
+        iced::Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modified_key,
+            text,
+            modifiers,
+            ..
+        }) => format!("key {key:?} {modified_key:?} {text:?} {modifiers:?}"),
+        iced::Event::Mouse(mouse::Event::CursorMoved { position }) => {
+            format!("pointer {} {}", position.x as i32, position.y as i32)
+        }
+        iced::Event::Mouse(event) => match pinched {
+            Some((factor, turned)) => format!("pinched {factor} {turned:?}"),
+            None => format!("mouse {event:?}"),
+        },
+        iced::Event::Touch(iced::touch::Event::FingerPressed { .. }) => "finger".into(),
+        _ => return None,
+    }))
+}
+
 /// Each by the name test.sh starts it with, as in `sample:save`.
 fn actions() -> [(&'static str, &'static str, Message); 13] {
     [
@@ -297,6 +321,7 @@ impl Sample {
                     size.width as u32, size.height as u32
                 ))
             }),
+            iced::event::listen_with(heard),
             keyboard::listen().filter_map(|event| match event {
                 keyboard::Event::KeyPressed {
                     key: keyboard::Key::Named(keyboard::key::Named::BrowserBack),
@@ -461,6 +486,7 @@ impl Sample {
                 say(&format!("typed {typed:?}"));
                 self.typed = typed;
             }
+            Message::Heard(what) => say(&what),
             Message::Gesture(gesture) => return told(format!("gesture {gesture:?}")),
             Message::Told(what) => {
                 say(&what);
