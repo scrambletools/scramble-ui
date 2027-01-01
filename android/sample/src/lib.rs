@@ -133,6 +133,7 @@ enum Message {
     Own,
     Reopen,
     Forget,
+    Size(f32, f32),
     Edited(String),
     Typed(String),
     Gesture(Gesture),
@@ -269,7 +270,7 @@ fn heard(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Opt
 }
 
 /// Each by the name test.sh starts it with, as in `sample:save`.
-fn actions() -> [(&'static str, &'static str, Message); 13] {
+fn actions() -> [(&'static str, &'static str, Message); 15] {
     [
         ("files", "Pick files", Message::PickFiles),
         ("photo", "Pick a photo", Message::PickPhotos),
@@ -284,6 +285,8 @@ fn actions() -> [(&'static str, &'static str, Message); 13] {
         ("own", "Own text field", Message::Own),
         ("reopen", "Reopen the file", Message::Reopen),
         ("forget", "Forget the file", Message::Forget),
+        ("large", "Large window", Message::Size(900.0, 600.0)),
+        ("small", "Small window", Message::Size(480.0, 560.0)),
     ]
 }
 
@@ -455,6 +458,11 @@ impl Sample {
                     Ok(()) => "secrets good".to_owned(),
                     Err(error) => format!("failed to keep a secret: {error}"),
                 });
+            }
+            Message::Size(width, height) => {
+                let size = iced::Size::new(width, height);
+                return iced::window::latest()
+                    .and_then(move |window| iced::window::resize(window, size));
             }
             Message::Full => self.screen.full = !self.screen.full,
             Message::Sideways => self.screen.sideways = !self.screen.sideways,

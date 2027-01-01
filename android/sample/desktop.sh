@@ -68,6 +68,13 @@ hears 'mouse WheelScrolled . delta: Lines . x: -?0.0, y: -1.0'
 no_finger "a mouse"
 shot desktop-typed
 
+"$adb" shell am start -n "$activity" -a android.intent.action.VIEW -d sample:large
+hears 'window 900 by 600'
+shot desktop-large
+"$adb" shell am start -n "$activity" -a android.intent.action.VIEW -d sample:small
+hears 'window 480 by 560'
+shot desktop-small
+
 if "$adb" logcat -d | grep -E 'a call to Java|sample: failed|panicked'; then failed=1; fi
 if [ "$failed" = 0 ]; then echo "everything works"; fi
 exit "$failed"

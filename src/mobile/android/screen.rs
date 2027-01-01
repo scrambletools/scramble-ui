@@ -27,6 +27,8 @@ const SENSOR_LANDSCAPE: i32 = 6;
 const UNSPECIFIED: i32 = -1;
 const NIGHT_MASK: i32 = 0x30;
 const NIGHT: i32 = 0x20;
+/// `Display.INVALID_DISPLAY`, which here stands for the one the window is on.
+const SAME_DISPLAY: i32 = -1;
 
 static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
 static TURNED: AtomicI32 = AtomicI32::new(-1);
@@ -95,6 +97,83 @@ pub fn show_pointer(env: &mut JNIEnv, activity: &JObject, interaction: Interacti
         &icon,
     )?;
     Ok(())
+}
+
+/// Keeps the window's corner where it can. Android refuses where windows are not free, or the app's manifest lacks the permission.
+pub fn resize(env: &mut JNIEnv, activity: &JObject, width: i32, height: i32) -> Result<()> {
+    if java::sdk() < 37 {
+        return Ok(());
+    }
+    let windows = env
+        .call_method(
+            activity,
+            "getWindowManager",
+            "()Landroid/view/WindowManager;",
+            &[],
+        )?
+        .l()?;
+    let [left, top, _, _] = bounds(env, &windows, "getCurrentWindowMetrics")?;
+    let room = bounds(env, &windows, "getMaximumWindowMetrics")?;
+    let (width, height) = (width.min(room[2] - room[0]), height.min(room[3] - room[1]));
+    let left = left.min(room[2] - width).max(room[0]);
+    let top = top.min(room[3] - height).max(room[1]);
+    let sides = [left, top, left + width, top + height].map(JValue::Int);
+    let sides = env.new_object("android/graphics/Rect", "(IIII)V", &sides)?;
+    let place = [JValue::Int(SAME_DISPLAY), JValue::Object(&sides)];
+    let to_place = "(ILandroid/graphics/Rect;)V";
+    let place = env.new_object("android/app/TaskLocation", to_place, &place)?;
+    let answer = java::class(env, activity, "tools.scramble.ui.Answer")?;
+    let answer = env.new_object(answer, "()V", &[])?;
+    let to_main = "()Ljava/util/concurrent/Executor;";
+    let main = env
+        .call_method(activity, "getMainExecutor", to_main, &[])?
+        .l()?;
+
+    let id = env.call_method(activity, "getTaskId", "()I", &[])?.i()?;
+    let manager = java::service(env, activity, "android/app/ActivityManager")?;
+    let tasks = env
+        .call_method(&manager, "getAppTasks", "()Ljava/util/List;", &[])?
+        .l()?;
+    for at in 0..env.call_method(&tasks, "size", "()I", &[])?.i()? {
+        let at = [JValue::Int(at)];
+        let task = env
+            .call_method(&tasks, "get", "(I)Ljava/lang/Object;", &at)?
+            .l()?;
+        let to_info = "()Landroid/app/ActivityManager$RecentTaskInfo;";
+        let info = env.call_method(&task, "getTaskInfo", to_info, &[])?.l()?;
+        if env.get_field(&info, "taskId", "I")?.i()? == id {
+            env.call_method(
+                &task,
+                "moveTaskTo",
+                "(Landroid/app/TaskLocation;Ljava/util/concurrent/Executor;Landroid/os/OutcomeReceiver;)V",
+                &[
+                    JValue::Object(&place),
+                    JValue::Object(&main),
+                    JValue::Object(&answer),
+                ],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// The sides of the window or of its display, without the system's bars.
+fn bounds(env: &mut JNIEnv, windows: &JObject, of: &str) -> Result<[i32; 4]> {
+    let metrics = env
+        .call_method(windows, of, "()Landroid/view/WindowMetrics;", &[])?
+        .l()?;
+    let rect = env
+        .call_method(&metrics, "getBounds", "()Landroid/graphics/Rect;", &[])?
+        .l()?;
+    sides(env, &rect)
+}
+
+fn sides(env: &mut JNIEnv, of: &JObject) -> Result<[i32; 4]> {
+    let mut sides = [0; 4];
+    for (side, name) in sides.iter_mut().zip(["left", "top", "right", "bottom"]) {
+        *side = env.get_field(of, name, "I")?.i()?;
+    }
+    Ok(sides)
 }
 
 /// `PointerIcon`'s number for it.
