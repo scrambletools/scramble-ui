@@ -106,8 +106,8 @@ pinned commit.
 ## Without encryption
 
 The check and the downloads use https, whose encryption is in rustls and
-aws-lc-rs, except on Apple's systems, where it is the system's Secure
-Transport. An app that must not have any turns off the `net` feature of
+aws-lc-rs, except on Apple's systems, where it is Apple's own
+(ENCRYPTION.md). An app that must not have any turns off the `net` feature of
 `scramble-update` and downloads with the system's own https instead:
 
 1. Get the two files at `manifest_addresses`, and give their contents to

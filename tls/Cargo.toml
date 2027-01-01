@@ -1,0 +1,46 @@
+[package]
+name = "scramble-tls"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+description = "TLS by Apple's own encryption on its systems, and by rustls elsewhere"
+repository = "https://github.com/scrambletools/scramble-ui"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[features]
+# Answering connections, with a certificate the app makes itself, see `Identity`.
+server = ["dep:rcgen"]
+# The settings for ureq's https, see `ureq`.
+ureq = ["dep:ureq"]
+
+[target.'cfg(not(target_vendor = "apple"))'.dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"], optional = true }
+
+# Its usual verifier needs Java on Android, where `SSL_CERT_FILE` has the authorities.
+[target.'cfg(not(any(target_vendor = "apple", target_os = "android")))'.dependencies]
+rustls-platform-verifier = "0.7"
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+core-foundation = "0.10"
+rcgen = { version = "0.14", default-features = false, optional = true }
+security-framework = "3"
+security-framework-sys = "2"
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default"], optional = true }
+
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+tempfile = "3"
+time = "0.3"
+
+[[test]]
+name = "server"
+required-features = ["server"]

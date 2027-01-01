@@ -3,7 +3,6 @@ use std::path::Path;
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
-use ureq::tls::{RootCerts, TlsConfig};
 
 use super::Error;
 use super::manifest::hex_encode;
@@ -13,27 +12,9 @@ fn agent() -> ureq::Agent {
         ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_recv_response(Some(Duration::from_secs(30)))
-            .tls_config(tls())
+            .tls_config(scramble_tls::ureq())
             .build(),
     )
-}
-
-#[cfg(not(target_vendor = "apple"))]
-fn tls() -> TlsConfig {
-    TlsConfig::builder()
-        .root_certs(RootCerts::PlatformVerifier)
-        .unversioned_rustls_crypto_provider(std::sync::Arc::new(
-            rustls::crypto::aws_lc_rs::default_provider(),
-        ))
-        .build()
-}
-
-#[cfg(target_vendor = "apple")]
-fn tls() -> TlsConfig {
-    TlsConfig::builder()
-        .provider(ureq::tls::TlsProvider::NativeTls)
-        .root_certs(RootCerts::PlatformVerifier)
-        .build()
 }
 
 fn network(error: ureq::Error) -> Error {

@@ -39,14 +39,21 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 futures = { version = "0.3", optional = true }
 interprocess = { version = "2", optional = true }
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"], optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json"], optional = true }
 # Only `chat` knows rig, so a new rig touches nothing else.
-rig-core = { version = "=0.43.0", default-features = false, features = ["reqwest", "rustls"], optional = true }
-rig-reqwest = { version = "=0.43.0", default-features = false, features = ["rustls"], optional = true }
+rig-core = { version = "=0.43.0", default-features = false, features = ["reqwest"], optional = true }
+rig-reqwest = { version = "=0.43.0", default-features = false, optional = true }
 rmcp = { version = "3", default-features = false, features = ["server", "transport-io"], optional = true }
 scramble-system = { path = "../system", optional = true }
 schemars = { version = "1", optional = true }
 tokio = { version = "1", optional = true }
+
+# https by Apple's own encryption on its systems, and by rustls elsewhere.
+[target.'cfg(not(target_vendor = "apple"))'.dependencies]
+rig-reqwest = { version = "=0.43.0", default-features = false, features = ["rustls"], optional = true }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+rig-reqwest = { version = "=0.43.0", default-features = false, features = ["native-tls"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"], optional = true }

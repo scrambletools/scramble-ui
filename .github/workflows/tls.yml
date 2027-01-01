@@ -1,0 +1,60 @@
+name: TLS
+
+on:
+  push:
+    branches: [main, apple-encryption]
+    paths: ["tls/**", "update/**", "control/**", "scripts/tls-sandbox.sh", ".github/workflows/tls.yml", "Cargo.toml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy -p scramble-tls --all-targets --all-features -- -D warnings
+      - run: cargo clippy -p scramble-tls --lib -- -D warnings
+      - run: cargo test -p scramble-tls --all-features -- --include-ignored
+      - if: runner.os == 'macOS'
+        run: scripts/tls-sandbox.sh
+      - if: runner.os == 'macOS'
+        name: No other encryption for Apple's systems
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios; do
+            tree=$(cargo tree --workspace --all-features -e normal,build --target $target --prefix none)
+            if grep -E '^(aes|aws-lc-rs|aws-lc-sys|chacha20|cipher|openssl|openssl-sys|ring|rustls) ' <<<"$tree"; then exit 1; fi
+          done
+      - if: runner.os == 'macOS'
+        run: |
+          cargo test -p scramble-update
+          cargo test -p scramble-control --all-features
+          cargo test -p scramble-control --all-features --lib a_provider_answers -- --ignored --nocapture
+      - if: runner.os == 'macOS'
+        name: In an iPhone simulator
+        timeout-minutes: 15
+        run: |
+          rustup target add aarch64-apple-ios-sim
+          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$phone"; xcrun simctl bootstatus "$phone" >/dev/null
+          export IPHONEOS_DEPLOYMENT_TARGET=17.0 CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER="xcrun simctl spawn $phone"
+          cargo test -p scramble-tls --all-features --tests --target aarch64-apple-ios-sim -- --include-ignored
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >>"$GITHUB_ENV"
+          rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: android/cargo.sh arm64-v8a clippy -p scramble-tls --all-features -- -D warnings

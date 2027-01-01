@@ -8,6 +8,7 @@ An app keeps what only it does. Whatever a second app needs moves into one of th
 | `scramble-system` | scramble-ui, `system/` | What an app asks of the system, with no iced in it. The list is below. |
 | `scramble-control` | scramble-ui, `control/` | The control channel, `--mcp`, asking the person before another program acts, and talking to language models. It draws nothing: the prompts and the panel are in `scramble-ui`. |
 | `scramble-update` | scramble-ui, `update/` | Updates. |
+| `scramble-tls` | scramble-ui, `tls/` | TLS connections, a server with a certificate of its own, and https for ureq, by Apple's own encryption on its systems. See ENCRYPTION.md. |
 | `scramble-media` | scramble-media | Cameras, screens, sound, decoding, recording, joining, export, calls, and the FFmpeg builds for phones. |
 | `scramble-media-clips` | scramble-media, `clips/` | Recording the camera, the microphone or an app's own pictures into a short clip, joining clips and playing them, with the system's own codecs, for an app that leaves FFmpeg out. |
 | `scramble-media-view` | scramble-media, `view/` | The iced widget that draws a `scramble-media` picture. |
