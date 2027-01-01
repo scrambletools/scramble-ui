@@ -1,0 +1,11 @@
+[package]
+name="draw"
+version="0.0.0"
+edition="2024"
+[workspace]
+[dependencies]
+iced_wgpu={path = "../vendor/iced_wgpu"}
+pollster="0.4"
+env_logger="0.11"
+[patch.crates-io]
+iced_graphics={path = "../vendor/iced_graphics"}
