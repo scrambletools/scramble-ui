@@ -34,7 +34,9 @@ the same calls as on Android, so an app writes its phone side once.
 3. **`Info.plist`.** Copy `UIApplicationSceneManifest` from `ios/sample`.
    `UISceneDelegateClassName` is `ScrambleScene`, which `start` makes known:
    without it no file or link of another app arrives. `CFBundleURLTypes` says
-   which links the app takes and `CFBundleDocumentTypes` which files.
+   which links the app takes and `CFBundleDocumentTypes` which files. Links
+   of the web come the same way, for the domains in the entitlement
+   `com.apple.developer.associated-domains` whose site names the app.
 
    `UIApplicationSupportsIndirectInputEvents` makes a mouse and a trackpad
    more than a finger.
