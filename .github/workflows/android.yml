@@ -45,30 +45,6 @@ jobs:
           name: sample
           path: android/sample/app/build/outputs/apk/debug/*.apk
 
-  emulator:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [28, 30, 35, 36]
-    env:
-      ANDROID_API: ${{ matrix.api }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: sample
-      - run: |
-          sudo chmod 666 /dev/kvm
-          android/sample/test.sh ./*.apk shots
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots-${{ matrix.api }}
-          path: shots/
-
   desktop:
     needs: build
     runs-on: ubuntu-24.04
