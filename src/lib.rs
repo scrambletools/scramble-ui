@@ -36,7 +36,7 @@ pub mod source_editor;
 pub mod style;
 pub mod title_bar;
 pub mod touch;
-#[cfg(feature = "update")]
+#[cfg(feature = "update-by-store")]
 pub mod update;
 
 pub use button::{button, icon_button, with_icon};
@@ -49,11 +49,11 @@ pub use scramble_system as system;
 
 /// Shows the texts that come with the kit, the assistant's and the updater's, in `tag`'s language, such as `de` or
 /// `pt-BR`, or else in English.
-#[cfg(any(feature = "assistant", feature = "update"))]
+#[cfg(any(feature = "assistant", feature = "update-by-store"))]
 pub fn set_language(tag: &str) {
     #[cfg(feature = "assistant")]
     assistant::set_language(tag);
-    #[cfg(feature = "update")]
+    #[cfg(feature = "update-by-store")]
     update::set_language(tag);
 }
 

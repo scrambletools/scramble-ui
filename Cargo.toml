@@ -32,11 +32,13 @@ scramble-control = { path = "control", features = ["chat"], optional = true }
 serde_json = { version = "1", optional = true }
 # The `update` feature, see docs/UPDATES.md.
 fluent-bundle = { version = "0.16", optional = true }
-scramble-update = { path = "update", optional = true }
+scramble-update = { path = "update", optional = true, default-features = false }
 
 [features]
 assistant = ["iced/markdown", "dep:image", "dep:scramble-control", "dep:serde_json", "scramble-system/secrets", "scramble-system/words"]
-update = ["dep:fluent-bundle", "dep:scramble-update"]
+update = ["update-by-store", "scramble-update/net"]
+# The same calls without the network code, for a build only a store updates.
+update-by-store = ["dep:fluent-bundle", "dep:scramble-update"]
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 scramble-system = { path = "system", features = ["files", "links", "look", "menu-bar"] }

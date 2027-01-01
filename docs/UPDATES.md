@@ -118,7 +118,20 @@ aws-lc-rs, except on Apple's systems, where it is Apple's own
 What is left is Ed25519 to verify the signature (ed25519-dalek and
 curve25519-dalek) and SHA-2 to hash the files (sha2). Neither encrypts
 or decrypts anything. `crypto-common`, which they bring, has only
-definitions. scramble-ui's `update` feature always has `net`.
+definitions.
+
+scramble-ui's `update` feature always has `net`. A build that only a store
+updates, such as one for the Mac App Store, takes `update-by-store` instead.
+It has the same calls, so the app's code stays as it is, but the row is never
+shown, `check` finds nothing newer and no code for https is built in. Cargo
+only adds features, so the app's Cargo.toml asks for `update-by-store`, and a
+feature of its own, left out of the store's build, adds `update`:
+
+```toml
+[features]
+default = ["updates"]
+updates = ["scramble-ui/update"]
+```
 
 ## How it works
 

@@ -132,7 +132,7 @@ impl Updater {
 
     /// Whether Settings shows the row; dev builds don't update, and a store updates its own copies.
     pub fn shown(&self) -> bool {
-        self.example || self.app.production && !self.store
+        self.example || cfg!(feature = "update") && self.app.production && !self.store
     }
 
     /// The heading of the row's section.
@@ -170,8 +170,7 @@ impl Updater {
                 let app = self.app;
                 background(move |send| {
                     let install = scramble_update::detect(&app);
-                    let checked =
-                        scramble_update::check(&app, &install).map(|release| (install, release));
+                    let checked = super::check(&app, &install).map(|release| (install, release));
                     send(Event::Checked(Box::new(checked)));
                 })
             }
@@ -215,7 +214,7 @@ impl Updater {
                             send(Event::Progress(done, total));
                         }
                     };
-                    let ready = scramble_update::download(&app, &release, progress)
+                    let ready = super::download(&app, &release, progress)
                         .and_then(|_| scramble_update::start(&app, &install, &release, &restart));
                     send(Event::Ready(ready));
                 })
@@ -446,5 +445,14 @@ mod tests {
             panic!("the example shows no release");
         };
         assert!(release.target.is_some());
+    }
+
+    #[test]
+    fn only_a_build_that_updates_itself_shows_the_row() {
+        let app = App {
+            production: true,
+            ..PREV
+        };
+        assert_eq!(Updater::new(app).shown(), cfg!(feature = "update"));
     }
 }
