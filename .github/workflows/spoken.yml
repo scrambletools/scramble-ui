@@ -3,7 +3,7 @@ name: Screen readers
 on:
   push:
     branches: [main]
-    paths: ["src/**", "spoken/**", "examples/spoken.rs", "scripts/spoken.*", "tests/spoken.rs", "vendor/accesskit_android/**", "vendor/iced_winit/**", "vendor/iced_widget/**", "vendor/winit/**", ".github/workflows/spoken.yml", "Cargo.toml"]
+    paths: ["src/**", "spoken/**", "examples/spoken.rs", "scripts/spoken.*", "tests/**", "vendor/accesskit_android/**", "vendor/iced_winit/**", "vendor/iced_graphics/**", "vendor/iced_widget/**", "vendor/winit/**", ".github/workflows/spoken.yml", "Cargo.toml"]
   workflow_dispatch:
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y at-spi2-core gir1.2-atspi-2.0 python3-gi xvfb libxkbcommon-x11-0 mesa-vulkan-drivers
-      - run: cargo test --test spoken
+      - run: cargo test --test spoken --test text_editor
       - run: cargo build --example spoken
       - run: timeout 120 dbus-run-session -- xvfb-run -a /usr/bin/python3 scripts/spoken.py target/debug/examples/spoken
 

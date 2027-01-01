@@ -371,7 +371,7 @@ fn to_style(style: font::Style) -> cosmic_text::Style {
     }
 }
 
-fn to_align(alignment: Alignment) -> Option<cosmic_text::Align> {
+pub(crate) fn to_align(alignment: Alignment) -> Option<cosmic_text::Align> {
     match alignment {
         Alignment::Default => None,
         Alignment::Left => Some(cosmic_text::Align::Left),

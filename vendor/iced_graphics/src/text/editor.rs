@@ -3,7 +3,7 @@ use crate::core::text::editor::{
     self, Action, Cursor, Direction, Edit, Motion, Position, Selection,
 };
 use crate::core::text::highlighter::{self, Highlighter};
-use crate::core::text::{LineHeight, Wrapping};
+use crate::core::text::{Alignment, LineHeight, Wrapping};
 use crate::core::{Font, Pixels, Point, Rectangle, Size};
 use crate::text;
 
@@ -29,6 +29,9 @@ struct Internal {
     version: text::Version,
     /// prev: where the last click went down, for a drag from it: the cursor there, its visual line and the x.
     pressed: Option<(cosmic_text::Cursor, usize, f32)>,
+    align: Option<cosmic_text::Align>,
+    /// The x that Up and Down keep to in aligned text.
+    goal: Option<f32>,
 }
 
 impl Editor {
@@ -53,6 +56,17 @@ impl Editor {
         Weak {
             raw: Arc::downgrade(editor),
             bounds: editor.bounds,
+        }
+    }
+
+    /// Aligns every line, those typed later too, from the next update on.
+    ///
+    /// By default a line starts on the side its text reads from.
+    pub fn align(&mut self, alignment: Alignment) {
+        let align = text::to_align(alignment);
+
+        if self.internal().align != align {
+            self.with_internal_mut(|internal| internal.align = align);
         }
     }
 
@@ -280,6 +294,15 @@ impl editor::Editor for Editor {
                 internal.pressed = None;
             }
 
+            if !matches!(
+                action,
+                Action::Move(Motion::Up | Motion::Down)
+                    | Action::Select(Motion::Up | Motion::Down)
+                    | Action::Scroll { .. }
+            ) {
+                internal.goal = None;
+            }
+
             match action {
                 // Motion events
                 Action::Move(motion) => {
@@ -317,7 +340,12 @@ impl editor::Editor for Editor {
                             }
                         }
                     } else {
-                        move_visually(editor, font_system.raw(), motion);
+                        move_visually(
+                            editor,
+                            font_system.raw(),
+                            motion,
+                            &mut internal.goal,
+                        );
                     }
                 }
 
@@ -331,7 +359,12 @@ impl editor::Editor for Editor {
                         ));
                     }
 
-                    move_visually(editor, font_system.raw(), motion);
+                    move_visually(
+                        editor,
+                        font_system.raw(),
+                        motion,
+                        &mut internal.goal,
+                    );
 
                     // Deselect if selection matches cursor position
                     if let Some((start, end)) = editor.selection_bounds()
@@ -650,6 +683,13 @@ impl editor::Editor for Editor {
                 internal.bounds = new_bounds;
             }
 
+            // A line has no side to align to in an endless width.
+            let align = internal.align.filter(|_| new_bounds.width.is_finite());
+
+            for line in &mut buffer.lines {
+                let _ = line.set_align(align);
+            }
+
             if let Some(topmost_line_changed) =
                 internal.topmost_line_changed.take()
             {
@@ -775,6 +815,8 @@ impl Default for Internal {
             bounds: Size::ZERO,
             topmost_line_changed: None,
             pressed: None,
+            align: None,
+            goal: None,
             version: text::Version::default(),
         }
     }
@@ -1070,7 +1112,14 @@ fn caret_in(
     let mut end = None;
     for (index, visual_line) in layout.iter().enumerate() {
         if visual_line.glyphs.is_empty() {
-            return Some((index, if rtl { width } else { 0.0 }));
+            let left = match line.align() {
+                Some(cosmic_text::Align::Left) => 0.0,
+                Some(cosmic_text::Align::Center) => width / 2.0,
+                Some(cosmic_text::Align::Right) => width,
+                _ if rtl => width,
+                _ => 0.0,
+            };
+            return Some((index, left));
         }
         match caret_x(
             line.text(),
@@ -1376,6 +1425,60 @@ fn step(
     }
 }
 
+/// The cursor moved to the line shown above or below, as near to `x` as it gets.
+fn step_over(
+    buffer: &cosmic_text::Buffer,
+    cursor: cosmic_text::Cursor,
+    x: f32,
+    down: bool,
+) -> Option<cosmic_text::Cursor> {
+    let width = buffer.size().0.unwrap_or(0.0);
+    let buffer_line = buffer.lines.get(cursor.line)?;
+    let (visual, _) = caret_in(buffer_line, cursor, width)?;
+    let (line, visual) = if down {
+        if visual + 1 < buffer_line.layout_opt()?.len() {
+            (cursor.line, visual + 1)
+        } else {
+            (cursor.line + 1, 0)
+        }
+    } else if visual > 0 {
+        (cursor.line, visual - 1)
+    } else {
+        let line = cursor.line.checked_sub(1)?;
+        (
+            line,
+            buffer.lines.get(line)?.layout_opt()?.len().checked_sub(1)?,
+        )
+    };
+    let (cells, _) = visual_cells(buffer, line, visual)?;
+    let at = |(index, affinity)| cosmic_text::Cursor {
+        line,
+        index,
+        affinity,
+    };
+    if cells.is_empty() {
+        return Some(at((0, cosmic_text::Affinity::After)));
+    }
+    let buffer_line = buffer.lines.get(line)?;
+    cells
+        .iter()
+        .flat_map(|cell| {
+            [
+                (cell.left, at(cell.left_edge())),
+                (cell.right, at(cell.right_edge())),
+            ]
+        })
+        // Where a line wraps, its end shows at the next line's start.
+        .filter(|(_, cursor)| {
+            caret_in(buffer_line, *cursor, width)
+                .is_some_and(|(shown_on, _)| shown_on == visual)
+        })
+        .min_by(|(first, _), (second, _)| {
+            (first - x).abs().total_cmp(&(second - x).abs())
+        })
+        .map(|(_, cursor)| cursor)
+}
+
 /// Whether `character` is written right to left, left to right, or neither, as with spaces and digits.
 fn direction(character: char) -> Option<bool> {
     if matches!(
@@ -1441,6 +1544,7 @@ fn move_visually<'buffer>(
     editor: &mut impl cosmic_text::Edit<'buffer>,
     font_system: &mut cosmic_text::FontSystem,
     motion: Motion,
+    goal: &mut Option<f32>,
 ) {
     let visual = match motion {
         Motion::Left => Some((false, false)),
@@ -1452,6 +1556,23 @@ fn move_visually<'buffer>(
     let stepped = visual.and_then(|(rightward, word)| {
         step(buffer_from_editor(editor), editor.cursor(), rightward, word)
     });
+    let stepped = match motion {
+        Motion::Up | Motion::Down => {
+            let buffer = buffer_from_editor(editor);
+            let cursor = editor.cursor();
+            buffer
+                .lines
+                .get(cursor.line)
+                .filter(|line| line.align().is_some())
+                .and_then(|line| {
+                    let width = buffer.size().0.unwrap_or(0.0);
+                    let (_, shown) = caret_in(line, cursor, width)?;
+                    let x = *goal.get_or_insert(shown);
+                    step_over(buffer, cursor, x, motion == Motion::Down)
+                })
+        }
+        _ => stepped,
+    };
     match stepped {
         Some(cursor) => place(editor, font_system, cursor),
         None => editor.action(
