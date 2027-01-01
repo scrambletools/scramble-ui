@@ -6,9 +6,9 @@ apk=${1:?usage: test.sh APK SHOTS}
 shots=${2:?usage: test.sh APK SHOTS}
 image="system-images;android-${ANDROID_API:-35};google_apis;x86_64"
 device=pixel_7
-# Android 9's emulator can't be given a keyboard later.
+# Android 9's emulator can't be given a keyboard later. Android 15's has one built in too, as many people's do.
 settings=()
-if [ "${ANDROID_API:-35}" = 28 ]; then settings=(hw.keyboard=yes); fi
+case "${ANDROID_API:-35}" in 28 | 35) settings=(hw.keyboard=yes) ;; esac
 . "$(dirname "$0")/emulator.sh"
 # Android has an accent color from version 12.
 colored() { [ "${ANDROID_API:-35}" -lt 31 ] || hears 'look .*accent: Some'; }
@@ -430,6 +430,7 @@ else
 fi
 # From 16 on the keyboard on the screen stays small beside a real one.
 if [ "${ANDROID_API:-35}" -lt 36 ]; then hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'; fi
+if [ "${ANDROID_API:-35}" = 35 ]; then built_in; fi
 chord 42 35
 chord 23
 hears 'typed ".*Hi"'
@@ -451,6 +452,10 @@ hears 'key Named\(Enter\) .* Modifiers\(0x0\)'
 if [ -z "$keys" ]; then
     for code in 35 18 38 38 24; do chord $code; done
     hears 'typed "hello"'
+    # An accent, and the letter that takes it.
+    chord 56 18
+    chord 18
+    hears 'typed "helloé"'
 fi
 chord 15
 hears 'key Named\(Tab\)'

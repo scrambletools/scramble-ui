@@ -1,6 +1,8 @@
 use android_activity::input::{KeyAction, KeyEvent, KeyMapChar, Keycode, MetaState};
 use android_activity::AndroidApp;
 
+use jni::objects::{JObject, JValue};
+use jni::JNIEnv;
 use smol_str::SmolStr;
 
 use crate::keyboard::{
@@ -161,6 +163,58 @@ pub fn to_physical_key(keycode: Keycode) -> PhysicalKey {
     })
 }
 
+// PATCHED: a keyboard's letters as Android's own fields find them; android-activity has none for a built-in one.
+struct KeyMap<'a> {
+    app: &'a AndroidApp,
+    device: i32,
+}
+
+impl KeyMap<'_> {
+    fn ask(
+        &self,
+        ask: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> jni::errors::Result<i32>,
+    ) -> jni::errors::Result<u32> {
+        // SAFETY: the app's own machine, which outlives this.
+        let machine = unsafe { jni::JavaVM::from_raw(self.app.vm_as_ptr().cast()) }?;
+        let mut env = machine.attach_current_thread()?;
+        let asked = env.with_local_frame(8, |env| {
+            let map = env
+                .call_static_method(
+                    "android/view/KeyCharacterMap",
+                    "load",
+                    "(I)Landroid/view/KeyCharacterMap;",
+                    &[JValue::Int(self.device)],
+                )?
+                .l()?;
+            ask(env, &map)
+        });
+        if asked.is_err() {
+            let _ = env.exception_clear();
+        }
+        asked.map(|told| told as u32)
+    }
+
+    fn get(&self, key_code: Keycode, meta_state: MetaState) -> jni::errors::Result<KeyMapChar> {
+        const COMBINING_ACCENT: u32 = 0x8000_0000;
+        let asked = [JValue::Int(u32::from(key_code) as i32), JValue::Int(meta_state.0 as i32)];
+        let told = self.ask(|env, map| env.call_method(map, "get", "(II)I", &asked)?.i())?;
+        Ok(match char::from_u32(told & !COMBINING_ACCENT) {
+            None | Some('\0') => KeyMapChar::None,
+            Some(accent) if told & COMBINING_ACCENT != 0 => KeyMapChar::CombiningAccent(accent),
+            Some(typed) => KeyMapChar::Unicode(typed),
+        })
+    }
+
+    fn get_dead_char(&self, accent: char, base: char) -> jni::errors::Result<Option<char>> {
+        let asked = [JValue::Int(accent as i32), JValue::Int(base as i32)];
+        let told = self.ask(|env, map| {
+            let class = env.get_object_class(map)?;
+            env.call_static_method(class, "getDeadChar", "(II)I", &asked)?.i()
+        })?;
+        Ok(char::from_u32(told).filter(|told| *told != '\0'))
+    }
+}
+
 /// Tries to map the `key_event` to a `KeyMapChar` containing a unicode character or dead key accent
 ///
 /// This takes a `KeyEvent` and looks up its corresponding `KeyCharacterMap` and
@@ -171,15 +225,7 @@ pub fn character_map_and_combine_key(
     key_event: &KeyEvent<'_>,
     combining_accent: &mut Option<char>,
 ) -> Option<KeyMapChar> {
-    let device_id = key_event.device_id();
-
-    let key_map = match app.device_key_character_map(device_id) {
-        Ok(key_map) => key_map,
-        Err(err) => {
-            tracing::warn!("Failed to look up `KeyCharacterMap` for device {device_id}: {err:?}");
-            return None;
-        },
-    };
+    let key_map = KeyMap { app, device: key_event.device_id() };
 
     match key_map.get(key_event.key_code(), key_event.meta_state()) {
         Ok(KeyMapChar::Unicode(unicode)) => {
@@ -257,9 +303,8 @@ pub fn to_keys(
         _ => None,
     }
     .map(SmolStr::new);
-    let alone = app
-        .device_key_character_map(key_event.device_id())
-        .and_then(|map| map.get(keycode, MetaState(0)))
+    let alone = KeyMap { app, device: key_event.device_id() }
+        .get(keycode, MetaState(0))
         .ok()
         .map(|alone| match alone {
             KeyMapChar::CombiningAccent(accent) => KeyMapChar::Unicode(accent),
