@@ -17,7 +17,7 @@ A build that is not for release uses `sample-dev`, so it never touches the insta
 | --- | --- | --- |
 | `folders` | | The app's folders (`App::config_file`, `data_dir`, `local_data_dir`, `state_dir`, `cache_dir`, `runtime_dir`), the person's (`home`, `user_home`, `of_person`), and paths to show (`shown`, `expand_home`, `abbreviate_home`) |
 | `atomic` | | `write`, `write_in_folder` and `write_private`: a file is written whole or not at all |
-| `sandbox` | | The Mac App Store's sandbox: `keep_folder` and `regain_folders` for a folder the person chose, `bookmark` and `regain` for one file |
+| `sandbox` | | Access to chosen files and folders after the app starts anew, which phones and the Mac App Store's sandbox take back |
 | `package` | | The Microsoft Store's package |
 | `instance` | `instance` | One running copy: `claim` makes this launch the running copy or hands it the files |
 | `words` | `words` | Texts from Fluent files in the person's language, and a check of the translations |
@@ -136,9 +136,25 @@ let chosen: Vec<File> = dialog.several().await?;
 | Android | The file picker, or with `photos` the photo picker. `whole_folder` is an error |
 | iPhone | The same two. `save` asks nothing and gives a free name in `folder` or the app's documents |
 
-`File::path` is a path everywhere but on Android, where it is a `content://` address. `File::open`, `write` and `copy_to` work with both. An iPhone lets the app use a chosen file until the app ends. Chosen photos are copied to `files::copies()`, which an app may empty as it starts.
+`File::path` is a path everywhere but on Android, where it is a `content://` address. `File::open`, `write` and `copy_to` work with both. Chosen photos are copied to `files::copies()`, which an app may empty as it starts.
 
 `files::on_opened` hands over the files and links that other apps open with this one on Android and on an iPhone, where `files::scene::start` comes first in `main` and `Info.plist` names `ScrambleScene`, see IPHONE.md. An app with scramble-ui gets them as `mobile::Event::Opened`. `files::path_of` gives the path of a `file:` address, such as a dropped file's.
+
+### After the app starts anew
+
+Phones and the Mac App Store's sandbox lend a chosen file or folder only until the app quits. `sandbox` keeps it for later.
+
+```rust
+// As the person opens a file:
+let kept: Option<Vec<u8>> = sandbox::bookmark(&file.path);
+// At a later start:
+let path: Option<PathBuf> = sandbox::regain(&kept);
+```
+
+- `bookmark` gives bytes for the app to store. `None` on a computer means that the path is enough, and on a phone that the system gives the file only for now, as with most files that another Android app shares.
+- `regain` says where the file is now, as it may have moved. `None` means that the access is gone. On Android the file itself may still be gone: see if `File::open` works.
+- `let_go` is for a file that the app forgets. Android 10 and older keep 128 files for an app and newer ones 512, and then drop the oldest.
+- `keep_folder` stores the access to a chosen folder under a name, such as its setting's. Call `regain_folders` as the app starts, before it saves to one. `kept_folder` says where it is now. Android has no chosen folders, and there they do nothing.
 
 ## The tray
 

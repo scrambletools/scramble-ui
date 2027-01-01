@@ -255,12 +255,23 @@ final class Touch: XCTestCase {
             if openSaved(name) {
                 hears("^picked 1")
                 hears("^opened Some\\(\"\(name).txt\"\\) of 10 bytes")
+                hears("^kept true")
+                reopens(name)
                 return
             }
             end()
             start()
         }
         XCTFail("the picker hands over no file")
+    }
+
+    private func reopens(_ name: String) {
+        let folder = URL(fileURLWithPath: given["SAID"]!).deletingLastPathComponent()
+        let (before, after) = (folder.appendingPathComponent("\(name).txt"), folder.appendingPathComponent("moved.txt"))
+        end()
+        XCTAssertNoThrow(try FileManager.default.moveItem(at: before, to: after))
+        sample.open(URL(string: "sample:reopen")!)
+        hears("^reopened \"moved.txt\" of 10 bytes, folder true")
     }
 
     func testNothingPicked() {

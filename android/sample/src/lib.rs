@@ -12,11 +12,13 @@ use scramble_system::awake::{self, Awake, Hold};
 use scramble_system::files::{Choice, Dialog, File, Photos, Saved};
 use scramble_system::permissions::{self, Permission};
 use scramble_system::secrets::Secrets;
+use scramble_system::{App, atomic, sandbox};
 use scramble_ui::button::{Kind, button};
 use scramble_ui::mobile::{self, Enter, Event, Field, Screen};
 use scramble_ui::touch::{Fingertip, Gesture, Gestures};
 use scramble_ui::{desktop, scheme};
 
+const APP: App = App::new("sample", false);
 const SECRETS: Secrets = Secrets {
     service: "sample",
     key: "sample",
@@ -129,6 +131,8 @@ enum Message {
     Awake,
     Link,
     Own,
+    Reopen,
+    Forget,
     Edited(String),
     Typed(String),
     Gesture(Gesture),
@@ -206,8 +210,42 @@ fn secrets() -> Result<(), String> {
     SECRETS.delete("password")
 }
 
+fn kept() -> PathBuf {
+    APP.state_dir().unwrap_or_default().join("kept")
+}
+
+/// Keeps a file and its folder for the sample's next start.
+fn keep(file: &File) -> std::io::Result<()> {
+    let bookmark = sandbox::bookmark(&file.path).ok_or(std::io::ErrorKind::PermissionDenied)?;
+    if let Some(folder) = file.path.parent() {
+        sandbox::keep_folder(&APP, "picked", folder)?;
+    }
+    atomic::write_in_folder(&kept(), &bookmark)
+}
+
+fn reopen() -> std::io::Result<String> {
+    let Some(path) = sandbox::regain(&std::fs::read(kept())?) else {
+        return Ok("reopened nothing".to_owned());
+    };
+    let file = File {
+        path,
+        name: None,
+        size: None,
+        media_type: None,
+    };
+    let mut bytes = Vec::new();
+    file.open()?.read_to_end(&mut bytes)?;
+    file.write()?.write_all(&bytes)?;
+    Ok(format!(
+        "reopened {:?} of {} bytes, folder {}",
+        file.path.file_name().unwrap_or_default(),
+        bytes.len(),
+        sandbox::kept_folder(&APP, "picked").is_some()
+    ))
+}
+
 /// Each by the name test.sh starts it with, as in `sample:save`.
-fn actions() -> [(&'static str, &'static str, Message); 11] {
+fn actions() -> [(&'static str, &'static str, Message); 13] {
     [
         ("files", "Pick files", Message::PickFiles),
         ("photo", "Pick a photo", Message::PickPhotos),
@@ -220,6 +258,8 @@ fn actions() -> [(&'static str, &'static str, Message); 11] {
         ("awake", "Stay awake", Message::Awake),
         ("link", "Open a link", Message::Link),
         ("own", "Own text field", Message::Own),
+        ("reopen", "Reopen the file", Message::Reopen),
+        ("forget", "Forget the file", Message::Forget),
     ]
 }
 
@@ -313,6 +353,7 @@ impl Sample {
                         ),
                         Err(error) => format!("failed to open {file:?}: {error}"),
                     });
+                    say(&format!("kept {}", keep(&file).is_ok()));
                     opened.chain(shown)
                 }));
             }
@@ -407,6 +448,13 @@ impl Sample {
             Message::Own => {
                 self.own = !self.own;
                 say(&format!("own {}", self.own));
+            }
+            Message::Reopen => {
+                return told(reopen().unwrap_or_else(|error| format!("failed to reopen: {error}")));
+            }
+            Message::Forget => {
+                sandbox::let_go(&std::fs::read(kept()).unwrap_or_default());
+                return told("forgot the file");
             }
             Message::Edited(text) => say(&format!("edited {text:?}")),
             Message::Typed(typed) => {
