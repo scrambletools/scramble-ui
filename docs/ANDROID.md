@@ -39,8 +39,8 @@ Apps that play or record media also use scramble-media, whose
    ```
 
    An app with its own copy of winit needs this copy's
-   `src/platform_impl/android/mod.rs` and `src/platform/android.rs`, or it
-   does not build for Android.
+   `src/platform_impl/android`, `src/platform_impl/ios`, `src/platform` and
+   `Cargo.toml`, or it builds for neither Android nor iOS.
 
 2. **The library.** Android loads the app as a `cdylib`. An app whose code
    is a program can build it as an example with
@@ -139,6 +139,11 @@ Apps that play or record media also use scramble-media, whose
 - Back comes as the key `BrowserBack`, once for each press. Where there is
   nothing left to close, call `mobile::move_to_background()`. On Android 16
   it needs the manifest to leave `enableOnBackInvokedCallback` on.
+- A keyboard, a mouse and a touchpad work as on a computer. Each key comes
+  with its modifiers. A mouse's pointer, buttons and wheel are iced's mouse
+  events, and the pointer has the shape of the `mouse::Interaction`. Two
+  fingers on a touchpad scroll, pinch and turn. Fingers on the screen stay
+  touches, so nothing may be reached by hovering or a right click alone.
 - Call `mobile::dress` after each update. Only changes reach the system.
 - `system::permissions`, `system::awake` and, with that feature of
   scramble-system on, `system::secrets` work here as elsewhere, see SYSTEM.md.
