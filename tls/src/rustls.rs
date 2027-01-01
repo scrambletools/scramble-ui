@@ -116,6 +116,11 @@ pub(crate) fn socket(tls: &Tls) -> &TcpStream {
     either!(tls, stream => &stream.sock)
 }
 
+pub(crate) fn certificate(tls: &mut Tls) -> io::Result<Option<Vec<u8>>> {
+    let all = either!(tls, stream => stream.conn.peer_certificates());
+    Ok(all.and_then(|all| all.first()).map(|first| first.to_vec()))
+}
+
 pub(crate) fn waiting(tls: &mut Tls) -> io::Result<bool> {
     let state =
         either!(tls, stream => stream.conn.process_new_packets()).map_err(io::Error::other)?;

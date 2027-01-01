@@ -48,6 +48,15 @@ pub(crate) fn socket(tls: &Tls) -> &TcpStream {
     tls.get_ref()
 }
 
+// Its successor needs macOS 12.
+#[allow(deprecated)]
+pub(crate) fn certificate(tls: &mut Tls) -> io::Result<Option<Vec<u8>>> {
+    let trust = tls.context().peer_trust2().map_err(io::Error::other)?;
+    Ok(trust
+        .and_then(|trust| trust.certificate_at_index(0))
+        .map(|certificate| certificate.to_der()))
+}
+
 pub(crate) fn waiting(tls: &mut Tls) -> io::Result<bool> {
     tls.context()
         .buffered_read_size()
