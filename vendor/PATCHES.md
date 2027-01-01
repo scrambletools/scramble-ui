@@ -333,6 +333,8 @@ iced app on macOS. The full diff is `winit.patch`.
   ended the app; the parent is now Android's loader. A view can't be asked for
   its delegate there either. `iced_winit` takes this copy by its path, so an
   app needs no line for it.
+- `accesskit_android/src/node.rs`, `inject.rs` and `util.rs`: places are those
+  of the window, as on a desktop the view starts below the title bar.
 
 **Updating:** put the same calls in the new version, or drop them once iced
 has its own accessibility support.
