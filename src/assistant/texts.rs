@@ -35,6 +35,15 @@ pub(super) fn say_of(key: &str, values: &[(&str, &str)]) -> String {
     WORDS.get_args(key, values.iter().copied().collect::<HashMap<_, _>>())
 }
 
+/// The text for a computer, or the one for a phone or tablet.
+pub(super) fn either(computer: &'static str, phone: &'static str) -> &'static str {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        phone
+    } else {
+        computer
+    }
+}
+
 /// A name that leaves the text around it in the reading direction.
 pub(super) fn apart(name: &str) -> String {
     if crate::dir::rtl() {
@@ -74,6 +83,27 @@ mod tests {
     #[test]
     fn the_translations_fit() {
         assert_eq!(WORDS.problems(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_phone_is_not_called_a_computer() {
+        let of = [("provider", "Ollama"), ("app", "sample")];
+        for (tag, _) in TEXTS.0 {
+            let words = Words::new(&TEXTS, "assistant", "en");
+            words.show(&[tag.split('/').next().unwrap().to_owned()]);
+            let text = |key| words.get_args(key, HashMap::from(of));
+            for (computer, phone) in [
+                ("group-local", "group-on-device"),
+                ("settings-none", "settings-none-phone"),
+                ("settings-no-server", "settings-no-server-phone"),
+            ] {
+                assert_ne!(text(computer), text(phone), "{tag}");
+            }
+            assert!(text("settings-no-server-phone").contains("Ollama"), "{tag}");
+        }
+        for key in ["group-on-device", "settings-no-server-phone"] {
+            assert!(!say_of(key, &of).contains("this computer"), "{key}");
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! An app's settings: the dialog, its rows, and the choice of light or dark and of a color. The app gives the words.
 
-mod fold;
+pub(crate) mod fold;
 
 use std::ops::RangeInclusive;
 
@@ -196,7 +196,7 @@ pub fn slider_row<'a, Message: Clone + 'a>(
         .label(amount.title.clone())
         .value(amount.shown.clone());
     let shown = styled(amount.shown, Type::LabelLarge).style(style::on_surface_variant);
-    Element::new(Fold([
+    Element::from(Fold::slider([
         titled(amount.title, amount.note),
         shown.into(),
         spoken(meaning, slider),

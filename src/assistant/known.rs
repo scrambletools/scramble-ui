@@ -1,7 +1,7 @@
 use scramble_control::chat::{ModelChoice, Provider, friendly_name};
 
 use super::Model;
-use super::texts::{say, say_of};
+use super::texts::{either, say, say_of};
 
 pub fn label(provider: Provider) -> String {
     match provider {
@@ -50,7 +50,10 @@ impl Model {
             Some(host) if !is_here(host) => {
                 say_of("group-remote", &[("provider", &label), ("host", host)])
             }
-            _ => say_of("group-local", &[("provider", &label)]),
+            _ => say_of(
+                either("group-local", "group-on-device"),
+                &[("provider", &label)],
+            ),
         }
     }
 }

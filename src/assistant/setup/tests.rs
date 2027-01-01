@@ -57,3 +57,27 @@ fn a_file_that_cant_be_read_loses_nothing() {
     assert!(assistant.error.is_some());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "models = 1");
 }
+
+fn found_here(width: f32) -> (iced::Rectangle, iced::Rectangle) {
+    let mut assistant = Assistant::new(APP, None, None);
+    let address = "http://localhost:1234".to_owned();
+    assistant.form = Form::new(Provider::OpenAiCompatible);
+    assistant.form.found = Found::Models(Some(address), Vec::new());
+    let size = iced::Size::new(width, 800.0);
+    let view = assistant.view();
+    let mut shown = iced_test::Simulator::with_size(iced::Settings::default(), size, view);
+    let said = "OpenAI-compatible server is running at localhost:1234.";
+    let text = shown.find(said).expect("the address is shown");
+    let button = shown.find("Look again").expect("the button is shown");
+    (text.bounds(), button.bounds())
+}
+
+#[test]
+fn a_phones_buttons_are_below_the_text() {
+    let (text, button) = found_here(342.0);
+    assert!(text.width > 250.0, "{text:?}");
+    assert!(button.y >= text.y + text.height, "{button:?}");
+    let (text, button) = found_here(600.0);
+    assert!((text.center_y() - button.center_y()).abs() < 2.0);
+    assert!(button.x > text.x + text.width);
+}

@@ -7,13 +7,14 @@ use scramble_control::chat::{
 };
 
 use super::super::known::label;
-use super::super::texts::{apart, say, say_of};
+use super::super::texts::{apart, either, say, say_of};
 use super::{Assistant, Event, Form, Found, Message, Model};
 use crate::button::{Kind, Size, button, icon_button};
 use crate::component::{Backdrop, section, text_field, tip};
 use crate::font::{Type, aligned, styled};
+use crate::settings::fold::Fold;
 use crate::settings::{error, note, switch_row};
-use crate::{Icon, column, dir, dropdown, style};
+use crate::{Icon, column, dropdown, style};
 
 /// A provider as its menu lists it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,16 +60,9 @@ fn faint<'a>(text: String) -> Element<'a, Event> {
         .into()
 }
 
-/// What takes the room, with buttons after it.
+/// What takes the room, with buttons after it, or below it on a phone.
 fn line<'a>(first: Element<'a, Event>, after: Vec<Element<'a, Event>>) -> Element<'a, Event> {
-    let first = container(first)
-        .width(Fill)
-        .align_x(dir::horizontal_start());
-    let mut line = crate::line![first].spacing(8).align_y(Center);
-    for next in after {
-        line = line.push(next);
-    }
-    line.into()
+    Fold::buttons(first, after).into()
 }
 
 fn text_button<'a>(key: &str, pressed: impl Into<Option<Event>>) -> Element<'a, Event> {
@@ -98,7 +92,7 @@ impl Assistant {
             models = models.push(error(wrong.clone()));
         }
         if self.models.is_empty() {
-            models = models.push(note(say("settings-none")));
+            models = models.push(note(say(either("settings-none", "settings-none-phone"))));
         }
         for model in &self.models {
             models = models.push(self.model_row(model));
@@ -332,7 +326,8 @@ impl Form {
                 parts.push(note(if HTTPS_ONLY {
                     say_of("settings-https", &values)
                 } else {
-                    say_of("settings-no-server", &values)
+                    let key = either("settings-no-server", "settings-no-server-phone");
+                    say_of(key, &values)
                 }));
                 if let Some(page) = server_page(self.provider) {
                     let get = button(Kind::Tonal, say_of("settings-get-server", &[of]));
