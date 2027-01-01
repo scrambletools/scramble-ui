@@ -431,7 +431,8 @@ fi
 # From 16 on the keyboard on the screen stays small beside a real one.
 if [ "${ANDROID_API:-35}" -lt 36 ]; then hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'; fi
 if [ "${ANDROID_API:-35}" = 35 ]; then
-    built_in
+    "$adb" emu event text Own >/dev/null
+    hears 'typed ".*Own"'
     # Alt+E is an accent there, for the letter after it.
     "$adb" shell "input keycombination 57 33; input keyevent 33"
     hears 'key Character\("e"\) Unidentified None Modifiers\(ALT\)'
