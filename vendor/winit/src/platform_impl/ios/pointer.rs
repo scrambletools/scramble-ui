@@ -82,6 +82,9 @@ impl WinitView {
 
     pub(super) fn hover(&self, recognizer: &UIHoverGestureRecognizer) {
         let hovers = self.follow(recognizer) != TouchPhase::Ended;
+        if hovers {
+            self.point(unsafe { recognizer.locationInView(Some(self)) });
+        }
         self.ivars().pointer.hovers.set(hovers);
         self.leave_unless_used();
     }
@@ -110,39 +113,52 @@ impl WinitView {
     }
 
     pub(super) fn scroll(&self, recognizer: &UIPanGestureRecognizer) {
-        let phase = self.follow(recognizer);
         let moved = recognizer.translationInView(Some(self));
+        let place = unsafe { recognizer.locationInView(Some(self)) };
+        // The place moves with the scrolling, though the pointer doesn't.
+        self.enter(CGPoint::new(place.x - moved.x, place.y - moved.y));
+        let phase = self.follow(recognizer);
         recognizer.setTranslation_inView(CGPoint::new(0.0, 0.0), Some(self));
         self.tell([WindowEvent::MouseWheel {
             device_id: DEVICE_ID,
             delta: MouseScrollDelta::PixelDelta(self.physical(moved)),
             phase,
         }]);
+        self.leave_unless_used();
     }
 
     pub(super) fn pinch(&self, recognizer: &UIPinchGestureRecognizer) {
+        self.enter(unsafe { recognizer.locationInView(Some(self)) });
         let phase = self.follow(recognizer);
         let delta = recognizer.scale() - 1.0;
         unsafe { recognizer.setScale(1.0) };
         self.tell([WindowEvent::PinchGesture { device_id: DEVICE_ID, delta, phase }]);
+        self.leave_unless_used();
     }
 
     pub(super) fn turn(&self, recognizer: &UIRotationGestureRecognizer) {
+        self.enter(unsafe { recognizer.locationInView(Some(self)) });
         let phase = self.follow(recognizer);
         let delta = -recognizer.rotation().to_degrees() as f32;
         unsafe { recognizer.setRotation(0.0) };
         self.tell([WindowEvent::RotationGesture { device_id: DEVICE_ID, delta, phase }]);
+        self.leave_unless_used();
     }
 
     fn follow(&self, recognizer: &UIGestureRecognizer) -> TouchPhase {
         self.hold(to_modifiers(unsafe { recognizer.modifierFlags() }));
-        let phase = match recognizer.state() {
+        match recognizer.state() {
             UIGestureRecognizerState::Began => TouchPhase::Started,
             UIGestureRecognizerState::Changed => TouchPhase::Moved,
-            _ => return TouchPhase::Ended,
-        };
-        self.point(unsafe { recognizer.locationInView(Some(self)) });
-        phase
+            _ => TouchPhase::Ended,
+        }
+    }
+
+    /// Where the pointer is, unless that is known.
+    fn enter(&self, place: CGPoint) {
+        if !self.ivars().pointer.inside.get() {
+            self.point(place);
+        }
     }
 
     fn point(&self, place: CGPoint) {
