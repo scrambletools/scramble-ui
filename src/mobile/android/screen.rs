@@ -104,6 +104,11 @@ pub fn resize(env: &mut JNIEnv, activity: &JObject, width: i32, height: i32) -> 
     if java::sdk() < 37 {
         return Ok(());
     }
+    let name = env.new_string("A caller's name")?;
+    let name = [JValue::Object(&name)];
+    env.call_method(activity, "setTitle", "(Ljava/lang/CharSequence;)V", &name)?;
+    let about = env.new_object("android/app/ActivityManager$TaskDescription", "(Ljava/lang/String;)V", &name)?;
+    env.call_method(activity, "setTaskDescription", "(Landroid/app/ActivityManager$TaskDescription;)V", &[JValue::Object(&about)])?;
     let windows = env
         .call_method(
             activity,
