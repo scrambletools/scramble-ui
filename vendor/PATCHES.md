@@ -267,6 +267,9 @@ the side an empty text field starts on.
   from before a turn of the phone, and the picture stayed stretched until
   the next touch. Two more pictures follow each new size, as OpenGL can
   still draw the first one at the old size.
+- `src/platform_impl/android/mod.rs`: a window is drawn from the activity's
+  start to its stop, rather than only while it is resumed. In picture in
+  picture, and beside another app, it is paused and still seen.
 - `Cargo.toml`, `src/platform_impl/macos/view.rs` and `cursor.rs`: the
   feature `macos-public-api`, off by default, leaves out undocumented
   AppKit methods. Without `_wantsKeyDownForEvent:`, winit may not see

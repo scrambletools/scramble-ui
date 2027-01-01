@@ -292,7 +292,40 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                  MainEvent::RedrawNeeded { .. } => pending_redraw = true,
                  MainEvent::ContentRectChanged { .. } => {
                      warn!("TODO: find a way to notify application of content rect change");
-@@ -330,14 +352,9 @@
+@@ -266,12 +288,12 @@
+                     callback(event::Event::MemoryWarning, self.window_target());
+                 },
+                 MainEvent::Start => {
+-                    // XXX: how to forward this state to applications?
+-                    warn!("TODO: forward onStart notification to application");
++                    // PATCHED: a paused window can still be seen, in picture in picture for one.
++                    debug!("App Started - is running");
++                    self.running = true;
+                 },
+                 MainEvent::Resume { .. } => {
+-                    debug!("App Resumed - is running");
+-                    self.running = true;
++                    debug!("App Resumed");
+                 },
+                 MainEvent::SaveState { .. } => {
+                     // XXX: how to forward this state to applications?
+@@ -279,12 +301,11 @@
+                     warn!("TODO: forward saveState notification to application");
+                 },
+                 MainEvent::Pause => {
+-                    debug!("App Paused - stopped running");
+-                    self.running = false;
++                    debug!("App Paused");
+                 },
+                 MainEvent::Stop => {
+-                    // XXX: how to forward this state to applications?
+-                    warn!("TODO: forward onStop notification to application");
++                    debug!("App Stopped - stopped running");
++                    self.running = false;
+                 },
+                 MainEvent::Destroy => {
+                     // XXX: maybe exit mainloop to drop things before being
+@@ -330,14 +351,9 @@
          }
  
          if self.running {
@@ -310,7 +343,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                  let event = event::Event::WindowEvent {
                      window_id: window::WindowId(WindowId),
                      event: event::WindowEvent::Resized(size),
-@@ -346,8 +363,9 @@
+@@ -346,8 +362,9 @@
              }
  
              pending_redraw |= self.redraw_flag.get_and_reset();
@@ -322,7 +355,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                  let event = event::Event::WindowEvent {
                      window_id: window::WindowId(WindowId),
                      event: event::WindowEvent::RedrawRequested,
-@@ -384,6 +402,13 @@
+@@ -384,6 +401,13 @@
                      MotionAction::Up | MotionAction::PointerUp => Some(event::TouchPhase::Ended),
                      MotionAction::Move => Some(event::TouchPhase::Moved),
                      MotionAction::Cancel => Some(event::TouchPhase::Cancelled),
@@ -336,7 +369,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                      _ => {
                          None // TODO mouse events
                      },
-@@ -549,7 +574,7 @@
+@@ -549,7 +573,7 @@
          self.pending_redraw |= self.redraw_flag.get_and_reset();
  
          timeout =
@@ -345,7 +378,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                  // If we already have work to do then we don't want to block on the next poll
                  Some(Duration::ZERO)
              } else {
-@@ -577,10 +602,10 @@
+@@ -577,10 +601,10 @@
                      //
                      // For now, user_events and redraw_requests are the only reasons to expect
                      // a wake up here so we can ignore the wake up if there are no events/requests.
@@ -359,7 +392,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
                      {
                          return;
                      }
-@@ -610,6 +635,10 @@
+@@ -610,6 +634,10 @@
          });
      }
  
@@ -370,7 +403,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
      pub fn window_target(&self) -> &event_loop::ActiveEventLoop {
          &self.window_target
      }
-@@ -1082,7 +1111,9 @@
+@@ -1082,7 +1110,9 @@
  
      pub fn size(&self) -> PhysicalSize<u32> {
          if let Some(native_window) = self.app.native_window() {
