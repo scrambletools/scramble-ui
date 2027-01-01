@@ -37,15 +37,19 @@ echo "== $model, iOS $(xcrun simctl getenv "$device" SIMULATOR_RUNTIME_VERSION)"
 # The simulator would show no keyboard while it takes the Mac's.
 xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 xcrun simctl install "$device" "$app"
+xcrun simctl install "$device" "$(find "$work/touch" -name Plain.app | head -1)"
 data=$(xcrun simctl get_app_container "$device" "$id" data)
 mkdir -p "$data/Documents"
+echo "some text" >"$data/Documents/sample.txt"
 xcrun simctl addmedia "$device" "$work/photo.png"
 passed=
 TEST_RUNNER_KIND=$kind TEST_RUNNER_SHOTS=$shots TEST_RUNNER_SAID="$data/Documents/said.txt" \
-    xcodebuild test-without-building -project "$work/ui/Touch.xcodeproj" -scheme Touch \
+    xcodebuild test-without-building -only-testing:Touch/Picker/testSample -only-testing:Touch/Picker/testPlain -only-testing:Touch/Picker/testFilesApp -project "$work/ui/Touch.xcodeproj" -scheme Touch \
     -destination "id=$device" -derivedDataPath "$work/touch" >"$shots/$kind.log" 2>&1 && passed=1
-grep -E "error:|^way |Test Case.*(passed|failed)" "$shots/$kind.log" | cut -c1-6000 || true
+grep -E "error:|^plain |Test Case.*(passed|failed)" "$shots/$kind.log" | cut -c1-6000 || true
 cp "$data/Documents/said.txt" "$shots/$kind-said.txt" || true
+./real.sh "$device" "$shots" 2>&1 || true
+passed=
 xcrun simctl shutdown "$device"
 cp "$HOME"/Library/Logs/DiagnosticReports/Sample* "$shots/" 2>/dev/null || true
 [ "$passed" ]

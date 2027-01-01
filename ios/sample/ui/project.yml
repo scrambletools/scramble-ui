@@ -6,16 +6,29 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     deploymentTarget: "17.0"
-    sources: [Touch.swift]
+    sources: [Touch.swift, Picker.swift]
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: tools.scramble.touch
+        SWIFT_VERSION: "5"
+  Plain:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [plain]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        PRODUCT_BUNDLE_IDENTIFIER: tools.scramble.plain
         SWIFT_VERSION: "5"
 schemes:
   Touch:
     build:
       targets:
         Touch: [test]
+        Plain: [test]
     test:
       targets: [Touch]

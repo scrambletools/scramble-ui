@@ -284,9 +284,8 @@ final class Touch: XCTestCase {
         shot("either")
         press("Files")
         let file = cell(name)
-        for way in 0..<3 where !file.waitForExistence(timeout: 15) && cell("Sample").exists {
-            print("way \(way) keyboard \(sample.keyboards.count)")
-            cell("Sample").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        for _ in 0..<3 where !file.waitForExistence(timeout: 15) && cell("Sample").exists {
+            cell("Sample").tap()
         }
         XCTAssertTrue(file.waitForExistence(timeout: 15), "the files show no \(name): \(sample.debugDescription)")
         rest(2)
