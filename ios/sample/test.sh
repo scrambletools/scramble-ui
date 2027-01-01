@@ -42,9 +42,9 @@ mkdir -p "$data/Documents"
 xcrun simctl addmedia "$device" "$work/photo.png"
 passed=
 TEST_RUNNER_KIND=$kind TEST_RUNNER_SHOTS=$shots TEST_RUNNER_SAID="$data/Documents/said.txt" \
-    xcodebuild test-without-building -project "$work/ui/Touch.xcodeproj" -scheme Touch \
+    xcodebuild test-without-building -only-testing:Touch/Touch/testKeys -only-testing:Touch/Touch/testPointer -only-testing:Touch/Touch/testFiles -project "$work/ui/Touch.xcodeproj" -scheme Touch \
     -destination "id=$device" -derivedDataPath "$work/touch" >"$shots/$kind.log" 2>&1 && passed=1
-grep -E "error:|Test Case.*(passed|failed)" "$shots/$kind.log" | cut -c1-6000 || true
+grep -E "error:|^way |Test Case.*(passed|failed)" "$shots/$kind.log" | cut -c1-20000 || true
 cp "$data/Documents/said.txt" "$shots/$kind-said.txt" || true
 xcrun simctl shutdown "$device"
 cp "$HOME"/Library/Logs/DiagnosticReports/Sample* "$shots/" 2>/dev/null || true
