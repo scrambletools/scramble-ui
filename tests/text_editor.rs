@@ -334,3 +334,315 @@ fn a_selection_covers_the_text_it_holds() {
         assert!(near(regions[1].x, typing.span(1).start), "{align:?}");
     }
 }
+
+mod widget {
+    use super::*;
+    use iced::advanced::{InputMethod, input_method};
+    use iced::widget::text_editor::{Content, TextEditor};
+    use iced_test::runtime::user_interface::State;
+
+    const SIZE: Size<u32> = Size::new(300, 120);
+
+    /// An editor on a screen, which keeps its state while its view changes.
+    struct Screen {
+        renderer: iced::Renderer,
+        cache: Cache,
+        content: Content,
+        caret: Rectangle,
+        boxed: bool,
+    }
+
+    type View<'a, H> = TextEditor<'a, H, Action>;
+
+    /// Lets a closure take and give a view of any lifetime.
+    fn look<H: iced::advanced::text::Highlighter, L>(look: L) -> L
+    where
+        L: for<'a> Fn(View<'a, PlainText>) -> View<'a, H>,
+    {
+        look
+    }
+
+    impl Screen {
+        fn new(text: &str) -> Self {
+            let renderer = iced::futures::executor::block_on(<iced::Renderer as Headless>::new(
+                Font::DEFAULT,
+                16.0.into(),
+                Some("tiny-skia"),
+            ))
+            .expect("a renderer");
+            Self {
+                renderer,
+                cache: Cache::default(),
+                content: Content::with_text(text),
+                caret: Rectangle::default(),
+                boxed: false,
+            }
+        }
+
+        /// The darkness of each pixel after `events`, without the caret, which blinks.
+        fn show<H: iced::advanced::text::Highlighter>(
+            &mut self,
+            look: impl for<'a> Fn(View<'a, PlainText>) -> View<'a, H>,
+            events: &[Event],
+        ) -> Vec<u8> {
+            let size = Size::new(SIZE.width as f32, SIZE.height as f32);
+            let at = mouse::Cursor::Available(Point::new(1.0, 1.0));
+            for event in events {
+                let mut actions = Vec::new();
+                let view = look(
+                    text_editor(&self.content)
+                        .on_action(|action| action)
+                        .padding(0)
+                        .style(plain),
+                );
+                let cache = std::mem::take(&mut self.cache);
+                let mut interface: UserInterface<'_, Action, Theme, iced::Renderer> =
+                    UserInterface::build(view, size, cache, &mut self.renderer);
+                let mut clipboard = iced::advanced::clipboard::Null;
+                let (state, _) = interface.update(
+                    std::slice::from_ref(event),
+                    at,
+                    &mut self.renderer,
+                    &mut clipboard,
+                    &mut actions,
+                );
+                assert!(!matches!(state, State::Outdated));
+                self.cache = interface.into_cache();
+                for action in actions {
+                    self.content.perform(action);
+                }
+            }
+            let view = look(
+                text_editor(&self.content)
+                    .on_action(|action| action)
+                    .padding(0)
+                    .style(plain),
+            );
+            let cache = std::mem::take(&mut self.cache);
+            let mut interface: UserInterface<'_, Action, Theme, iced::Renderer> =
+                UserInterface::build(view, size, cache, &mut self.renderer);
+            let late = std::time::Instant::now() + std::time::Duration::from_millis(600);
+            let (state, _) = interface.update(
+                &[Event::Window(window::Event::RedrawRequested(late))],
+                at,
+                &mut self.renderer,
+                &mut iced::advanced::clipboard::Null,
+                &mut vec![],
+            );
+            if let State::Updated {
+                input_method:
+                    InputMethod::Enabled {
+                        cursor, preedit, ..
+                    },
+                ..
+            } = state
+            {
+                self.caret = cursor;
+                self.boxed = preedit.is_some_and(|preedit| !preedit.content.is_empty());
+            }
+            let style = renderer::Style {
+                text_color: Color::BLACK,
+            };
+            interface.draw(&mut self.renderer, &Theme::Light, &style, at);
+            self.cache = interface.into_cache();
+            let shown = self.renderer.screenshot(SIZE, 1.0, Color::WHITE);
+            shown
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|[red, ..]| 255 - red)
+                .collect()
+        }
+    }
+
+    fn plain(_: &Theme, _: text_editor::Status) -> text_editor::Style {
+        text_editor::Style {
+            background: Color::WHITE.into(),
+            border: iced::Border::default(),
+            placeholder: Color::BLACK,
+            value: Color::BLACK,
+            selection: Color::from_rgb(0.9, 0.9, 0.9),
+        }
+    }
+
+    fn compose(text: &str, chosen: Option<Range<usize>>) -> Event {
+        Event::InputMethod(input_method::Event::Preedit(text.to_owned(), chosen))
+    }
+
+    fn click() -> [Event; 2] {
+        [
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        ]
+    }
+
+    /// The rows and columns where the second picture is darker, and whether it is lighter anywhere.
+    fn added(before: &[u8], after: &[u8]) -> (Vec<(usize, usize)>, bool) {
+        let width = SIZE.width as usize;
+        let pairs = || before.iter().zip(after).enumerate();
+        let darker = pairs().filter(|(_, (before, after))| **after > before.saturating_add(20));
+        (
+            darker.map(|(at, _)| (at / width, at % width)).collect(),
+            pairs().any(|(_, (before, after))| *before > after.saturating_add(20)),
+        )
+    }
+
+    #[test]
+    fn composed_text_shows_as_it_will_when_it_is_done() {
+        for align in SIDES {
+            let look = look(|editor| editor.width(150).align_x(align).compose_in_place(true));
+            let mut screen = Screen::new("one two\nthree");
+            screen.show(look, &click());
+            let composing = screen.show(look, &[compose("zzz", Some(3..3))]);
+            assert!(!screen.boxed);
+            assert_eq!(screen.content.text(), "one two\nthree");
+            let caret = screen.caret;
+            let done = screen.show(
+                look,
+                &[
+                    compose("", None),
+                    Event::InputMethod(input_method::Event::Commit("zzz".to_owned())),
+                ],
+            );
+            assert_eq!(screen.content.text(), "zzzone two\nthree");
+            assert_eq!(screen.caret, caret, "{align:?}");
+            let (underline, lighter) = added(&done, &composing);
+            assert!(!lighter && !underline.is_empty(), "{align:?}");
+            let rows: Vec<_> = underline.iter().map(|(row, _)| *row).collect();
+            assert!(rows.iter().max().unwrap() - rows.iter().min().unwrap() <= 1);
+        }
+    }
+
+    #[test]
+    fn composed_text_takes_the_place_of_the_selection() {
+        let look = look(|editor| editor.width(150).compose_in_place(true));
+        let mut screen = Screen::new("one two\nthree\nfour");
+        screen.show(look, &click());
+        screen.content.perform(Action::Select(Motion::Down));
+        screen.content.perform(Action::Select(Motion::Down));
+        let composing = screen.show(look, &[compose("zz", None)]);
+        let mut done = Screen::new("zzfour");
+        let done = done.show(look, &[]);
+        assert!(!added(&done, &composing).1);
+        assert_eq!(screen.content.text(), "one two\nthree\nfour");
+        let stopped = screen.show(look, &[Event::InputMethod(input_method::Event::Closed)]);
+        assert!(added(&composing, &stopped).0.len() > 50);
+    }
+
+    #[test]
+    fn composed_text_stays_in_its_box_unless_the_app_asks() {
+        let look = look(|editor| editor.width(150));
+        let mut screen = Screen::new("one");
+        let before = screen.show(look, &click());
+        let after = screen.show(look, &[compose("zzz", Some(3..3))]);
+        assert!(screen.boxed);
+        assert_eq!(before, after);
+    }
+
+    #[derive(Debug)]
+    struct Words(usize);
+
+    /// Highlights the words that begin with an "u".
+    impl iced::advanced::text::Highlighter for Words {
+        type Settings = ();
+        type Highlight = bool;
+        type Iterator<'a> = std::vec::IntoIter<(Range<usize>, bool)>;
+
+        fn new((): &()) -> Self {
+            Self(0)
+        }
+
+        fn update(&mut self, (): &()) {}
+
+        fn change_line(&mut self, line: usize) {
+            self.0 = self.0.min(line);
+        }
+
+        fn highlight_line(&mut self, line: &str) -> Self::Iterator<'_> {
+            self.0 += 1;
+            let words = line.split_whitespace().map(|word| {
+                let start = word.as_ptr() as usize - line.as_ptr() as usize;
+                (start..start + word.len(), word.starts_with('u'))
+            });
+            words.collect::<Vec<_>>().into_iter()
+        }
+
+        fn current_line(&self) -> usize {
+            self.0
+        }
+    }
+
+    #[test]
+    fn what_the_app_picks_is_underlined() {
+        let bare = look(|editor| {
+            editor
+                .width(150)
+                .compose_in_place(true)
+                .highlight_with::<Words>((), |_, _| Default::default())
+        });
+        let lined = self::look(|editor| bare(editor).underline(|under| *under));
+        let mut screen = Screen::new("one\nxx under");
+        let without = screen.show(bare, &click());
+        let with = screen.show(lined, &[]);
+        let (underline, lighter) = added(&without, &with);
+        assert!(!lighter && !underline.is_empty());
+        let top = underline.iter().map(|(row, _)| *row).min().unwrap();
+        let left = underline.iter().map(|(_, column)| *column).min().unwrap();
+        assert!(top > 30 && left > 15, "{top} {left}");
+
+        // It stays under its word as the text before it changes.
+        let moved = screen.show(lined, &[compose("aaa", None)]);
+        let moved_bare = screen.show(bare, &[]);
+        let (moved, _) = added(&moved_bare, &moved);
+        assert_eq!(moved, underline);
+        screen.show(lined, &[compose("", None)]);
+        screen.content.perform(Action::Edit(Edit::Enter));
+        let (with, without) = (screen.show(lined, &[]), screen.show(bare, &[]));
+        let (lower, _) = added(&without, &with);
+        assert_eq!(lower.len(), underline.len());
+        assert!(lower[0].0 > underline[0].0 + 15);
+    }
+
+    fn width(
+        screen: &mut Screen,
+        look: impl for<'a> Fn(View<'a, PlainText>) -> View<'a, PlainText>,
+    ) -> f32 {
+        let filled = self::look(move |editor| {
+            look(editor).style(|_, _| text_editor::Style {
+                background: Color::BLACK.into(),
+                ..plain(&Theme::Light, text_editor::Status::Active)
+            })
+        });
+        // A row at the top, above any letter.
+        let row = &screen.show(filled, &[])[..SIZE.width as usize];
+        row.iter().filter(|dark| **dark > 200).count() as f32
+    }
+
+    #[test]
+    fn an_editor_can_grow_to_a_width() {
+        let look = look(|editor| editor.grow_width(20, 100).compose_in_place(true));
+        let mut screen = Screen::new("");
+        assert_eq!(width(&mut screen, look), 20.0);
+        screen.content = Content::with_text("four fo");
+        let some = width(&mut screen, look);
+        assert!(some > 30.0 && some < 90.0, "{some}");
+        screen.show(look, &click());
+        screen.show(look, &[compose("aa", Some(2..2))]);
+        assert!(width(&mut screen, look) > some + 10.0);
+        screen.show(look, &[compose("", None)]);
+        screen.content = Content::with_text("words that do not fit in it");
+        let most = width(&mut screen, look);
+        assert!(most > 80.0 && most <= 100.0, "{most}");
+    }
+
+    #[test]
+    fn a_tab_is_as_wide_as_the_app_says() {
+        let left = |spaces: u16| {
+            let look = look(move |editor| editor.width(300).tab_width(spaces));
+            let shown = Screen::new("\tx").show(look, &[]);
+            let dark = shown.iter().enumerate().filter(|(_, dark)| **dark > 100);
+            dark.map(|(at, _)| at % SIZE.width as usize).min().unwrap()
+        };
+        assert!(left(8) > left(2) + 15);
+    }
+}

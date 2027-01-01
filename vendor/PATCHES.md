@@ -89,6 +89,15 @@ border or header row tint.
   `iced_graphics/src/text/editor.rs`. There the caret of an empty line is
   where its text will go, and in aligned text Up and Down keep to the
   caret's place across the line, not to its count of characters.
+- `iced_widget/src/text_editor.rs` takes four more things an app can ask
+  for, and is as before without them. `compose_in_place` shows text an
+  input method is still composing where it goes in the text, in the
+  text's font and underlined, and not in iced's box over the line; the
+  app's `Content` has it only once it is done. `underline` picks the
+  highlights to underline, as iced's `Format` has no underline: 0.1 of
+  the text's size below the line the letters stand on, 0.05 thick.
+  `grow_width` makes the editor as wide as its text, up to where it
+  wraps, and `tab_width` sets how many spaces wide a tab is.
 
 - `iced_widget/src/markdown.rs`: each piece of parsed text keeps the
   bytes of the Markdown it came from, and each line of a code block
@@ -110,7 +119,7 @@ border or header row tint.
 The full diffs are `iced_graphics-rtl.patch`, `iced_widget-rtl.patch`,
 `iced_widget-tooltip.patch`, `iced_widget-scrollable.patch`,
 `iced_widget-selection.patch`, `iced_widget-markdown.patch`,
-`iced_widget-table.patch` and, on top of those, `text_editor-align.patch`
+`iced_widget-table.patch` and, on top of those, `text_editor.patch`
 (`diff -ruN` of `src/` against the crates.io releases). Tests in
 `src/font.rs` check the cursor positions and that right to left text
 stays within its width however it is aligned, and `tests/text_editor.rs`

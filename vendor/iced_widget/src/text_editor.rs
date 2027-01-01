@@ -125,6 +125,10 @@ pub struct TextEditor<
     padding: Padding,
     wrapping: Wrapping,
     align_x: text::Alignment,
+    grows: Option<(f32, f32)>,
+    tab_width: Option<u16>,
+    composes: bool,
+    underline: fn(&Highlighter::Highlight) -> bool,
     class: Theme::Class<'a>,
     key_binding: Option<Box<dyn Fn(KeyPress) -> Option<Binding<Message>> + 'a>>,
     on_edit: Option<Box<dyn Fn(Action) -> Message + 'a>>,
@@ -158,6 +162,10 @@ where
             padding: Padding::new(5.0),
             wrapping: Wrapping::default(),
             align_x: text::Alignment::Default,
+            grows: None,
+            tab_width: None,
+            composes: false,
+            underline: |_highlight| false,
             class: <Theme as Catalog>::default(),
             key_binding: None,
             on_edit: None,
@@ -271,6 +279,38 @@ where
         self
     }
 
+    /// Makes the [`TextEditor`] as wide as its text, from `min` up to `max`, where it wraps.
+    pub fn grow_width(
+        mut self,
+        min: impl Into<Pixels>,
+        max: impl Into<Pixels>,
+    ) -> Self {
+        let min = min.into().0;
+        self.grows = Some((min, max.into().0.max(min)));
+        self
+    }
+
+    /// Sets how many spaces wide a tab is.
+    pub fn tab_width(mut self, spaces: u16) -> Self {
+        self.tab_width = Some(spaces);
+        self
+    }
+
+    /// Shows text that an input method is still composing in its place in the text, and not in a box over it.
+    pub fn compose_in_place(mut self, in_place: bool) -> Self {
+        self.composes = in_place;
+        self
+    }
+
+    /// Underlines what has a highlight that `underline` picks. Call it after [`Self::highlight_with`].
+    pub fn underline(
+        mut self,
+        underline: fn(&Highlighter::Highlight) -> bool,
+    ) -> Self {
+        self.underline = underline;
+        self
+    }
+
     /// Highlights the [`TextEditor`] using the given syntax and theme.
     #[cfg(feature = "highlighter")]
     pub fn highlight(
@@ -314,6 +354,10 @@ where
             padding: self.padding,
             wrapping: self.wrapping,
             align_x: self.align_x,
+            grows: self.grows,
+            tab_width: self.tab_width,
+            composes: self.composes,
+            underline: |_highlight| false,
             class: self.class,
             key_binding: self.key_binding,
             on_edit: self.on_edit,
@@ -442,7 +486,11 @@ where
             crate::ime_context::set(&before, &selected, &after, false);
         }
 
-        let cursor = match internal.editor.selection() {
+        let composed = internal.composed.as_ref();
+        let cursor = match composed
+            .map_or(&internal.editor, |composed| &composed.editor)
+            .selection()
+        {
             Selection::Caret(position) => position,
             Selection::Range(ranges) => {
                 ranges.first().cloned().unwrap_or_default().position()
@@ -461,7 +509,11 @@ where
                 Size::new(1.0, f32::from(line_height)),
             ),
             purpose: input_method::Purpose::Normal,
-            preedit: state.preedit.as_ref().map(input_method::Preedit::as_ref),
+            preedit: state
+                .preedit
+                .as_ref()
+                .filter(|_| composed.is_none())
+                .map(input_method::Preedit::as_ref),
         }
     }
 }
@@ -476,6 +528,105 @@ where
     R: text::Renderer,
 {
     editor: R::Editor,
+    composed: Option<Composed<R::Editor>>,
+}
+
+/// The text as it shows while an input method composes some of it.
+struct Composed<E> {
+    editor: E,
+    /// Where the composed text is, and the part of it being chosen.
+    start: Position,
+    length: usize,
+    chosen: Option<ops::Range<usize>>,
+    /// Where the selection it takes the place of ends.
+    replaced: Position,
+}
+
+impl<E> Composed<E> {
+    /// Where `position` of the text without it shows.
+    fn shown(&self, position: Position) -> Position {
+        let order = |position: Position| (position.line, position.column);
+        if order(position) <= order(self.start) {
+            position
+        } else if order(position) < order(self.replaced) {
+            self.start
+        } else if position.line == self.replaced.line {
+            Position {
+                line: self.start.line,
+                column: self.start.column + self.length + position.column
+                    - self.replaced.column,
+            }
+        } else {
+            Position {
+                line: position.line - (self.replaced.line - self.start.line),
+                column: position.column,
+            }
+        }
+    }
+}
+
+/// iced's `Editor` trait lacks what this widget needs of its own editor.
+fn own(editor: &impl Any) -> Option<&graphics::text::Editor> {
+    (editor as &dyn Any).downcast_ref()
+}
+
+fn own_mut(editor: &mut impl Any) -> Option<&mut graphics::text::Editor> {
+    (editor as &mut dyn Any).downcast_mut()
+}
+
+/// A highlighter that keeps which bytes of each line to underline.
+struct Marked<H: text::Highlighter> {
+    highlighter: H,
+    underline: fn(&H::Highlight) -> bool,
+    lines: Vec<Vec<ops::Range<usize>>>,
+}
+
+impl<H: text::Highlighter> fmt::Debug for Marked<H> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Marked")
+            .field("lines", &self.lines)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<H: text::Highlighter> text::Highlighter for Marked<H> {
+    type Settings = H::Settings;
+    type Highlight = H::Highlight;
+    type Iterator<'a> = std::vec::IntoIter<(ops::Range<usize>, H::Highlight)>;
+
+    fn new(settings: &Self::Settings) -> Self {
+        Self {
+            highlighter: H::new(settings),
+            underline: |_highlight| false,
+            lines: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, new_settings: &Self::Settings) {
+        self.highlighter.update(new_settings);
+    }
+
+    fn change_line(&mut self, line: usize) {
+        self.highlighter.change_line(line);
+        self.lines.truncate(line);
+    }
+
+    fn highlight_line(&mut self, line: &str) -> Self::Iterator<'_> {
+        self.lines
+            .resize(self.highlighter.current_line(), Vec::new());
+        let highlights: Vec<_> =
+            self.highlighter.highlight_line(line).collect();
+        let underlined = highlights
+            .iter()
+            .filter(|(_, highlight)| (self.underline)(highlight));
+        self.lines
+            .push(underlined.map(|(range, _)| range.clone()).collect());
+        highlights.into_iter()
+    }
+
+    fn current_line(&self) -> usize {
+        self.highlighter.current_line()
+    }
 }
 
 impl<R> Content<R>
@@ -491,6 +642,7 @@ where
     pub fn with_text(text: &str) -> Self {
         Self(RefCell::new(Internal {
             editor: R::Editor::with_text(text),
+            composed: None,
         }))
     }
 
@@ -605,6 +757,38 @@ where
     }
 }
 
+/// The text with what an input method composes in its place.
+fn compose<R: text::Renderer>(
+    internal: &Internal<R>,
+    preedit: &input_method::Preedit,
+) -> Option<Composed<R::Editor>> {
+    // Composed text is one line.
+    let text = preedit.content.replace(['\n', '\r'], " ");
+    let whole = |index: usize| {
+        (0..=index.min(text.len()))
+            .rev()
+            .find(|index| text.is_char_boundary(*index))
+            .unwrap_or(0)
+    };
+    let chosen = preedit
+        .selection
+        .as_ref()
+        .map(|chosen| whole(chosen.start)..whole(chosen.end));
+    let caret = chosen.as_ref().map_or(text.len(), |chosen| chosen.end);
+
+    let (composed, replaced) = own(&internal.editor)?.composing(&text, caret);
+    let mut editor = R::Editor::default();
+    *own_mut(&mut editor)? = composed;
+
+    Some(Composed {
+        editor,
+        start: replaced.start,
+        length: text.len(),
+        chosen: chosen.filter(|chosen| !chosen.is_empty()),
+        replaced: replaced.end,
+    })
+}
+
 /// The state of a [`TextEditor`].
 #[derive(Debug)]
 pub struct State<Highlighter: text::Highlighter> {
@@ -618,7 +802,7 @@ pub struct State<Highlighter: text::Highlighter> {
     // ANDROID: a finger that went down outside the focused editor, at this window position. Lifting it without moving unfocuses; scrolling the page keeps the focus and the keyboard.
     unfocus_touch: Option<Point>,
     last_theme: RefCell<Option<String>>,
-    highlighter: RefCell<Highlighter>,
+    highlighter: RefCell<Marked<Highlighter>>,
     highlighter_settings: Highlighter::Settings,
     highlighter_format_address: usize,
 }
@@ -702,7 +886,7 @@ where
     }
 
     fn state(&self) -> widget::tree::State {
-        widget::tree::State::new(State {
+        widget::tree::State::new(State::<Highlighter> {
             focus: None,
             preedit: None,
             last_click: None,
@@ -711,9 +895,7 @@ where
             touch: None,
             unfocus_touch: None,
             last_theme: RefCell::default(),
-            highlighter: RefCell::new(Highlighter::new(
-                &self.highlighter_settings,
-            )),
+            highlighter: RefCell::new(Marked::new(&self.highlighter_settings)),
             highlighter_settings: self.highlighter_settings.clone(),
             highlighter_format_address: self.highlighter_format as usize,
         })
@@ -721,7 +903,11 @@ where
 
     fn size(&self) -> Size<Length> {
         Size {
-            width: self.width,
+            width: if self.grows.is_some() {
+                Length::Shrink
+            } else {
+                self.width
+            },
             height: self.height,
         }
     }
@@ -751,41 +937,76 @@ where
             state.highlighter_settings = self.highlighter_settings.clone();
         }
 
-        let limits = limits
-            .width(self.width)
-            .height(self.height)
-            .min_height(self.min_height)
-            .max_height(self.max_height);
-
-        // iced's `Editor` trait has no alignment.
-        let editor: &mut dyn Any = &mut internal.editor;
-        if let Some(editor) = editor.downcast_mut::<graphics::text::Editor>() {
-            editor.align(self.align_x);
+        {
+            let mut highlighter = state.highlighter.borrow_mut();
+            if highlighter.underline as usize != self.underline as usize {
+                highlighter.underline = self.underline;
+                highlighter.change_line(0);
+            }
         }
 
-        internal.editor.update(
-            limits.shrink(self.padding).max(),
-            self.font.unwrap_or_else(|| renderer.default_font()),
-            self.text_size.unwrap_or_else(|| renderer.default_size()),
-            self.line_height,
-            self.wrapping,
-            state.highlighter.borrow_mut().deref_mut(),
-        );
+        let limits = match self.grows {
+            Some((_, max)) => limits.max_width(max).width(Length::Fill),
+            None => limits.width(self.width),
+        }
+        .height(self.height)
+        .min_height(self.min_height)
+        .max_height(self.max_height);
+
+        if let Some(editor) = own_mut(&mut internal.editor) {
+            editor.align(self.align_x);
+            if let Some(spaces) = self.tab_width {
+                editor.tab_width(spaces);
+            }
+        }
+
+        let preedit = state
+            .preedit
+            .as_ref()
+            .filter(|preedit| self.composes && !preedit.content.is_empty())
+            .filter(|_| state.focus.is_some());
+        let mut fit = |internal: &mut Internal<Renderer>, size: Size| {
+            internal.editor.update(
+                size,
+                self.font.unwrap_or_else(|| renderer.default_font()),
+                self.text_size.unwrap_or_else(|| renderer.default_size()),
+                self.line_height,
+                self.wrapping,
+                state.highlighter.borrow_mut().deref_mut(),
+            );
+            internal.composed = preedit
+                .and_then(|preedit| compose::<Renderer>(internal, preedit));
+            internal
+                .composed
+                .as_ref()
+                .map_or(&internal.editor, |composed| &composed.editor)
+                .min_bounds()
+        };
+
+        let size = limits.shrink(self.padding).max();
+        let mut min_bounds = fit(&mut internal, size);
+
+        let limits = if let Some((min, _)) = self.grows {
+            // A whole pixel more than the text, for the caret after it.
+            let width = (min_bounds.width.ceil() + 1.0)
+                .max(min - self.padding.x())
+                .min(size.width);
+            min_bounds = fit(&mut internal, Size::new(width, size.height));
+            limits.max_width(width + self.padding.x())
+        } else {
+            limits
+        };
 
         match self.height {
             Length::Fill | Length::FillPortion(_) | Length::Fixed(_) => {
                 layout::Node::new(limits.max())
             }
-            Length::Shrink => {
-                let min_bounds = internal.editor.min_bounds();
-
-                layout::Node::new(
-                    limits
-                        .height(min_bounds.height)
-                        .max()
-                        .expand(Size::new(0.0, self.padding.y())),
-                )
-            }
+            Length::Shrink => layout::Node::new(
+                limits
+                    .height(min_bounds.height)
+                    .max()
+                    .expand(Size::new(0.0, self.padding.y())),
+            ),
         }
     }
 
@@ -1011,6 +1232,9 @@ where
                         state.preedit =
                             is_open.then(input_method::Preedit::new);
 
+                        if self.composes {
+                            shell.invalidate_layout();
+                        }
                         shell.request_redraw();
                     }
                     Ime::Preedit { content, selection } => {
@@ -1020,6 +1244,9 @@ where
                             text_size: self.text_size,
                         });
 
+                        if self.composes {
+                            shell.invalidate_layout();
+                        }
                         shell.request_redraw();
                     }
                     Ime::Commit(text) => {
@@ -1215,8 +1442,11 @@ where
         );
 
         let text_bounds = bounds.shrink(self.padding);
+        let composed = internal.composed.as_ref();
+        let editor =
+            composed.map_or(&internal.editor, |composed| &composed.editor);
 
-        if internal.editor.is_empty() {
+        if editor.is_empty() {
             if let Some(placeholder) = self.placeholder.clone() {
                 renderer.fill_text(
                     Text {
@@ -1248,7 +1478,7 @@ where
             }
         } else {
             renderer.fill_editor(
-                &internal.editor,
+                editor,
                 text_bounds.position(),
                 style.value,
                 text_bounds,
@@ -1257,13 +1487,69 @@ where
 
         let translation = text_bounds.position() - Point::ORIGIN;
 
+        if let Some(own) = own(editor) {
+            let size =
+                self.text_size.unwrap_or_else(|| renderer.default_size()).0;
+            let mut underline = |line, range, thick: f32| {
+                for stretch in own.stretches(line, range) {
+                    let stroke = Rectangle {
+                        x: stretch.x,
+                        y: stretch.baseline + size * 0.1,
+                        width: stretch.width,
+                        height: thick,
+                    };
+                    if let Some(bounds) =
+                        text_bounds.intersection(&(stroke + translation))
+                    {
+                        renderer.fill_quad(
+                            renderer::Quad {
+                                bounds,
+                                ..renderer::Quad::default()
+                            },
+                            stretch.color.unwrap_or(style.value),
+                        );
+                    }
+                }
+            };
+            let thin = (size * 0.05).max(1.0);
+
+            for (line, ranges) in
+                state.highlighter.borrow().lines.iter().enumerate()
+            {
+                for range in ranges {
+                    let shown = |column| {
+                        let position = Position { line, column };
+                        composed.map_or(position, |composed| {
+                            composed.shown(position)
+                        })
+                    };
+                    let (start, end) = (shown(range.start), shown(range.end));
+                    underline(start.line, start.column..end.column, thin);
+                }
+            }
+
+            if let Some(composed) = composed {
+                let Position { line, column } = composed.start;
+                underline(line, column..column + composed.length, thin);
+                if let Some(chosen) = composed.chosen.clone() {
+                    let chosen = column + chosen.start..column + chosen.end;
+                    underline(line, chosen, thin * 2.0);
+                }
+            }
+        }
+
         // The caret shows only while focused; a selection shows either way.
         let caret_visible = state
             .focus
             .as_ref()
-            .is_some_and(|focus| focus.is_cursor_visible());
+            .is_some_and(|focus| focus.is_cursor_visible())
+            && (composed.is_none()
+                || state
+                    .preedit
+                    .as_ref()
+                    .is_some_and(|preedit| preedit.selection.is_some()));
 
-        match internal.editor.selection() {
+        match editor.selection() {
             Selection::Caret(position) if caret_visible => {
                 let cursor = Rectangle::new(
                     position + translation,

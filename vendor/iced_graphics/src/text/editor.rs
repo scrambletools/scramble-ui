@@ -4,7 +4,7 @@ use crate::core::text::editor::{
 };
 use crate::core::text::highlighter::{self, Highlighter};
 use crate::core::text::{Alignment, LineHeight, Wrapping};
-use crate::core::{Font, Pixels, Point, Rectangle, Size};
+use crate::core::{Color, Font, Pixels, Point, Rectangle, Size};
 use crate::text;
 
 use cosmic_text::Edit as _;
@@ -32,6 +32,19 @@ struct Internal {
     align: Option<cosmic_text::Align>,
     /// The x that Up and Down keep to in aligned text.
     goal: Option<f32>,
+}
+
+/// A piece of text on one visual line, as [`Editor::stretches`] finds it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stretch {
+    /// Its left edge.
+    pub x: f32,
+    /// Its width.
+    pub width: f32,
+    /// The y of the line its letters stand on.
+    pub baseline: f32,
+    /// The color of its own, if it has one.
+    pub color: Option<Color>,
 }
 
 impl Editor {
@@ -68,6 +81,109 @@ impl Editor {
         if self.internal().align != align {
             self.with_internal_mut(|internal| internal.align = align);
         }
+    }
+
+    /// Sets how many spaces wide a tab is.
+    pub fn tab_width(&mut self, spaces: u16) {
+        if spaces != 0 && self.buffer().tab_width() != spaces {
+            self.with_internal_mut(|internal| {
+                buffer_mut_from_editor(&mut internal.editor).set_tab_width(
+                    text::font_system()
+                        .write()
+                        .expect("Write font system")
+                        .raw(),
+                    spaces,
+                );
+            });
+        }
+    }
+
+    /// A copy with `text` typed in place of the selection, its caret `caret` bytes into it, and what it replaces.
+    pub fn composing(
+        &self,
+        text: &str,
+        caret: usize,
+    ) -> (Self, Range<Position>) {
+        let internal = self.internal();
+        let mut editor = internal.editor.clone();
+        let cursor = editor.cursor();
+        let (start, end) =
+            editor.selection_bounds().unwrap_or((cursor, cursor));
+        let _ = editor.delete_selection();
+
+        let position = |cursor: cosmic_text::Cursor| Position {
+            line: cursor.line,
+            column: cursor.index,
+        };
+
+        editor.insert_string(text, None);
+        editor.set_cursor(cosmic_text::Cursor {
+            line: start.line,
+            index: start.index + caret,
+            affinity: cosmic_text::Affinity::Before,
+        });
+        editor.shape_as_needed(
+            text::font_system()
+                .write()
+                .expect("Write font system")
+                .raw(),
+            false,
+        );
+
+        (
+            Self(Some(Arc::new(Internal {
+                editor,
+                font: internal.font,
+                bounds: internal.bounds,
+                version: internal.version,
+                align: internal.align,
+                ..Internal::default()
+            }))),
+            position(start)..position(end),
+        )
+    }
+
+    /// Where the bytes `range` of line `line` show, from top to bottom.
+    pub fn stretches(&self, line: usize, range: Range<usize>) -> Vec<Stretch> {
+        let mut stretches: Vec<Stretch> = Vec::new();
+
+        for run in self.buffer().layout_runs() {
+            if run.line_i != line {
+                continue;
+            }
+            for cell in cells(run.text, run.glyphs) {
+                if cell.range.start < range.start || cell.range.end > range.end
+                {
+                    continue;
+                }
+                let glyph = run.glyphs.iter().find(|glyph| {
+                    (glyph.start..glyph.end).contains(&cell.range.start)
+                });
+                let color =
+                    glyph.and_then(|glyph| glyph.color_opt).map(|color| {
+                        let (r, g, b, a) = color.as_rgba_tuple();
+                        Color::from_rgba8(r, g, b, f32::from(a) / 255.0)
+                    });
+                match stretches.last_mut() {
+                    Some(last)
+                        if last.baseline == run.line_y
+                            && last.color == color
+                            && (cell.left - last.x - last.width).abs()
+                                < 0.5 =>
+                    {
+                        last.width = cell.right - last.x;
+                    }
+                    _ => stretches.push(Stretch {
+                        x: cell.left,
+                        width: cell.right - cell.left,
+                        baseline: run.line_y,
+                        color,
+                    }),
+                }
+            }
+        }
+
+        stretches
     }
 
     fn internal(&self) -> &Arc<Internal> {
