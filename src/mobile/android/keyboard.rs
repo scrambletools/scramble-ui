@@ -30,17 +30,21 @@ const USUAL: i32 = TEXT | CORRECTED;
 const DONE: i32 = 6;
 const NO_FULLSCREEN: i32 = 0x0200_0000 | 0x1000_0000;
 const FLOATING: i32 = 1;
-/// iced has taken a press by then, so its text can be read again.
+/// iced has mostly taken a press by then, so its text can be read again.
 const SOON: Duration = Duration::from_millis(150);
+/// How often to look after that for the new text, which a slow phone draws late.
+const LOOKS: u8 = 12;
 
 static VIEW: Mutex<Option<GlobalRef>> = Mutex::new(None);
 static MENU: Mutex<Option<GlobalRef>> = Mutex::new(None);
 static WANTED: AtomicBool = AtomicBool::new(false);
 static TO_SHOW: AtomicBool = AtomicBool::new(false);
-static RESTART: Mutex<Option<Instant>> = Mutex::new(None);
+static RESTART: Mutex<Option<(Instant, u8)>> = Mutex::new(None);
 static KIND: AtomicI32 = AtomicI32::new(USUAL);
 /// The text the keyboard works on now, and the number of its connection.
 static TYPED: Mutex<(i32, Option<Typed>)> = Mutex::new((0, None));
+/// The text the keyboard was given last.
+static GIVEN: Mutex<Option<ime_context::Context>> = Mutex::new(None);
 
 pub fn start(app: AndroidApp) {
     runtime::init(app, Android);
@@ -187,11 +191,23 @@ fn restart(env: &mut JNIEnv, activity: &JObject, view: &JObject) -> Result<()> {
 
 /// The field's text changes without the keyboard, which gets it anew once iced has it.
 fn restart_soon(env: &mut JNIEnv, view: &JObject) -> Result<()> {
-    *lock(&RESTART) = Some(Instant::now() + SOON);
+    look_soon(env, view, LOOKS)
+}
+
+fn look_soon(env: &mut JNIEnv, view: &JObject, looks: u8) -> Result<()> {
+    *lock(&RESTART) = Some((Instant::now() + SOON, looks));
     let wait = JValue::Long(SOON.as_millis() as i64 + 1);
     let run = [JValue::Object(view), wait];
     env.call_method(view, "postDelayed", "(Ljava/lang/Runnable;J)Z", &run)?;
     Ok(())
+}
+
+/// A field sets its keys a moment after its text.
+fn text_of(context: ime_context::Context) -> ime_context::Context {
+    ime_context::Context {
+        keys: (0, 0),
+        ..context
+    }
 }
 
 fn later(env: &mut JNIEnv, view: &JObject) -> Result<()> {
@@ -202,11 +218,18 @@ fn later(env: &mut JNIEnv, view: &JObject) -> Result<()> {
         let how = [JValue::Object(view), JValue::Int(0)];
         env.call_method(&manager, "showSoftInput", "(Landroid/view/View;I)Z", &how)?;
     }
-    let due = lock(&RESTART)
-        .take_if(|due| *due <= Instant::now())
-        .is_some();
-    if due && env.call_method(view, "hasFocus", "()Z", &[])?.z()? {
-        restart(env, &context, view)?;
+    let due = lock(&RESTART).take_if(|(at, _)| *at <= Instant::now());
+    if let Some((_, looks)) = due
+        && env.call_method(view, "hasFocus", "()Z", &[])?.z()?
+    {
+        let drawn = text_of(ime_context::get().unwrap_or_default());
+        let changed = lock(&GIVEN).as_ref() != Some(&drawn);
+        if changed || looks == LOOKS {
+            restart(env, &context, view)?;
+        }
+        if !changed && looks > 0 {
+            look_soon(env, view, looks - 1)?;
+        }
     }
     Ok(())
 }
@@ -309,6 +332,7 @@ fn edit(env: &mut JNIEnv, view: &JObject, item: i32) -> Result<bool> {
 
 fn started(env: &mut JNIEnv, info: &JObject, text: &JObject) -> Result<i32> {
     let context = ime_context::get().unwrap_or_default();
+    *lock(&GIVEN) = Some(text_of(context.clone()));
     let typed = Typed::new(
         &context.before,
         &context.selected,
@@ -375,6 +399,10 @@ fn typed(env: &mut JNIEnv, view: &JObject, number: i32, text: &JObject) -> Resul
         }
         (typed.text() != words, typed.follow(&words, start, end))
     };
+    if !presses.is_empty() {
+        // From here on the keyboard is ahead of what iced has drawn.
+        lock(&RESTART).take_if(|(_, looks)| *looks < LOOKS);
+    }
     if changed {
         close_menu(env)?;
     }
