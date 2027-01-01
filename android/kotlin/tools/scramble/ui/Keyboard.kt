@@ -10,12 +10,21 @@ import android.view.MenuItem
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 
 /** Takes what the keyboard types, which Android gives only to a view of the app's own. It is never seen. */
 class Keyboard(context: Context) : View(context), Runnable {
     override fun onCheckIsTextEditor() = true
     override fun onCreateInputConnection(info: EditorInfo) = Typing().also { it.number = started(info, it.editable) }
     override fun run() = later()
+
+    /** Gboard would undo and redo by itself, so a shortcut goes past it, except for the change of language. */
+    override fun onKeyPreIme(code: Int, event: KeyEvent): Boolean {
+        val shortcut = (event.isCtrlPressed || event.isMetaPressed) && !KeyEvent.isModifierKey(code)
+        if (!shortcut || code == KeyEvent.KEYCODE_SPACE) return super.onKeyPreIme(code, event)
+        context.getSystemService(InputMethodManager::class.java).dispatchKeyEventFromInputMethod(this, event)
+        return true
+    }
 
     /** The keyboard changes a copy of the text around the cursor; Rust finds what changed and types that. */
     inner class Typing : BaseInputConnection(this, true) {
