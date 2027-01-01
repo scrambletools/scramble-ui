@@ -5,7 +5,9 @@ set -euo pipefail
 apk=${1:?usage: desktop.sh APK SHOTS}
 shots=${2:?usage: desktop.sh APK SHOTS}
 image='system-images;android-37.1;android-desktop;x86_64'
-device=desktop_medium channel=3 gpu=software
+device=desktop_medium channel=3 gpu=software settings=(hw.screen=no-touch hw.keyboard=yes)
+# Without these the emulator can't draw a mouse's pointer, and Android 17 stops.
+features=GLDirectMem,HasSharedSlotsHostMemoryAllocator,Vulkan
 . "$(dirname "$0")/emulator.sh"
 
 for graphics in gl vulkan; do
