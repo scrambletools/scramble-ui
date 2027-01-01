@@ -322,19 +322,15 @@ fn fill(env: &mut JNIEnv, view: &JObject, menu: &JObject, selected: bool) -> Res
 
 /// Does what an item of the menu says, by the shortcut iced's fields know.
 fn edit(env: &mut JNIEnv, view: &JObject, item: i32) -> Result<bool> {
-    let (ctrl, shift) = (Modifiers::CTRL, Modifiers::CTRL | Modifiers::SHIFT);
     let shortcuts = [
-        ("cut", "x", Code::KeyX, ctrl),
-        ("copy", "c", Code::KeyC, ctrl),
-        ("paste", "v", Code::KeyV, ctrl),
-        ("pasteAsPlainText", "v", Code::KeyV, shift),
-        ("selectAll", "a", Code::KeyA, ctrl),
-        ("undo", "z", Code::KeyZ, ctrl),
-        ("redo", "z", Code::KeyZ, shift),
+        ("cut", "x", Code::KeyX),
+        ("copy", "c", Code::KeyC),
+        ("paste", "v", Code::KeyV),
+        ("selectAll", "a", Code::KeyA),
     ];
-    for (name, letter, code, modifiers) in shortcuts {
+    for (name, letter, code) in shortcuts {
         if id(env, "id", name)? == item {
-            press(Key::Character(letter.into()), code, modifiers);
+            press(Key::Character(letter.into()), code, Modifiers::CTRL);
             if name != "copy" {
                 restart_soon(env, view)?;
             }
