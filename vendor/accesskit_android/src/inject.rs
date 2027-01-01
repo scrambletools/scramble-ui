@@ -28,7 +28,7 @@ use std::{
     },
 };
 
-use crate::{action::PlatformAction, adapter::Adapter, event::QueuedEvents};
+use crate::{action::PlatformAction, adapter::Adapter, event::QueuedEvents, util::place_of};
 
 struct InnerInjectingAdapter {
     adapter: Adapter,
@@ -211,6 +211,8 @@ fn on_hover_event<'local>(
     let Some(inner_adapter) = inner_adapter_from_handle(adapter_handle) else {
         return Ok(false);
     };
+    let in_window = place_of(env, &host, false)?;
+    let (x, y) = (x + in_window[0] as jfloat, y + in_window[1] as jfloat);
     let mut inner_adapter = inner_adapter.lock().unwrap();
     let Some(events) = inner_adapter.on_hover_event(action, x, y) else {
         return Ok(false);
