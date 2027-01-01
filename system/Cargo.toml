@@ -83,7 +83,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 [target.'cfg(target_os = "ios")'.dependencies]
 apple-native-keyring-store = { version = "1", features = ["protected"], optional = true }
 keyring-core = { version = "1", optional = true }
-objc2-foundation = { version = "0.3", default-features = false, features = ["NSProgress", "NSSet", "block2"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSProgress", "NSSet", "NSUserActivity", "block2"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"], optional = true }
 objc2-photos-ui = { version = "0.3", default-features = false, features = ["std", "PHPicker"], optional = true }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIAccessibility", "UIAlertController", "UIApplication", "UIContentSizeCategory", "UIDocumentPickerViewController", "UIFontMetrics", "UIImage", "UIInterface", "UIOpenURLContext", "UIPopoverPresentationController", "UIPopoverPresentationControllerSourceItem", "UIPopoverSupport", "UIPresentationController", "UIResponder", "UIScene", "UISceneOptions", "UISceneSession", "UIScreen", "UITraitCollection", "UIView", "UIViewController", "UIWindow", "UIWindowScene", "block2", "objc2-core-foundation", "objc2-uniform-type-identifiers"], optional = true }

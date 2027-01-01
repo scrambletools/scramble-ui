@@ -357,6 +357,11 @@ impl Sample {
                         if action == "again" {
                             return Task::none();
                         }
+                        #[cfg(target_os = "ios")]
+                        if action == "page" {
+                            crate::open_page();
+                            return Task::none();
+                        }
                         return match actions().into_iter().find(|(name, _, _)| *name == action) {
                             Some((_, _, message)) => Task::done(message),
                             None => told(format!("failed: no {action}")),

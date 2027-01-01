@@ -14,6 +14,11 @@ log = "0.4"
 scramble-system = { path = "../../system", features = ["awake", "permissions", "secrets"] }
 scramble-ui = { path = "../..", features = ["assistant"] }
 
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSSet", "NSString", "NSURL", "NSUserActivity"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder", "UIScene"] }
+
 # As every app that uses scramble-ui on an iPhone, see docs/IPHONE.md.
 [patch.crates-io]
 iced_graphics = { path = "../../vendor/iced_graphics" }

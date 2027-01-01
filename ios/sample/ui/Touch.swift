@@ -259,6 +259,11 @@ final class Touch: XCTestCase {
         hears("^awake true")
     }
 
+    func testWebLink() {
+        sample.open(URL(string: "sample:page")!)
+        hears("^opened link https://scramble.tools/call\\?1$")
+    }
+
     func testPhotos() {
         press("Pick a photo")
         let photo = sample.images["PXGGridLayout-Info"].firstMatch
