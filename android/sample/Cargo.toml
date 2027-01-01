@@ -23,6 +23,7 @@ scramble-ui = { path = "../..", features = ["assistant"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 libc = "0.2"
+jni = { version = "0.21", default-features = false }
 
 # As every app that uses scramble-ui on Android, see docs/ANDROID.md.
 [patch.crates-io]

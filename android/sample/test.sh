@@ -269,15 +269,34 @@ class Server(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200 if self.path == "/api/tags" else 404)
         self.end_headers()
-HTTPServer(("127.0.0.1", 11434), Server).serve_forever()' 2>/dev/null &
+HTTPServer(("0.0.0.0", 11434), Server).serve_forever()' 2>"$shots/server.txt" &
 server=$!
+python3 -c '
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class Server(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(307)
+        self.send_header("location", "http://203.0.113.5:11434/api/tags")
+        self.end_headers()
+HTTPServer(("0.0.0.0", 11435), Server).serve_forever()' 2>"$shots/sends-on.txt" &
+sends_on=$!
+sudo ip addr add 203.0.113.5/32 dev lo
 "$adb" reverse tcp:11434 tcp:11434 >/dev/null
 # By number, and by a name.
 for place in 10.0.2.2 localhost; do
     act "server=http://$place:11434"
     hears "server http://$place:11434 true"
+    said | grep -E '^(trial|server)' | sed 's/^/TRIAL /'
 done
-kill "$server"
+for place in 203.0.113.5:11434 10.0.2.2:11435 10.0.2.2.nip.io:11434 203.0.113.5.nip.io:11434 studio.local:11434; do
+    act "server=http://$place"
+    hears "server http://$place (true|false)"
+    said | grep -E '^(trial|server)' | sed 's/^/TRIAL /'
+done
+"$adb" logcat -d | grep -iE 'cleartext' | tail -5 | cut -c1-200 | sed 's/^/TRIAL /' || true
+sed 's/^/TRIAL server asked: /' "$shots/server.txt"
+sed 's/^/TRIAL sender asked: /' "$shots/sends-on.txt"
+kill "$server" "$sends_on"
 
 echo "== screen"
 held() { "$adb" shell dumpsys window windows | grep -A 30 "Window{.*$activity" | grep -c KEEP_SCREEN_ON || true; }

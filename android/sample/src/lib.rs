@@ -215,10 +215,74 @@ fn secrets() -> Result<(), String> {
 /// Looks for a model server as the assistant's settings do.
 fn find_server(address: String) {
     std::thread::spawn(move || {
+        trial(&address);
         let found = chat::find_server(chat::Provider::Ollama, Some(&address));
         say(&format!("server {address} {}", found.is_some()));
     });
 }
+
+#[cfg(target_os = "android")]
+fn trial(address: &str) {
+    use std::net::{TcpStream, ToSocketAddrs, UdpSocket};
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        say(&format!("trial needs_https {}", chat::needs_https("http://8.8.8.8")));
+        let socket = UdpSocket::bind("0.0.0.0:5353");
+        say(&format!("trial responder {:?}", socket.as_ref().map(|_| ())));
+        let Ok(socket) = socket else { return };
+        let joined = socket.join_multicast_v4(&"224.0.0.251".parse().unwrap(), &"0.0.0.0".parse().unwrap());
+        say(&format!("trial joined {joined:?}"));
+        std::thread::spawn(move || {
+            let mut buffer = [0; 1500];
+            while let Ok((size, from)) = socket.recv_from(&mut buffer) {
+                let asked = &buffer[..size];
+                if size < 12 || asked[2] & 0x80 != 0 { continue }
+                let end = asked[12..].iter().position(|byte| *byte == 0).map_or(size, |at| 12 + at + 1);
+                if size < end + 4 { continue }
+                let name = String::from_utf8_lossy(&asked[12..end]).to_lowercase();
+                say(&format!("trial asked by {from} for {name:?} type {}", asked[end + 1]));
+                if !name.contains("studio") || asked[end + 1] != 1 { continue }
+                let mut reply = vec![asked[0], asked[1], 0x84, 0, 0, 1, 0, 1, 0, 0, 0, 0];
+                reply.extend_from_slice(&asked[12..end + 4]);
+                reply.extend_from_slice(&[0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 10, 0, 2, 2]);
+                say(&format!("trial answered {:?}", socket.send_to(&reply, from)));
+            }
+        });
+    });
+    let place = address.trim_start_matches("http://").to_owned();
+    let numbers = place.to_socket_addrs().map(|found| found.collect::<Vec<_>>());
+    say(&format!("trial {place} is {numbers:?}"));
+    let tcp = numbers.ok().and_then(|found| found.first().copied()).map(|at| {
+        TcpStream::connect_timeout(&at, std::time::Duration::from_secs(5)).map(|_| ())
+    });
+    say(&format!("trial {place} tcp {tcp:?}"));
+    say(&format!("trial {place} android's own: {}", own_library(&format!("{address}/api/tags"))));
+}
+
+#[cfg(target_os = "android")]
+fn own_library(address: &str) -> String {
+    let asked = || -> Result<i32, String> {
+        let (vm, _) = mobile::java::pointers().ok_or("no java")?;
+        let vm = unsafe { jni::JavaVM::from_raw(vm.cast()) }.map_err(|error| error.to_string())?;
+        let mut env = vm.attach_current_thread().map_err(|error| error.to_string())?;
+        let address = env.new_string(address).map_err(|error| error.to_string())?;
+        let asked = (|| {
+            let url = env.new_object("java/net/URL", "(Ljava/lang/String;)V", &[(&address).into()])?;
+            let to = env.call_method(&url, "openConnection", "()Ljava/net/URLConnection;", &[])?.l()?;
+            env.call_method(&to, "getResponseCode", "()I", &[])?.i()
+        })();
+        asked.map_err(|error: jni::errors::Error| {
+            let Ok(thrown) = env.exception_occurred() else { return error.to_string() };
+            let _ = env.exception_clear();
+            let said = env.call_method(&thrown, "toString", "()Ljava/lang/String;", &[]).and_then(|said| said.l());
+            said.and_then(|said| env.get_string(&said.into()).map(String::from)).unwrap_or_else(|error| error.to_string())
+        })
+    };
+    format!("{:?}", asked())
+}
+
+#[cfg(target_os = "ios")]
+fn trial(_: &str) {}
 
 fn kept() -> PathBuf {
     APP.state_dir().unwrap_or_default().join("kept")
