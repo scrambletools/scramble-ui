@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use iced::Subscription;
+use iced::{Point, Subscription};
 
 use super::{Enter, Event, Screen, Typing};
 
@@ -9,6 +9,10 @@ pub fn dress(_: Screen) -> bool {
 }
 
 pub fn set_field(_: Typing, _: Enter) {}
+
+pub fn set_text(_: &str, _: &str, _: &str, _: bool) {}
+
+pub fn show_menu(_: Point, _: bool) {}
 
 /// The system's fonts, for the text the app's own lack. Give them to iced as it starts.
 pub fn fonts() -> Vec<Cow<'static, [u8]>> {

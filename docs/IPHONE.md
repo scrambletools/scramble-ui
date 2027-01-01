@@ -46,7 +46,8 @@ the same calls as on Android, so an app writes its phone side once.
 ## In the app
 
 - Everything ANDROID.md says of `mobile::events()`, `Event::Insets`,
-  `mobile::scroll_to_focused`, `mobile::dress` and `mobile::Field` holds here.
+  `mobile::scroll_to_focused`, `mobile::dress`, `mobile::Field` and a text
+  field of the app's own holds here. Its menu also sends Ctrl, not Command.
   An iPhone has no Back, and `mobile::move_to_background` does nothing.
 - `mobile::prefer_languages` says whose way of writing is shown for the
   letters Chinese and Japanese share: call it as the app starts and when its

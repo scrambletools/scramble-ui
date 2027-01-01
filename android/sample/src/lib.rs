@@ -1,6 +1,8 @@
 //! Each button tries one thing and says how it went, for test.sh to read: in Android's log, or an iPhone's `Documents/said.txt`.
 #![cfg(any(target_os = "android", target_os = "ios"))]
 
+mod own;
+
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
@@ -126,6 +128,8 @@ enum Message {
     Sideways,
     Awake,
     Link,
+    Own,
+    Edited(String),
     Typed(String),
     Gesture(Gesture),
 }
@@ -136,6 +140,7 @@ struct Sample {
     screen: Screen,
     seed: Option<iced::Color>,
     awake: Option<Hold>,
+    own: bool,
     typed: String,
     last: String,
 }
@@ -202,7 +207,7 @@ fn secrets() -> Result<(), String> {
 }
 
 /// Each by the name test.sh starts it with, as in `sample:save`.
-fn actions() -> [(&'static str, &'static str, Message); 10] {
+fn actions() -> [(&'static str, &'static str, Message); 11] {
     [
         ("files", "Pick files", Message::PickFiles),
         ("photo", "Pick a photo", Message::PickPhotos),
@@ -214,6 +219,7 @@ fn actions() -> [(&'static str, &'static str, Message); 10] {
         ("sideways", "Sideways", Message::Sideways),
         ("awake", "Stay awake", Message::Awake),
         ("link", "Open a link", Message::Link),
+        ("own", "Own text field", Message::Own),
     ]
 }
 
@@ -398,6 +404,11 @@ impl Sample {
                     Message::Told(format!("link {done:?}"))
                 });
             }
+            Message::Own => {
+                self.own = !self.own;
+                say(&format!("own {}", self.own));
+            }
+            Message::Edited(text) => say(&format!("edited {text:?}")),
             Message::Typed(typed) => {
                 say(&format!("typed {typed:?}"));
                 self.typed = typed;
@@ -419,7 +430,13 @@ impl Sample {
             .center(Fill)
             .style(container::rounded_box);
         let page = container(Gestures::new(page, Message::Gesture)).height(120);
-        let field = text_input("Type here", &self.typed).on_input(Message::Typed);
+        let field: Element<'_, Message> = if self.own {
+            own::Own::new("Edit here", Message::Edited).into()
+        } else {
+            text_input("Type here", &self.typed)
+                .on_input(Message::Typed)
+                .into()
+        };
         let field = Field::new(field).enter(Enter::Search);
         let shown = column![
             page,

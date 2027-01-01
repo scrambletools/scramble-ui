@@ -379,6 +379,7 @@ Space by their characters. It also asks for no size, as winit makes a
 window of the size asked for in a corner of the screen. `src/clipboard.rs` uses
 iOS's clipboard, which `window_clipboard` leaves out, and `src/window.rs` shows
 the keyboard again as on Android. `iced_widget/src/ime_context.rs` tells when a
-field with the focus was drawn, for the kind of keyboard. `src/lib.rs` sets
+field with the focus was drawn, for the kind of keyboard. Its `set` and
+`show_menu` are public, for the text fields of an app's own. `src/lib.rs` sets
 the time of the next redraw as a window draws: UIKit draws after winit's
 `AboutToWait`, so iced set it only once something else woke the app.

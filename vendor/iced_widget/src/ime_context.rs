@@ -46,7 +46,8 @@ pub fn get() -> Option<Context> {
     CONTEXT.lock().ok()?.clone()
 }
 
-pub(crate) fn set(
+/// For a text field of an app's own too: what the keyboard may know of its text, each time it requests the input method.
+pub fn set(
     before: &str,
     selected: &str,
     after: &str,
@@ -98,7 +99,8 @@ pub fn set_menu_handler(handler: MenuHandler) {
     let _ = MENU.set(handler);
 }
 
-pub(crate) fn show_menu(position: Point, has_selection: bool) {
+/// For a text field of an app's own too: opens the menu set with [`set_menu_handler`].
+pub fn show_menu(position: Point, has_selection: bool) {
     if let Some(handler) = MENU.get() {
         handler(position, has_selection);
     }

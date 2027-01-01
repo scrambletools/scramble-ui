@@ -12,12 +12,18 @@ import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import android.view.accessibility.AccessibilityWindowInfo
 
 /** A screen reader that says in Android's log what it finds, for test.sh to read. */
 class Reader : AccessibilityService() {
     private val asked = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            rootInActiveWindow?.let { read(it, intent.getStringExtra("name"), intent.getBooleanExtra("press", false)) }
+            val name = intent.getStringExtra("name")
+            val press = intent.getBooleanExtra("press", false)
+            // A menu for text is a window of its own.
+            for (window in windows) {
+                if (window.type == AccessibilityWindowInfo.TYPE_APPLICATION) window.root?.let { read(it, name, press) }
+            }
         }
     }
 

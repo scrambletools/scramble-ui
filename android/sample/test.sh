@@ -445,7 +445,53 @@ sleep 1
 { touches $spot 0; sleep 0.06; touches $spot 0; }
 hears 'secrets good'
 shot reader
+
+echo "== a text field of an app's own"
+# What the keyboard was told of the text, from its start to its caret or selection.
+knows() {
+    for _ in $(seq 10); do
+        if "$adb" shell dumpsys input_method | grep -q "initialSelStart=$1 initialSelEnd=$2 "; then
+            echo "ok: the keyboard knows $1 to $2"
+            return
+        fi
+        sleep 1
+    done
+    "$adb" shell dumpsys input_method | grep initialSel >&2 || true
+    fail "the keyboard does not know $1 to $2"
+}
+act own
+hears 'own true'
+"$adb" shell input tap 540 "$(down 150)"
+hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
+"$adb" shell input text hello
+hears 'edited "hello"'
+"$adb" shell input tap 540 "$(down 150)"
+knows 5 5
+"$adb" shell dumpsys input_method | grep -m1 'imeOptions=0x[0-9a-f]*3 ' || fail "the keyboard has no Search key"
+listen
+"$adb" shell input keyevent KEYCODE_DEL
+hears 'edited "hell"'
+menu() {
+    "$adb" shell input swipe 540 "$(down 150)" 540 "$(down 150)" 1000
+    sleep 2
+    shot "menu-$1"
+    listen
+    ask_reader "--es name '$1' --ez press true"
+    hears "pressed $1 true"
+}
+menu Cut
+hears 'edited ""'
+knows 0 0
+menu Paste
+hears 'edited "hell"'
+menu 'Select all'
+knows 0 4
+menu Copy
+"$adb" shell input keyevent KEYCODE_A
+hears 'edited "a"'
 stop_reader
+act own
+hears 'own false'
 
 echo "== leaving"
 act link

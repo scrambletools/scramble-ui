@@ -19,7 +19,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::task::{Poll, Waker};
 
 use iced::futures::{Stream, stream};
-use iced::{Padding, Subscription};
+use iced::{Padding, Point, Subscription};
 
 #[cfg(target_os = "android")]
 use android as platform;
@@ -109,6 +109,33 @@ fn queued() -> impl Stream<Item = Event> {
 /// What happens is kept until the app listens. Listen in one place only.
 pub fn events() -> Subscription<Event> {
     Subscription::batch([Subscription::run(queued), platform::window()])
+}
+
+/// The text in a field with the focus.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Edited<'a> {
+    /// What is before the caret or the selection.
+    pub before: &'a str,
+    pub selected: &'a str,
+    pub after: &'a str,
+    /// Backspace and Delete take a whole 👍🏽, and not only its color.
+    pub whole_graphemes: bool,
+}
+
+/// For a text field of an app's own: call it each time before the field requests the input method.
+pub fn tell_keyboard(edited: Edited<'_>) {
+    platform::set_text(
+        edited.before,
+        edited.selected,
+        edited.after,
+        edited.whole_graphemes,
+    );
+}
+
+/// For a text field of an app's own: Cut, Copy, Paste and Select all at a place in the window.
+/// What is chosen comes to the field as Ctrl with X, C, V or A.
+pub fn show_edit_menu(place: Point, selected: bool) {
+    platform::show_menu(place, selected);
 }
 
 /// The last [`Event::Insets`].

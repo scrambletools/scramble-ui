@@ -120,6 +120,22 @@ Apps that play or record media also use scramble-media, whose
 - `mobile::Field` around a text field tells the keyboard what it is for:
   `Field::new(input).enter(Enter::Search)` shows Search on its Enter key, and
   `typing(Typing::Email)` has @ at hand. Elsewhere it changes nothing.
+- iced's `text_input` and `text_editor` tell the keyboard their text and open
+  Android's menu for it. A text field of the app's own does so itself, as
+  `android/sample/src/own.rs` does:
+  - While it has the focus, it calls `mobile::tell_keyboard(Edited { … })` at
+    each `RedrawRequested`, before `shell.request_input_method`. Without it
+    the keyboard goes by the text of the field before. A field for secrets
+    tells as many dots.
+  - The keyboard's changes come as `Commit`, Enter, Backspace, Delete, the
+    left and right arrows, and Shift with the right one. An arrow moves by a
+    grapheme. `whole_graphemes` says if Backspace and Delete do too.
+  - The keyboard reads the text again when a finger leaves the screen and after
+    the menu, and not when the app changes the text by itself.
+  - After a long press it selects a word and calls
+    `mobile::show_edit_menu(place, selected)` as the finger leaves. Cut, Copy,
+    Paste and Select all come as key presses, Ctrl with X, C, V or A.
+  - `mobile::Field` works around it too.
 - Back comes as the key `BrowserBack`. Where there is nothing left to
   close, call `mobile::move_to_background()`.
 - Call `mobile::dress` after each update. Only changes reach the system.

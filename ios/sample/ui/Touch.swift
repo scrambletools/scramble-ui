@@ -80,14 +80,14 @@ final class Touch: XCTestCase {
         button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
-    func field() -> XCUICoordinate {
-        let name = sample.descendants(matching: .any).matching(NSPredicate(format: "label == 'Type here'")).firstMatch
+    func field(_ label: String) -> XCUICoordinate {
+        let name = sample.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 10), "a screen reader finds no field: \(sample.debugDescription)")
         return name.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 25, dy: 0))
     }
 
-    func choose(_ item: String, line: UInt = #line) {
-        field().press(forDuration: 1)
+    func choose(_ item: String, in label: String = "Type here", line: UInt = #line) {
+        field(label).press(forDuration: 1)
         let choice = sample.descendants(matching: .any).matching(NSPredicate(format: "label == %@", item)).firstMatch
         if !choice.waitForExistence(timeout: 5) {
             shot("line-\(line)")
@@ -98,7 +98,7 @@ final class Touch: XCTestCase {
     }
 
     func testTyping() {
-        field().tap()
+        field("Type here").tap()
         hears("^insets top [0-9.]+ bottom [2-9][0-9]{2}")
         rest(1)
         shot("keyboard")
@@ -113,6 +113,25 @@ final class Touch: XCTestCase {
         choose("Copy")
         sample.typeText("a")
         hears("^typed \"a\"")
+    }
+
+    func testOwnField() {
+        sample.open(URL(string: "sample:own")!)
+        hears("^own true")
+        field("Edit here").tap()
+        hears("^insets top [0-9.]+ bottom [2-9][0-9]{2}")
+        rest(1)
+        let search = sample.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'search'")).firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "Enter does not say Search")
+        sample.typeText("Hello")
+        hears("^edited \"Hello\"")
+        choose("Cut", in: "Edit here")
+        hears("^edited \"\"")
+        choose("Paste", in: "Edit here")
+        hears("^edited \"Hello\"")
+        choose("Copy", in: "Edit here")
+        sample.typeText("a")
+        hears("^edited \"a\"")
     }
 
     func testTurning() {

@@ -11,6 +11,7 @@ use jni::objects::JValue;
 use super::{Event, send};
 
 pub use fonts::fonts;
+pub use iced_widget::ime_context::{set as set_text, show_menu};
 pub use iced_winit::android::AndroidApp;
 pub use keyboard::set_field;
 pub use scramble_system::android as java;

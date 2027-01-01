@@ -8,6 +8,7 @@ use iced::window::Event as Window;
 use super::{Event, send};
 
 pub use fonts::{fonts, prefer_languages};
+pub use iced_widget::ime_context::{set as set_text, show_menu};
 pub use keyboard::set_field;
 pub use screen::dress;
 
