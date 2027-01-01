@@ -447,6 +447,7 @@ impl<T: 'static> EventLoop<T> {
                 }
             },
             InputEvent::KeyEvent(key) => {
+                println!("sample: native {:?} {:?} canceled {:?}", key.key_code(), key.action(), key.flags());
                 match key.key_code() {
                     // Flag keys related to volume as unhandled. While winit does not have a way for
                     // applications to configure what keys to flag as handled,

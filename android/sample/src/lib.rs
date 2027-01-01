@@ -327,6 +327,7 @@ impl Sample {
                     accent.map(|[red, green, blue]| iced::Color::from_rgb8(red, green, blue));
                 say(&format!("look {look:?}"));
             }
+            Message::Back if { say("went back"); false } => {}
             Message::Back if self.screen.full || self.screen.sideways => {
                 self.screen.full = false;
                 self.screen.sideways = false;

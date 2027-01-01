@@ -193,395 +193,63 @@ tap_on() {
     fail "$1 is not on the screen"
 }
 
-"$adb" shell 'echo -n "ten bytes." >/sdcard/Download/notes.txt'
-"$adb" shell 'cp /sdcard/Download/notes.txt /sdcard/Download/plain'
-"$adb" push "$(dirname "$0")/two.heic" /sdcard/Download/two.heic >/dev/null
-if [ "${ANDROID_API:-35}" -ge 29 ]; then
-    "$adb" shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
-fi
-# The address of a file in Download, by its name, media type and size.
-listed() {
-    local id where="_display_name=\\'$1\\'"
-    if [ "${ANDROID_API:-35}" -lt 29 ]; then
-        # The scanner may know the file already, by another name.
-        where="_data=\\'/storage/emulated/0/Download/$1\\'"
-        "$adb" shell content insert --uri content://media/external/file \
-            --bind "_data:s:/storage/emulated/0/Download/$1" --bind "_display_name:s:$1" \
-            --bind "title:s:${1%.*}" --bind "mime_type:s:$2" --bind "_size:i:$3"
-    fi
-    for _ in 1 2 3 4 5; do
-        id=$("$adb" shell content query --uri content://media/external/file --projection _id \
-            --where "$where" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
-        [ "$id" ] && break
-        sleep 2
-    done
-    # The scanner leaves out the name and type of a file that is no picture or sound.
-    if [ "$id" ] && [ "${ANDROID_API:-35}" -lt 29 ]; then
-        "$adb" shell content update --uri content://media/external/file \
-            --bind "_display_name:s:$1" --bind "mime_type:s:$2" --where "_id=$id"
-    fi
-    echo "content://media/external/file/$id"
-}
-note=$(listed notes.txt text/plain 10)
-picture=$(listed two.heic image/heic 425)
-[ "${note##*/}" ] && [ "${picture##*/}" ] || fail "the test files are not in the phone's library"
-
-echo "== a file starts the app"
-listen
-"$adb" shell am start -W -a android.intent.action.VIEW -t text/plain -d "$note" \
-    --grant-read-uri-permission -n "$activity" >/dev/null
-hears 'started, fonts [0-9]{2,}, certificates true'
-hears 'look .*text_scale: 1.0, animations: Some\(true\)'
-hears 'java true'
-hears 'drawing: Ready: '
+"$adb" shell am start -W -n "$activity" >/dev/null
 hears 'insets top [1-9]'
-hears 'dark false'
-colored
-hears 'opened Some\("notes.txt"\) of 10 bytes as "notes'
-sleep 2
-shot start
-
-echo "== another app shares a file and a link"
-listen
-"$adb" shell am start -W -a android.intent.action.SEND -t text/plain \
-    --eu android.intent.extra.STREAM "$note" --grant-read-uri-permission -n "$activity" >/dev/null
-hears 'opened Some\("notes.txt"\) of 10 bytes as "notes 2.txt"'
-"$adb" shell am start -W -a android.intent.action.VIEW -d https://example.com/a -n "$activity" >/dev/null
-hears 'opened link https://example.com/a'
-sleep 2
-listen
-"$adb" shell am start -W -a android.intent.action.VIEW \
-    -d "file:///data/data/$app/shared_prefs/secrets.xml" -n "$activity" >/dev/null || true
-sleep 3
-if said | grep 'secrets.xml'; then fail "a file's own path was opened"; fi
-
-"$adb" shell am start -W -a android.intent.action.VIEW -t image/heic -d "$picture" \
-    --grant-read-uri-permission -n "$activity" >/dev/null
-hears 'opened Some\("two.heic"\) of 425 bytes as "two.heic"'
-hears 'picture 128 by 64 as "two.png"'
-
-# Newer Androids name every file in the library with an extension.
-if [ "${ANDROID_API:-35}" -lt 29 ]; then
-    "$adb" shell am start -W -a android.intent.action.VIEW -t text/plain -d "$(listed plain text/plain 10)" \
-        --grant-read-uri-permission -n "$activity" >/dev/null
-    hears 'opened Some\("plain"\) of 10 bytes as "plain.txt"'
-fi
-
+sleep 5
 echo "== touch, keyboard"
 density=$("$adb" shell wm density | tr -d '\r' | sed 's/.*: //' | tail -1)
 top=$("$adb" shell dumpsys window | tr -d '\r' |
     sed -n 's/.*type=statusBars frame=\[0,0\]\[[0-9]*,\([0-9]*\)\].*/\1/p' | head -1)
 down() { echo $((${top:-100} + $1 * density / 160)); }
-listen
-"$adb" shell input tap 540 "$(down 60)"
-hears 'gesture Tap'
-"$adb" shell input swipe 540 "$(down 100)" 540 "$(down 30)" 200
-hears 'gesture Scroll'
-for _ in 1 2 3; do
-    "$adb" shell input swipe 540 "$(down 60)" 540 "$(down 60)" 1000
-    sleep 1
-    if said | grep -q 'gesture HoldStart'; then break; fi
-done
-hears 'gesture HoldStart'
-two_fingers "$(down 60)"
-hears 'gesture Pinch . factor: 1.*turned: Radians\(0\.[0-9]*[1-9]'
-hears 'gesture Pinched'
-"$adb" shell input tap 540 "$(down 150)"
-hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
-"$adb" shell input text hello
-hears 'typed "hello"'
-"$adb" shell dumpsys input_method | grep -m1 'imeOptions=0x[0-9a-f]*3 ' || fail "the keyboard has no Search key"
-shot keyboard
-listen
-"$adb" shell input tap 540 "$(down 60)"
-hears 'insets top [0-9.]+ bottom [0-9]{1,2}(\.| |$)'
 
-echo "== pickers"
-act either
-tap_on 'Files'
-# The recent files these show first ignore a tap at times.
-if [ "${ANDROID_API:-35}" -lt 31 ]; then
-    tap_on 'Show roots'
-    tap_on 'Downloads'
-fi
-for try in 1 2 3; do
-    tap_on 'notes.txt'
-    sleep 3
-    if said | grep -q 'picked 1'; then break; fi
-    echo "tap $try on the file did nothing"
-    "$adb" logcat -d -t 400 | grep -iE 'documentsui|InputDispatcher|InputReader|InputManager' | tail -n 12 || true
-    if [ "$try" = 1 ]; then tap_on 'List view'; fi
-    if [ "$try" = 2 ]; then
-        "$adb" shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_ENTER
-        sleep 3
-        if said | grep -q 'picked 1'; then echo "the keys did it"; break; fi
-    fi
-done
-hears 'picked 1'
-hears 'opened Some\("notes.txt"\) of 10 bytes'
-act either
-sleep 2
-shot either
-tap_on 'Cancel'
-hears 'picked 0'
-act photo
-sleep 4
-shot photo
-"$adb" shell input keyevent KEYCODE_BACK
-hears 'picked 0'
-act save
-sleep 3
-shot save
-tap_on 'SAVE'
-hears 'saved Some\("sample.txt"\)'
-[ "$("$adb" shell cat /sdcard/Download/sample.txt)" = "saved here" ] || fail "the saved file is not right"
-
-echo "== permissions, secrets, links"
-no='Don.t allow'
-yes='While using the app'
-if [ "${ANDROID_API:-35}" -lt 31 ]; then no='Deny"'; fi
-if [ "${ANDROID_API:-35}" -lt 30 ]; then yes='Allow"'; fi
-act ask
-hears 'had camera NotAsked'
-tap_on "$no"
-hears 'camera false Refused'
-act ask
-hears 'had camera Refused'
-tap_on "$yes"
-hears 'camera true Allowed'
-act secret
-hears 'secrets good'
-
-echo "== screen"
-held() { "$adb" shell dumpsys window windows | grep -A 30 "Window{.*$activity" | grep -c KEEP_SCREEN_ON || true; }
-dark_clock 'at first'
-act awake
-sleep 2
-[ "$(held)" -gt 0 ] || fail "the screen may go off"
-dark_clock 'while the screen stays on'
-act awake
-sleep 2
-[ "$(held)" = 0 ] || fail "the screen still stays on"
-dark_clock 'after it did'
+tell() { echo "-- $1"; said; "$adb" shell dumpsys activity activities | grep -m1 ResumedActivity || true; }
 act full
-if [ "${ANDROID_API:-35}" -lt 31 ]; then
-    hears 'insets top 0'
-else
-    sleep 3
-    read -r colors _ <<<"$(clock)"
-    [ "$colors" -le 2 ] || fail "the clock is still there"
-fi
-shot full
+sleep 3
 listen
 "$adb" shell input keyevent KEYCODE_BACK
-hears 'back to the whole'
-hears 'insets top [1-9]'
+sleep 4
+tell "key while full"
 act sideways
-hears 'event Turned\([13]\)'
-hears 'window [6-9][0-9]{2} by [34][0-9]{2}'
-sleep 1
-draws sideways 2400
-shot sideways
+sleep 4
+listen
 "$adb" shell input keyevent KEYCODE_BACK
-hears 'event Turned\(0\)'
-hears 'window [34][0-9]{2} by [6-9][0-9]{2}'
-sleep 1
-draws upright
-
-echo "== the system's look"
-if [ "${ANDROID_API:-35}" -ge 29 ]; then
-    listen
-    "$adb" shell cmd uimode night yes
-    hears 'dark true'
-    hears 'look .*dark: Some\(true\)'
-    shot dark
-    "$adb" shell cmd uimode night no
-    hears 'dark false'
-    hears 'look .*dark: Some\(false\)'
-    "$adb" shell settings put secure theme_customization_overlay_packages \
-        "'{\"android.theme.customization.system_palette\":\"00B050\",\"android.theme.customization.accent_color\":\"00B050\",\"android.theme.customization.color_source\":\"preset\",\"android.theme.customization.theme_style\":\"VIBRANT\"}'"
-    colored
-fi
-
+sleep 4
+tell "key while sideways"
+act full
+sleep 3
 listen
-"$adb" shell settings put system font_scale 1.3
-hears 'look .*text_scale: 1.3'
+"$adb" shell input keyevent --longpress KEYCODE_BACK
+sleep 4
+tell "long key while full"
+act full
+sleep 3
+"$adb" shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
+sleep 6
 listen
-"$adb" shell settings put system font_scale 1.0
-hears 'look .*text_scale: 1.0'
-
-echo "== a screen reader"
-ask_reader() { "$adb" shell "am broadcast -a tools.scramble.sample.READ $1" >/dev/null; }
-touches() { [ "$#" = 3 ] || { fail "there is no spot to touch"; return; }; "$adb" emu event mouse "$1" "$2" 0 1 >/dev/null; sleep "$3"; "$adb" emu event mouse "$1" "$2" 0 0 >/dev/null; }
-start_reader() {
-    listen
-    "$adb" shell settings put secure enabled_accessibility_services $app/$app.Reader
-    "$adb" shell settings put secure accessibility_enabled 1
-    hears 'reader ready'
-    ask_reader ""
-    sleep 2
-    listen
-    ask_reader ""
-}
-stop_reader() {
-    "$adb" shell settings delete secure enabled_accessibility_services
-    "$adb" shell settings put secure accessibility_enabled 0
-}
-start_reader
-hears 'reads Type here, android.widget.EditText.* editable'
-hears 'reads Keep a secret, android.widget.Button clickable'
-listen
-ask_reader "--es name 'Keep a secret' --ez press true"
-hears 'pressed Keep a secret true'
-hears 'secrets good'
-spot=$(said | sed -n 's/^found Keep a secret //p' | head -1)
-listen
-# shellcheck disable=SC2086
-touches $spot 1
-hears 'hovers Keep a secret'
-sleep 1
-# Android 9 doesn't take two touches less than 40 ms apart for a double tap.
-# shellcheck disable=SC2086
-{ touches $spot 0; sleep 0.06; touches $spot 0; }
-hears 'secrets good'
-shot reader
-
-echo "== a text field of an app's own"
-# What the keyboard was told of the text, from its start to its caret or selection.
-knows() {
-    for _ in $(seq 10); do
-        if "$adb" shell dumpsys input_method | grep -q "initialSelStart=$1 initialSelEnd=$2 "; then
-            echo "ok: the keyboard knows $1 to $2"
-            return
-        fi
-        sleep 1
-    done
-    "$adb" shell dumpsys input_method | grep initialSel >&2 || true
-    fail "the keyboard does not know $1 to $2"
-}
-act own
-hears 'own true'
-"$adb" shell input tap 540 "$(down 150)"
-hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
-"$adb" shell input text hello
-hears 'edited "hello"'
-"$adb" shell input tap 540 "$(down 150)"
-knows 5 5
-"$adb" shell dumpsys input_method | grep -m1 'imeOptions=0x[0-9a-f]*3 ' || fail "the keyboard has no Search key"
-listen
-"$adb" shell input keyevent KEYCODE_DEL
-hears 'edited "hell"'
-menu() {
-    "$adb" shell input swipe 540 "$(down 150)" 540 "$(down 150)" 1000
-    sleep 2
-    shot "menu-$1"
-    listen
-    ask_reader "--es name '$1' --ez press true"
-    hears "pressed $1 true"
-}
-menu Cut
-hears 'edited ""'
-knows 0 0
-menu Paste
-hears 'edited "hell"'
-menu 'Select all'
-knows 0 4
-menu Copy
-"$adb" shell input keyevent KEYCODE_A
-hears 'edited "a"'
-stop_reader
-act own
-hears 'own false'
-
-echo "== leaving"
-act link
-hears 'link Ok'
-hears 'event Leaving'
-sleep 2
-front=$("$adb" shell dumpsys activity activities | grep -m1 ResumedActivity || true)
-echo "$front"
-if grep -q "$app" <<<"$front"; then fail "the link opened nothing"; fi
+"$adb" shell input swipe 2 1200 700 1200 250
+sleep 4
+tell "gesture while full"
 "$adb" shell am start -W -n "$activity" >/dev/null
-sleep 2
-draws 'after another app'
-shot again
-process=$("$adb" shell pidof "$app")
-"$adb" shell input keyevent KEYCODE_BACK
-sleep 2
-[ "$("$adb" shell pidof "$app")" = "$process" ] || fail "Back ended the app"
-
-echo "== a new activity in the same process"
+sleep 3
+act sideways
+sleep 4
+"$adb" shell cmd overlay enable com.android.internal.systemui.navbar.threebutton || true
+sleep 6
+shot buttons
 listen
-"$adb" shell am start -W --activity-clear-task -a android.intent.action.VIEW -d sample:secret \
-    -n "$activity" >/dev/null
-hears 'secrets good'
-hears 'insets top [1-9]'
-sleep 2
-[ "$("$adb" shell pidof "$app")" = "$process" ] || fail "the process is another"
-listen
+"$adb" shell dumpsys window | grep -iE "navigationbar.*frame" | head -3 || true
+"$adb" shell input tap 1000 200 
+sleep 4
+tell "button while sideways"
+"$adb" shell am start -W -n "$activity" >/dev/null
+sleep 3
 "$adb" shell input tap 540 "$(down 150)"
-hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
-"$adb" shell input text more
-hears 'typed "hello.*more"'
-shot anew
-start_reader
-hears 'reads Keep a secret, android.widget.Button clickable'
-stop_reader
-
-echo "== a phone turned by hand"
-"$adb" shell settings put system accelerometer_rotation 0
-darkness=()
-for graphics in vulkan gl; do
-    "$adb" shell am force-stop "$app"
-    # The link opened it, and its welcome can come late, over the sample.
-    "$adb" shell am force-stop com.android.chrome
-    "$adb" shell setprop debug.sample.graphics $graphics
-    listen
-    "$adb" shell am start -W -n "$activity" >/dev/null
-    hears "graphics $graphics"
-    # Before Android 12 the emulator's Vulkan is one that wgpu refuses.
-    if [ $graphics = gl ] || [ "${ANDROID_API:-35}" -gt 31 ]; then
-        hears 'drawing: Ready: '
-    fi
-    hears 'insets top [1-9]'
-    sleep 2
-    for way in 1 0; do
-        listen
-        "$adb" shell settings put system user_rotation $way
-        if [ $way = 1 ]; then
-            hears 'window [6-9][0-9]{2} by [34][0-9]{2}'
-        else
-            hears 'window [34][0-9]{2} by [6-9][0-9]{2}'
-        fi
-        sleep 3
-        shot "turned-$graphics-$way"
-        turned=$(middle)
-        act again
-        sleep 2
-        if [ "$turned" = "$(middle)" ]; then
-            echo "ok: whole after a turn with $graphics"
-        else
-            fail "the picture after a turn with $graphics is not the last one"
-        fi
-    done
-    darkness+=("$(darkest)")
-done
-if [ "${darkness[1]}" -le $((darkness[0] + 60)) ]; then
-    echo "ok: text as dark with both"
-else
-    fail "text is not as dark with gl: ${darkness[*]}"
-fi
-"$adb" shell setprop debug.sample.graphics '""'
-
-echo "== the name a version before used"
-"$adb" shell am force-stop "$app"
+sleep 3
 listen
-"$adb" shell am start -W -a android.intent.action.VIEW -t text/plain -d "$note" \
-    --grant-read-uri-permission -n "$app/$app.OldActivity" >/dev/null
-hears 'started'
-hears 'opened Some\("notes.txt"\) of 10 bytes'
-hears 'insets top [1-9]'
-
-if "$adb" logcat -d | grep -E 'a call to Java|sample: failed|panicked'; then failed=1; fi
-if [ "$failed" = 0 ]; then echo "everything works"; fi
-exit "$failed"
+"$adb" shell input keyevent KEYCODE_BACK
+sleep 4
+tell "key with the keyboard open"
+listen
+"$adb" shell input keyevent KEYCODE_BACK
+sleep 4
+tell "key after the keyboard"

@@ -491,7 +491,7 @@ fn entered(env: &mut JNIEnv, view: &JObject, number: i32, text: &JObject) -> Res
 }
 
 pub fn back() {
-    // The same key as winit has for the button.
+    println!("sample: callback");
     press_named(Named::BrowserBack, Code::BrowserBack, Modifiers::empty());
 }
 
