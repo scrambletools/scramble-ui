@@ -81,17 +81,21 @@ two_fingers() {
         echo "e 3 47 0; e 3 57 4294967295; e 3 47 1; e 3 57 4294967295; e 1 330 0; e 0 0 0"
     } | "$adb" shell su 0 sh
 }
+# The middle of what has such a name.
+spot_of() {
+    "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+    "$adb" shell cat /sdcard/window.xml | tr '>' '\n' | grep -iE "(text|content-desc)=\"$1" | head -1 |
+        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
+        awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }'
+}
 tap_on() {
-    local spot left top right bottom before=""
+    local spot before=""
     for _ in $(seq 15); do
-        "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
-        spot=$("$adb" shell cat /sdcard/window.xml | tr '>' '\n' | grep -iE "(text|content-desc)=\"$1" | head -1 |
-            sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p') || true
+        spot=$(spot_of "$1") || true
         # Android drops a tap while its window still moves in.
         if [ -n "$spot" ] && [ "$spot" = "$before" ]; then
-            read -r left top right bottom <<<"$spot"
-            set -- $(((left + right) / 2)) $(((top + bottom) / 2))
-            "$adb" shell input swipe "$1" "$2" "$1" "$2" 60
+            # shellcheck disable=SC2086
+            "$adb" shell input swipe $spot $spot 60
             return
         fi
         before=$spot
@@ -409,6 +413,115 @@ hears 'edited "a"'
 stop_reader
 act own
 hears 'own false'
+
+echo "== a keyboard, a mouse and a touchpad"
+unzip -p "$apk" lib/x86_64/libhand.so >"$shots/hand"
+"$adb" push "$shots/hand" /data/local/tmp/hand >/dev/null
+rm "$shots/hand"
+"$adb" shell "su 0 sh -c 'cd /data/local/tmp && chmod 755 hand && rm -f lines && mkfifo lines && (./hand lines >hand.txt 2>&1 &)'"
+# What hand.rs does, a line for each step.
+hand() { printf '%s\n' "$@" | "$adb" shell "su 0 sh -c 'cat >/data/local/tmp/lines'"; }
+chord() {
+    local code lines=()
+    for code in "$@"; do lines+=("keys 1 $code 1" "wait 30"); done
+    for code in "$@"; do lines+=("keys 1 $code 0"); done
+    hand "${lines[@]}" "wait 60"
+}
+click() { hand "mouse 1 $1 1" "wait 60" "mouse 1 $1 0" "wait 60"; }
+# The mouse to a place on the screen. Android moves it as far as asked only when it rested before.
+point() {
+    local x y
+    hand "mouse 2 0 -9000 2 1 -9000" "wait 700" "mouse 2 0 $1 2 1 $2" "wait 100"
+    for _ in 1 2 3 4 5 6; do
+        sleep 1
+        read -r x y <<<"$(said | sed -n 's/^pointer //p' | tail -1)"
+        x=$(($1 - ${x:-0} * density / 160)) y=$(($2 - ${y:-0} * density / 160))
+        if [ $((x * x + y * y)) -lt 200 ]; then echo "ok: the pointer is there"; return; fi
+        hand "wait 700" "mouse 2 0 $x 2 1 $y" "wait 100"
+    done
+    fail "the pointer is $x and $y away"
+}
+no_finger() { if said | grep -qx finger; then fail "$1 counts as a finger"; fi; }
+sleep 4
+"$adb" shell "su 0 cat /data/local/tmp/hand.txt"
+listen
+point 540 "$(down 150)"
+hears 'mouse CursorEntered'
+shot pointer-text
+click 272
+hears 'mouse ButtonPressed\(Left\)'
+hears 'mouse ButtonReleased\(Left\)'
+no_finger "a mouse"
+hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
+chord 42 35
+chord 23
+hears 'typed ".*Hi"'
+chord 29 30
+hears 'key Character\("a"\) Character\("a"\) None Modifiers\(CTRL\)'
+chord 29 45
+hears 'typed ""'
+chord 42 29 44
+hears 'key Character\("z"\) .* None Modifiers\(SHIFT . CTRL\)'
+chord 56 105
+hears 'key Named\(ArrowLeft\) .* Modifiers\(ALT\)'
+chord 28
+hears 'key Named\(Enter\) .* Modifiers\(0x0\)'
+for code in 35 18 38 38 24; do chord $code; done
+hears 'typed "hello"'
+chord 15
+hears 'key Named\(Tab\)'
+chord 1
+hears 'key Named\(Escape\)'
+listen
+click 273
+hears 'mouse ButtonPressed\(Right\)'
+hand "mouse 2 8 -1" "wait 50" "mouse 2 6 1"
+hears 'mouse WheelScrolled . delta: Lines . x: -?0.0, y: -1.0'
+hears 'mouse WheelScrolled . delta: Lines . x: -1.0, y: -?0.0'
+"$adb" shell input tap 540 "$(down 60)"
+hears 'finger'
+sleep 2
+spot=$(spot_of 'Keep a secret')
+listen
+# shellcheck disable=SC2086
+point $spot
+shot pointer-button
+click 272
+hears 'secrets good'
+no_finger "a mouse on a button"
+hand "mouse 2 1 -9000"
+hears 'mouse CursorLeft'
+# One or two fingers on the touchpad, each as where it starts and how far it goes at each step.
+pad() {
+    local i line fingers=1 lines=() id=$RANDOM
+    if [ $# -gt 4 ]; then fingers=2; fi
+    for i in $(seq 0 40); do
+        line="pad 3 47 0 3 53 $(($1 + i * $3)) 3 54 $(($2 + i * $4))"
+        if [ $i = 0 ]; then line+=" 3 57 $id 3 58 60 3 48 12"; fi
+        if [ $fingers = 2 ]; then line+=" 3 47 1 3 53 $(($5 + i * $7)) 3 54 $(($6 + i * $8))"; fi
+        if [ $i = 0 ]; then
+            if [ $fingers = 2 ]; then line+=" 3 57 $((id + 1)) 3 58 60 3 48 12"; fi
+            line+=" 1 330 1 1 $((fingers == 2 ? 333 : 325)) 1"
+        fi
+        lines+=("$line 3 0 $(($1 + i * $3)) 3 1 $(($2 + i * $4))" "wait 10")
+    done
+    line="pad 3 47 0 3 57 -1"
+    if [ $fingers = 2 ]; then line+=" 3 47 1 3 57 -1"; fi
+    hand "${lines[@]}" "$line 1 330 0 1 325 0 1 333 0" "wait 300"
+}
+# shellcheck disable=SC2086
+point $spot
+listen
+pad 900 500 2 2
+hears 'pointer '
+pad 800 800 0 -8 1100 800 0 -8
+hears 'mouse WheelScrolled . delta: Pixels . x: -?[0-9.]+, y: -[1-9]'
+pad 900 600 -8 0 1100 600 8 0
+hears 'pinched 1\.[0-9]*[1-9]'
+no_finger "a touchpad"
+shot pad
+"$adb" shell su 0 pkill -f ./hand
+sleep 2
 
 echo "== leaving"
 act link
