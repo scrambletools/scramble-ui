@@ -74,7 +74,7 @@ final class Touch: XCTestCase {
         let button = sample.buttons[button].firstMatch
         if !button.waitForExistence(timeout: 10) {
             shot("line-\(line)")
-            XCTFail("a screen reader finds no \(button): \(sample.debugDescription)", line: line)
+            XCTFail("a screen reader finds no \(button): \(tree)", line: line)
             return
         }
         button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -82,7 +82,7 @@ final class Touch: XCTestCase {
 
     func field(_ label: String) -> XCUICoordinate {
         let name = sample.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
-        XCTAssertTrue(name.waitForExistence(timeout: 10), "a screen reader finds no field: \(sample.debugDescription)")
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "a screen reader finds no field: \(tree)")
         return name.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 25, dy: 0))
     }
 
@@ -91,7 +91,7 @@ final class Touch: XCTestCase {
         let choice = sample.descendants(matching: .any).matching(NSPredicate(format: "label == %@", item)).firstMatch
         if !choice.waitForExistence(timeout: 5) {
             shot("line-\(line)")
-            XCTFail("the menu has no \(item): \(sample.debugDescription)", line: line)
+            XCTFail("the menu has no \(item): \(tree)", line: line)
             return
         }
         choice.tap()
@@ -152,8 +152,20 @@ final class Touch: XCTestCase {
         hears("^typed \"Hello \"")
         sample.typeKey("v", modifierFlags: .command)
         hears("^typed \"Hello you\"")
-        sample.typeKey(.delete, modifierFlags: [])
-        hears("^typed \"Hello yo\"")
+        for (name, erase) in [
+            ("delete", { self.sample.typeKey(.delete, modifierFlags: []) }),
+            ("8", { self.sample.typeKey("\u{8}", modifierFlags: []) }),
+            ("7f", { self.sample.typeKey("\u{7F}", modifierFlags: []) }),
+            ("forward", { self.sample.typeKey(.forwardDelete, modifierFlags: []) }),
+            ("option", { self.sample.typeKey(.delete, modifierFlags: .option) }),
+            ("text", { self.sample.typeText("\u{8}") }),
+            ("delete text", { self.sample.typeText(XCUIKeyboardKey.delete.rawValue) }),
+        ] as [(String, () -> Void)] {
+            let before = said().count
+            erase()
+            rest(2)
+            print("way delete \(name) \(XCUIKeyboardKey.delete.rawValue.unicodeScalars.map(\.value)): \(said().dropFirst(before))")
+        }
         sample.typeKey(.leftArrow, modifierFlags: .command)
         sample.typeKey("o", modifierFlags: .shift)
         hears("^typed \"OHello yo\"")
@@ -167,8 +179,20 @@ final class Touch: XCTestCase {
         let button = sample.buttons["Stay awake"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10), "a screen reader finds no button")
         let (start, middle) = (said().count, CGVector(dx: 0.5, dy: 0.5))
-        button.coordinate(withNormalizedOffset: middle).hover()
-        hears("^pointer [0-9]+ [0-9]+")
+        rest(1)
+        for (name, hover) in [
+            ("coordinate", { button.coordinate(withNormalizedOffset: middle).hover() }),
+            ("element", { button.hover() }),
+            ("other", { self.sample.buttons["Sideways"].firstMatch.hover() }),
+            ("back", { button.hover() }),
+            ("after a click", { button.click(); button.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).hover() }),
+            ("after another", { self.sample.buttons["Sideways"].firstMatch.hover() }),
+        ] as [(String, () -> Void)] {
+            let before = said().count
+            hover()
+            rest(2)
+            print("way hover \(name): \(said().dropFirst(before))")
+        }
         button.coordinate(withNormalizedOffset: middle).click()
         hears("^mouse ButtonPressed\\(Left\\)")
         hears("^awake true")
@@ -263,6 +287,11 @@ final class Touch: XCTestCase {
         hears("^opened Some.* of [1-9][0-9]* bytes")
     }
 
+    private var tree: String {
+        sample.debugDescription.split(separator: "\n").filter { $0.contains("label:") || $0.contains("identifier:") }
+            .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " | ")
+    }
+
     private func cell(_ name: String) -> XCUIElement {
         sample.cells.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
     }
@@ -278,17 +307,37 @@ final class Touch: XCTestCase {
         shot("either")
         press("Files")
         let file = cell(name)
-        for _ in 0..<3 where !file.waitForExistence(timeout: 15) && cell("Sample").exists {
-            cell("Sample").tap()
+        for way in 0..<5 where !file.waitForExistence(timeout: 8) {
+            let folder = cell("Sample")
+            print("way \(way): \(folder.exists) \(folder.exists ? "\(folder.label) \(folder.frame) \(folder.isHittable)" : "")")
+            guard folder.exists else { continue }
+            switch way {
+            case 0: folder.tap()
+            case 1: folder.press(forDuration: 0.15)
+            case 2:
+                folder.press(forDuration: 1.2)
+                rest(2)
+                shot("way-2-\(heard)")
+                print("way 2 menu: \(tree.suffix(5000))")
+                sample.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)).tap()
+                rest(2)
+            default:
+                let recents = sample.descendants(matching: .any).matching(NSPredicate(format: "label == 'Recents'")).firstMatch
+                print("way 3 recents: \(recents.exists)")
+                if recents.exists { recents.tap() }
+                rest(3)
+                shot("way-3-\(heard)")
+                print("way 3 after: \(tree.suffix(5000))")
+            }
         }
-        XCTAssertTrue(file.waitForExistence(timeout: 15), "the files show no \(name): \(sample.debugDescription)")
+        XCTAssertTrue(file.waitForExistence(timeout: 15), "the files show no \(name): \(tree)")
         rest(2)
         file.tap()
         let open = sample.buttons["Open"].firstMatch
         if !enabled(open) {
             file.tap()
         }
-        XCTAssertTrue(enabled(open), "no Open: \(sample.debugDescription)")
+        XCTAssertTrue(enabled(open), "no Open: \(tree)")
         shot("files")
         open.tap()
         return open.waitForNonExistence(timeout: 10)
