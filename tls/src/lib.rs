@@ -54,6 +54,11 @@ impl Stream {
         system::socket(&self.0)
     }
 
+    /// The certificate the other side proved to have, in DER. A server sees none.
+    pub fn certificate(&mut self) -> io::Result<Option<Vec<u8>>> {
+        system::certificate(&mut self.0)
+    }
+
     /// Tells the other side that nothing more comes.
     pub fn close(&mut self) -> io::Result<()> {
         system::close(&mut self.0)

@@ -28,6 +28,7 @@ fn a_page_is_served() {
     let identity = kept(dir.path(), &["localhost"]);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
+    let certificate = identity.certificate().to_vec();
     let served = std::thread::spawn(move || {
         for _ in 0..2 {
             let mut stream = identity.accept(listener.accept().unwrap().0).unwrap();
@@ -40,6 +41,7 @@ fn a_page_is_served() {
     for letter in *b"ab" {
         let socket = TcpStream::connect(address).unwrap();
         let mut stream = connect("localhost", socket, Trust::Anyone).unwrap();
+        assert_eq!(stream.certificate().unwrap().as_ref(), Some(&certificate));
         stream.write_all(&[letter; 3]).unwrap();
         stream.flush().unwrap();
         let mut page = Vec::new();
