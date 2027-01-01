@@ -54,6 +54,14 @@ impl WinitView {
                 ),
                 &pointer,
             );
+            for (name, touches) in [(sel!(plainHover:), None), (sel!(pointerHover:), Some(&pointer))] {
+                let hover =
+                    UIHoverGestureRecognizer::initWithTarget_action(mtm.alloc(), Some(self), Some(name));
+                if let Some(touches) = touches {
+                    hover.setAllowedTouchTypes(touches);
+                }
+                self.addGestureRecognizer(&hover);
+            }
             let scroll = UIPanGestureRecognizer::initWithTarget_action(
                 mtm.alloc(),
                 Some(self),
@@ -81,6 +89,7 @@ impl WinitView {
     }
 
     pub(super) fn hover(&self, recognizer: &UIHoverGestureRecognizer) {
+        super::keys::trial(&format!("our hover {:?}", recognizer.state()));
         let hovers = self.follow(recognizer) != TouchPhase::Ended;
         if hovers {
             self.point(unsafe { recognizer.locationInView(Some(self)) });

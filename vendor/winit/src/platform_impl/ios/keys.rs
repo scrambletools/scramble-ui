@@ -47,6 +47,7 @@ impl WinitView {
     fn press_key(&self, press: &UIPress, pressed: bool) -> bool {
         let Some(key) = (unsafe { press.key(MainThreadMarker::from(self)) }) else { return false };
         let usage = unsafe { key.keyCode() }.0 as isize;
+        trial(&format!("press {usage:#x} {pressed} first {}", unsafe { self.isFirstResponder() }));
         let code = key_code(usage);
         let named = code.and_then(named);
         let mut modifiers = to_modifiers(unsafe { key.modifierFlags() });
@@ -371,4 +372,13 @@ fn key_code(usage: isize) -> Option<KeyCode> {
         usize::try_from(usage - first).ok().and_then(|at| keys.get(at)).copied()
     };
     at(&FROM_A, 0x04).or_else(|| at(&FROM_CONTROL, 0xE0))
+}
+
+pub(super) fn trial(text: &str) {
+    use std::io::Write;
+    let home = std::env::var_os("HOME").unwrap_or_default();
+    let file = std::path::PathBuf::from(home).join("Documents/said.txt");
+    if let Ok(mut file) = std::fs::OpenOptions::new().append(true).create(true).open(file) {
+        let _ = writeln!(file, "trial {text}");
+    }
 }

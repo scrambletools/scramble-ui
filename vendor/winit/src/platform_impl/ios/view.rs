@@ -244,6 +244,16 @@ declare_class!(
             self.hover(recognizer);
         }
 
+        #[method(plainHover:)]
+        fn plain_hover(&self, recognizer: &UIHoverGestureRecognizer) {
+            super::keys::trial(&format!("plain hover {:?}", recognizer.state()));
+        }
+
+        #[method(pointerHover:)]
+        fn pointer_hover(&self, recognizer: &UIHoverGestureRecognizer) {
+            super::keys::trial(&format!("pointer hover {:?}", recognizer.state()));
+        }
+
         #[method(scrollOfPointer:)]
         fn scroll_of_pointer(&self, recognizer: &UIPanGestureRecognizer) {
             self.scroll(recognizer);
@@ -506,6 +516,7 @@ declare_class!(
 
         #[method(deleteBackward)]
         fn delete_backward(&self) {
+            super::keys::trial("deleteBackward");
             self.handle_delete_backward()
         }
     }
