@@ -64,8 +64,13 @@ fn found_here(width: f32) -> (iced::Rectangle, iced::Rectangle) {
     assistant.form = Form::new(Provider::OpenAiCompatible);
     assistant.form.found = Found::Models(Some(address), Vec::new());
     let size = iced::Size::new(width, 800.0);
+    let settings = iced::Settings {
+        fonts: crate::font::files().collect(),
+        default_font: crate::font::TEXT,
+        ..iced::Settings::default()
+    };
     let view = assistant.view();
-    let mut shown = iced_test::Simulator::with_size(iced::Settings::default(), size, view);
+    let mut shown = iced_test::Simulator::with_size(settings, size, view);
     let said = "OpenAI-compatible server is running at localhost:1234.";
     let text = shown.find(said).expect("the address is shown");
     let button = shown.find("Look again").expect("the button is shown");
@@ -78,6 +83,9 @@ fn a_phones_buttons_are_below_the_text() {
     assert!(text.width > 250.0, "{text:?}");
     assert!(button.y >= text.y + text.height, "{button:?}");
     let (text, button) = found_here(600.0);
-    assert!((text.center_y() - button.center_y()).abs() < 2.0);
+    assert!(
+        (text.center_y() - button.center_y()).abs() < 2.0,
+        "{text:?} {button:?}"
+    );
     assert!(button.x > text.x + text.width);
 }
