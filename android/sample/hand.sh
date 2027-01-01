@@ -20,6 +20,12 @@ chord() {
     for code in "$@"; do lines+=("keys 1 $code 0"); done
     hand "${lines[@]}" "wait 60"
 }
+# The emulator's built-in keyboard, whose number is 0.
+built_in() {
+    "$adb" emu event text Own >/dev/null
+    hears 'key Character\("w"\) Character\("w"\) Some\("w"\) Modifiers\(0x0\)'
+    hears 'typed ".*Own"'
+}
 click() { hand "mouse 1 $1 1" "wait 60" "mouse 1 $1 0" "wait 60"; }
 # The mouse to a place on the screen. After a rest Android moves it a fixed percentage of what it is asked.
 percent=100
