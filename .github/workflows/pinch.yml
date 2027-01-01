@@ -10,7 +10,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, with: "dx12 vulkan gl" }
-          - { os: macos-latest, with: "metal" }
+          - { os: macos-15, with: "metal" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:

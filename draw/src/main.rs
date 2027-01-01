@@ -7,7 +7,7 @@ fn main(){
     let t=text::Text{content:"Hamburgefonstiv 日本 é".to_string(),bounds:Size::new(400.0,60.0),size:Pixels(size),line_height:text::LineHeight::default(),font:Font::DEFAULT,align_x:text::Alignment::Default,align_y:core::alignment::Vertical::Top,shaping:text::Shaping::Advanced,wrapping:text::Wrapping::None};
     r.fill_text(t,Point::new(5.0,5.0+34.0*i as f32),Color::from_rgba(0.1,0.3,0.6,0.5+0.25*i as f32),bounds);
   }
-  let px=r.screenshot(Size::new(400,120),1.0,Color::WHITE);
+  let px=Headless::screenshot(&mut r,Size::new(400,120),1.0,Color::WHITE);
   let dark=px.chunks(4).filter(|p|p[0]<200).count();
   let sum=px.iter().fold(1469598103934665603u64,|h,b|(h^*b as u64).wrapping_mul(1099511628211));
   println!("{} dark {dark} sum {sum:016x}", r.name());
