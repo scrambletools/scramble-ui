@@ -1251,6 +1251,11 @@ async fn run_instance<P>(
                         event: window_event,
                         window_id,
                     } => {
+                        #[cfg(target_os = "android")]
+                        if android::is_back_again(&window_event) {
+                            continue;
+                        }
+
                         if !is_daemon
                             && matches!(
                                 window_event,

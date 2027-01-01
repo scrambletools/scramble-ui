@@ -24,12 +24,28 @@ pub trait Platform: Send + Sync + 'static {
     fn write_clipboard(&self, contents: String);
     /// A finger touched the window. Close popups the app opened over it, such as a text menu.
     fn touch_started(&self) {}
+    /// Whether the app hears of Back from Android itself and sends it with [`send_event`], so that its key must not count too.
+    fn takes_back(&self) -> bool {
+        false
+    }
 }
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 static PLATFORM: OnceLock<Box<dyn Platform>> = OnceLock::new();
 static QUEUE: Mutex<Vec<Injected>> = Mutex::new(Vec::new());
 static WAKER: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
+
+/// Whether Back was already told, or will be, for the same press.
+pub(crate) fn is_back_again(event: &winit::event::WindowEvent) -> bool {
+    use winit::keyboard::{Key, NamedKey};
+
+    let winit::event::WindowEvent::KeyboardInput { event, .. } = event else {
+        return false;
+    };
+
+    event.logical_key == Key::Named(NamedKey::BrowserBack)
+        && (event.repeat || platform().is_some_and(Platform::takes_back))
+}
 
 pub(crate) enum Injected {
     Event(core::Event),

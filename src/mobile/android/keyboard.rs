@@ -158,6 +158,11 @@ impl Platform for Android {
             java::on_main(|env, _| close_menu(env));
         }
     }
+
+    /// Android 16 gives each press to the window too, before it tells the activity.
+    fn takes_back(&self) -> bool {
+        java::sdk() >= 36
+    }
 }
 
 fn with_view(f: impl FnOnce(&mut JNIEnv, &JObject, &JObject) -> Result<()> + Send + 'static) {

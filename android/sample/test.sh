@@ -376,6 +376,9 @@ listen
 "$adb" shell input keyevent KEYCODE_BACK
 hears 'back to the whole'
 hears 'insets top [1-9]'
+sleep 2
+front=$("$adb" shell dumpsys activity activities | grep ResumedActivity || true)
+grep -q "$app" <<<"$front" || fail "one press of Back counts twice"
 act sideways
 hears 'event Turned\([13]\)'
 hears 'window [6-9][0-9]{2} by [34][0-9]{2}'

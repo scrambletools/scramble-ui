@@ -364,7 +364,8 @@ Android: the window comes and goes with the app, touches and the soft
 keyboard work, and the default fonts load with the first compositor. The
 same branch's changes to `iced_widget` are applied to the copy here:
 swipes scroll on past the finger and over buttons, a long press selects a
-word or opens a tooltip, and a pick list opens as the finger lifts.
+word or opens a tooltip, and a pick list opens as the finger lifts. Back
+counts once for each press, also on Android 16, which tells of it twice.
 Everything is MIT, as iced is.
 
 `src/mobile/android` has parts of the same author's

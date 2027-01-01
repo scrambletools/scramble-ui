@@ -136,8 +136,9 @@ Apps that play or record media also use scramble-media, whose
     `mobile::show_edit_menu(place, selected)` as the finger leaves. Cut, Copy,
     Paste and Select all come as key presses, Ctrl with X, C, V or A.
   - `mobile::Field` works around it too.
-- Back comes as the key `BrowserBack`. Where there is nothing left to
-  close, call `mobile::move_to_background()`.
+- Back comes as the key `BrowserBack`, once for each press. Where there is
+  nothing left to close, call `mobile::move_to_background()`. On Android 16
+  it needs the manifest to leave `enableOnBackInvokedCallback` on.
 - Call `mobile::dress` after each update. Only changes reach the system.
 - `system::permissions`, `system::awake` and, with that feature of
   scramble-system on, `system::secrets` work here as elsewhere, see SYSTEM.md.
@@ -171,4 +172,4 @@ IPHONE.md, and nothing on a desktop.
 
 `android/sample/build.sh x86_64` makes the sample's APK, and
 `android/sample/test.sh APK SHOTS` tries it in an emulator. GitHub runs both
-on Android 9, 11 and 15.
+on Android 9, 11, 15 and 16.
