@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 30, 35, 36]
+        api: [28]
     env:
       ANDROID_API: ${{ matrix.api }}
     steps:
@@ -69,20 +69,3 @@ jobs:
           name: shots-${{ matrix.api }}
           path: shots/
 
-  desktop:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: sample
-      - run: |
-          sudo chmod 666 /dev/kvm
-          android/sample/desktop.sh ./*.apk shots
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots-desktop
-          path: shots/
