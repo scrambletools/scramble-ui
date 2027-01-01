@@ -1,5 +1,6 @@
 //! A mouse, a touchpad and a keyboard for test.sh: `hand FIFO` does what each line says,
 //! as in `keys 1 44 1` with the kernel's type, code and value, or `wait 20`.
+//! `hand FIFO DEVICE` has only the keyboard that is there.
 #![cfg(target_os = "android")]
 
 use std::collections::HashMap;
@@ -93,8 +94,7 @@ fn device(
     Ok(device)
 }
 
-fn main() -> Result<(), Error> {
-    let lines = std::env::args().nth(1).unwrap_or_default();
+fn made() -> Result<HashMap<&'static str, File>, Error> {
     let pad = [
         (0, 2000, 20),
         (1, 1200, 20),
@@ -106,17 +106,24 @@ fn main() -> Result<(), Error> {
         (57, 65535, 0),
         (58, 255, 0),
     ];
-    let mut devices = HashMap::from([
+    let pressed = [272, 325, 330, 333, 334];
+    Ok(HashMap::from([
         ("keys", device("Sample keys", 1, 1..=127, &[], &[])?),
         (
             "mouse",
             device("Sample mouse", 2, 272..=276, &[0, 1, 6, 8], &[])?,
         ),
-        (
-            "pad",
-            device("Sample pad", 3, [272, 325, 330, 333, 334], &[], &pad)?,
-        ),
-    ]);
+        ("pad", device("Sample pad", 3, pressed, &[], &pad)?),
+    ]))
+}
+
+fn main() -> Result<(), Error> {
+    let mut words = std::env::args().skip(1);
+    let lines = words.next().unwrap_or_default();
+    let mut devices = match words.next() {
+        Some(keys) => HashMap::from([("keys", File::options().write(true).open(keys)?)]),
+        None => made()?,
+    };
     println!("ready");
     // Held open for writing too, so that it never ends.
     let lines = File::options().read(true).write(true).open(lines)?;
