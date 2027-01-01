@@ -1331,32 +1331,17 @@ async fn run_instance<P>(
                                 window.set_focused(*focused);
                             }
 
-                            #[cfg(target_os = "android")]
-                            if let winit::event::WindowEvent::Touch(touch) =
-                                &window_event
-                            {
-                                match touch.phase {
-                                    winit::event::TouchPhase::Started => {
-                                        if let Some(platform) =
-                                            android::platform()
-                                        {
-                                            platform.touch_started();
-                                        }
+                            #[cfg(any(target_os = "android", target_os = "ios"))]
+                            match conversion::press(&window_event) {
+                                #[cfg(target_os = "android")]
+                                Some(true) => {
+                                    if let Some(platform) = android::platform()
+                                    {
+                                        platform.touch_started();
                                     }
-                                    winit::event::TouchPhase::Ended => {
-                                        window.reshow_keyboard();
-                                    }
-                                    _ => {}
                                 }
-                            }
-
-                            #[cfg(target_os = "ios")]
-                            if let winit::event::WindowEvent::Touch(touch) =
-                                &window_event
-                                && touch.phase
-                                    == winit::event::TouchPhase::Ended
-                            {
-                                window.reshow_keyboard();
+                                Some(false) => window.reshow_keyboard(),
+                                _ => {}
                             }
 
                             window.state.update(

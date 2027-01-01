@@ -6,7 +6,7 @@
 //! - the system theme, IME text and the back gesture arrive on the Java UI thread.
 //!
 //! The app hands over the [`AndroidApp`] and a [`Platform`] with [`init`] before calling `run()`. Java callbacks feed events back from any thread with [`send_event`] and [`set_system_theme`].
-use crate::core::{self, input_method, theme};
+use crate::core::{self, input_method, mouse, theme};
 
 use std::sync::{Mutex, OnceLock};
 
@@ -22,8 +22,10 @@ pub trait Platform: Send + Sync + 'static {
     fn read_clipboard(&self) -> Option<String>;
     /// Writes text to the system clipboard.
     fn write_clipboard(&self, contents: String);
-    /// A finger touched the window. Close popups the app opened over it, such as a text menu.
+    /// A finger or a mouse's button pressed the window. Close popups the app opened over it, such as a text menu.
     fn touch_started(&self) {}
+    /// What is under the mouse's pointer wants another shape of it.
+    fn show_pointer(&self, _interaction: mouse::Interaction) {}
     /// Whether the app hears of Back from Android itself and sends it with [`send_event`], so that its key must not count too.
     fn takes_back(&self) -> bool {
         false
