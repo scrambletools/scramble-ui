@@ -433,27 +433,34 @@ if [ "${ANDROID_API:-35}" -lt 36 ]; then hears 'insets top [0-9.]+ bottom [1-9][
 chord 42 35
 chord 23
 hears 'typed ".*Hi"'
-chord 29 30
-hears 'key Character\("a"\) Character\("a"\) None Modifiers\(CTRL\)'
-chord 29 45
-hears 'typed ""'
-chord 29 44
-hears 'key Character\("z"\) .* None Modifiers\(CTRL\)'
-chord 42 29 44
-hears 'key Character\("z"\) .* None Modifiers\(SHIFT . CTRL\)'
+# Android 9's has no Ctrl and no Escape.
+if [ -z "$keys" ]; then
+    chord 29 30
+    hears 'key Character\("a"\) Character\("a"\) None Modifiers\(CTRL\)'
+    chord 29 45
+    hears 'typed ""'
+    chord 29 44
+    hears 'key Character\("z"\) .* None Modifiers\(CTRL\)'
+    chord 42 29 44
+    hears 'key Character\("z"\) .* None Modifiers\(SHIFT . CTRL\)'
+fi
 chord 56 105
 hears 'key Named\(ArrowLeft\) .* Modifiers\(ALT\)'
 chord 28
 hears 'key Named\(Enter\) .* Modifiers\(0x0\)'
-for code in 35 18 38 38 24; do chord $code; done
-hears 'typed "hello"'
+if [ -z "$keys" ]; then
+    for code in 35 18 38 38 24; do chord $code; done
+    hears 'typed "hello"'
+fi
 chord 15
 hears 'key Named\(Tab\)'
-# The keyboard on the screen takes the first one to close itself.
-chord 1
-sleep 1
-chord 1
-hears 'key Named\(Escape\)'
+if [ -z "$keys" ]; then
+    # The keyboard on the screen takes the first one to close itself.
+    chord 1
+    sleep 1
+    chord 1
+    hears 'key Named\(Escape\)'
+fi
 # One or two fingers on the touchpad, each as where it starts and how far it goes at each step.
 pad() {
     local i line fingers=1 lines=() id=$RANDOM
