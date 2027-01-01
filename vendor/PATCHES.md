@@ -223,6 +223,9 @@ the side an empty text field starts on.
 - `src/platform_impl/android/mod.rs`: what an app sends its event loop
   reaches it while another app shows too, so a player that plays on there
   hears its notification's buttons. winit kept it until the app was back.
+- `src/platform_impl/android/mod.rs`: a window is drawn from the activity's
+  start to its stop, rather than only while it is resumed. In picture in
+  picture, and beside another app, it is paused and still seen.
 - `Cargo.toml`, `src/platform_impl/macos/view.rs` and `cursor.rs`: the
   feature `macos-public-api`, off by default, leaves out undocumented
   AppKit methods. Without `_wantsKeyDownForEvent:`, winit may not see

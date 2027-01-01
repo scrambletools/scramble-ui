@@ -266,12 +266,12 @@ impl<T: 'static> EventLoop<T> {
                     callback(event::Event::MemoryWarning, self.window_target());
                 },
                 MainEvent::Start => {
-                    // XXX: how to forward this state to applications?
-                    warn!("TODO: forward onStart notification to application");
+                    // PATCHED: a paused window can still be seen, in picture in picture for one.
+                    debug!("App Started - is running");
+                    self.running = true;
                 },
                 MainEvent::Resume { .. } => {
-                    debug!("App Resumed - is running");
-                    self.running = true;
+                    debug!("App Resumed");
                 },
                 MainEvent::SaveState { .. } => {
                     // XXX: how to forward this state to applications?
@@ -279,12 +279,11 @@ impl<T: 'static> EventLoop<T> {
                     warn!("TODO: forward saveState notification to application");
                 },
                 MainEvent::Pause => {
-                    debug!("App Paused - stopped running");
-                    self.running = false;
+                    debug!("App Paused");
                 },
                 MainEvent::Stop => {
-                    // XXX: how to forward this state to applications?
-                    warn!("TODO: forward onStop notification to application");
+                    debug!("App Stopped - stopped running");
+                    self.running = false;
                 },
                 MainEvent::Destroy => {
                     // XXX: maybe exit mainloop to drop things before being
