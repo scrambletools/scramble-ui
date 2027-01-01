@@ -88,7 +88,12 @@ pub fn show_pointer(env: &mut JNIEnv, activity: &JObject, interaction: Interacti
     let window = window(env, activity)?;
     let decor = decor(env, &window)?;
     let icon = [JValue::Object(&icon)];
-    env.call_method(&decor, "setPointerIcon", "(Landroid/view/PointerIcon;)V", &icon)?;
+    env.call_method(
+        &decor,
+        "setPointerIcon",
+        "(Landroid/view/PointerIcon;)V",
+        &icon,
+    )?;
     Ok(())
 }
 

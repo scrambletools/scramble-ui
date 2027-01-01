@@ -422,7 +422,13 @@ echo "== a keyboard, a mouse and a touchpad"
 unzip -p "$apk" lib/x86_64/libhand.so >"$shots/hand"
 "$adb" push "$shots/hand" /data/local/tmp/hand >/dev/null
 rm "$shots/hand"
-"$adb" shell "su 0 sh -c 'cd /data/local/tmp && chmod 755 hand && rm -f lines && mkfifo lines && (./hand lines >hand.txt 2>&1 &)'"
+# Android 9's emulator can't be given a mouse, but it has a keyboard.
+keys=
+if ! "$adb" shell su 0 ls /dev/uinput | grep -q '^/dev/uinput'; then
+    keys=$("$adb" shell su 0 getevent -p | tr -d '\r' | grep -B1 'name: *"qwerty2"' | sed -n 's/^add device.*: //p')
+    echo "the keyboard is ${keys:?not there}"
+fi
+"$adb" shell "su 0 sh -c 'cd /data/local/tmp && chmod 755 hand && rm -f lines && mkfifo lines && (./hand lines $keys >hand.txt 2>&1 &)'"
 # What hand.rs does, a line for each step.
 hand() { printf '%s\n' "$@" | "$adb" shell "su 0 sh -c 'cat >/data/local/tmp/lines'"; }
 chord() {
@@ -453,14 +459,19 @@ no_finger() { if said | grep -qx finger; then fail "$1 counts as a finger"; fi; 
 sleep 4
 "$adb" shell "su 0 cat /data/local/tmp/hand.txt"
 listen
-point 540 "$(down 150)"
-hears 'mouse CursorEntered'
-shot pointer-text
-click 272
-hears 'mouse ButtonPressed\(Left\)'
-hears 'mouse ButtonReleased\(Left\)'
-no_finger "a mouse"
-hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
+if [ -n "$keys" ]; then
+    "$adb" shell input tap 540 "$(down 150)"
+else
+    point 540 "$(down 150)"
+    hears 'mouse CursorEntered'
+    shot pointer-text
+    click 272
+    hears 'mouse ButtonPressed\(Left\)'
+    hears 'mouse ButtonReleased\(Left\)'
+    no_finger "a mouse"
+fi
+# From 16 on the keyboard on the screen stays small beside a real one.
+if [ "${ANDROID_API:-35}" -lt 36 ]; then hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'; fi
 chord 42 35
 chord 23
 hears 'typed ".*Hi"'
@@ -468,6 +479,8 @@ chord 29 30
 hears 'key Character\("a"\) Character\("a"\) None Modifiers\(CTRL\)'
 chord 29 45
 hears 'typed ""'
+chord 29 44
+hears 'key Character\("z"\) .* None Modifiers\(CTRL\)'
 chord 42 29 44
 hears 'key Character\("z"\) .* None Modifiers\(SHIFT . CTRL\)'
 chord 56 105
@@ -483,25 +496,6 @@ chord 1
 sleep 1
 chord 1
 hears 'key Named\(Escape\)'
-listen
-click 273
-hears 'mouse ButtonPressed\(Right\)'
-hand "mouse 2 8 -1" "wait 50" "mouse 2 6 1"
-hears 'mouse WheelScrolled . delta: Lines . x: -?0.0, y: -1.0'
-hears 'mouse WheelScrolled . delta: Lines . x: -1.0, y: -?0.0'
-"$adb" shell input tap 540 "$(down 60)"
-hears 'finger'
-sleep 2
-spot=$(spot_of 'Keep a secret')
-listen
-# shellcheck disable=SC2086
-point $spot
-shot pointer-button
-click 272
-hears 'secrets good'
-no_finger "a mouse on a button"
-hand "mouse 2 1 -9000"
-hears 'mouse CursorLeft'
 # One or two fingers on the touchpad, each as where it starts and how far it goes at each step.
 pad() {
     local i line fingers=1 lines=() id=$RANDOM
@@ -520,17 +514,38 @@ pad() {
     if [ $fingers = 2 ]; then line+=" 3 47 1 3 57 -1"; fi
     hand "${lines[@]}" "$line 1 330 0 1 325 0 1 333 0" "wait 300"
 }
-# shellcheck disable=SC2086
-point $spot
-listen
-pad 900 500 2 2
-hears 'pointer '
-pad 800 800 0 -8 1100 800 0 -8
-hears 'mouse WheelScrolled . delta: Pixels . x: -?[0-9.]+, y: -[1-9]'
-pad 900 600 -8 0 1100 600 8 0
-hears 'pinched 1\.[0-9]*[1-9]'
-no_finger "a touchpad"
-shot pad
+if [ -z "$keys" ]; then
+    listen
+    click 273
+    hears 'mouse ButtonPressed\(Right\)'
+    hand "mouse 2 8 -1" "wait 50" "mouse 2 6 1"
+    hears 'mouse WheelScrolled . delta: Lines . x: -?0.0, y: -1.0'
+    hears 'mouse WheelScrolled . delta: Lines . x: -1.0, y: -?0.0'
+    "$adb" shell input tap 540 "$(down 60)"
+    hears 'finger'
+    sleep 2
+    spot=$(spot_of 'Keep a secret')
+    listen
+    # shellcheck disable=SC2086
+    point $spot
+    shot pointer-button
+    click 272
+    hears 'secrets good'
+    no_finger "a mouse on a button"
+    hand "mouse 2 1 -9000"
+    hears 'mouse CursorLeft'
+    # shellcheck disable=SC2086
+    point $spot
+    listen
+    pad 900 500 2 2
+    hears 'pointer '
+    pad 800 800 0 -8 1100 800 0 -8
+    hears 'mouse WheelScrolled . delta: Pixels . x: -?[0-9.]+, y: -[1-9]'
+    pad 900 600 -8 0 1100 600 8 0
+    hears 'pinched 1\.[0-9]*[1-9]'
+    no_finger "a touchpad"
+    shot pad
+fi
 "$adb" shell su 0 pkill -f ./hand
 sleep 2
 
