@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   simulator:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -30,6 +30,11 @@ jobs:
         with:
           workspaces: ios/sample
           cache-on-failure: true
+      - run: |
+          ls -d /Applications/Xcode*.app
+          new=$(ls -d /Applications/Xcode_26.[0-9]*.app | grep -v -i beta | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$new/Contents/Developer" >> "$GITHUB_ENV"
+      - run: xcodebuild -version; xcrun simctl list runtimes
       - run: ios/sample/build.sh iphonesimulator
       - run: |
           brew install --quiet xcodegen
