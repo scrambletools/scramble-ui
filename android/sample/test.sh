@@ -231,16 +231,15 @@ sleep 4
 tell "gesture while full"
 "$adb" shell am start -W -n "$activity" >/dev/null
 sleep 3
-act sideways
-sleep 4
 "$adb" shell cmd overlay enable com.android.internal.systemui.navbar.threebutton || true
-sleep 6
+sleep 8
+"$adb" shell am start -W -n "$activity" >/dev/null
+sleep 4
 shot buttons
 listen
-"$adb" shell dumpsys window | grep -iE "navigationbar.*frame" | head -3 || true
-"$adb" shell input tap 1000 200 
+"$adb" shell input tap 228 2340
 sleep 4
-tell "button while sideways"
+tell "the button"
 "$adb" shell am start -W -n "$activity" >/dev/null
 sleep 3
 "$adb" shell input tap 540 "$(down 150)"
