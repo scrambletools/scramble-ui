@@ -154,6 +154,7 @@ listen
 "$adb" shell am start -W -a android.intent.action.SEND -t text/plain \
     --eu android.intent.extra.STREAM "$note" --grant-read-uri-permission -n "$activity" >/dev/null
 hears 'opened Some\("notes.txt"\) of 10 bytes as "notes 2.txt"'
+hears 'kept false'
 "$adb" shell am start -W -a android.intent.action.VIEW -d https://example.com/a -n "$activity" >/dev/null
 hears 'opened link https://example.com/a'
 sleep 2
@@ -227,6 +228,7 @@ for try in 1 2 3; do
 done
 hears 'picked 1'
 hears 'opened Some\("notes.txt"\) of 10 bytes'
+hears 'kept true'
 act either
 sleep 2
 shot either
@@ -442,6 +444,16 @@ shot anew
 start_reader
 hears 'reads Keep a secret, android.widget.Button clickable'
 stop_reader
+
+echo "== the file picked, after the app ended"
+"$adb" shell am force-stop "$app"
+act reopen
+hears 'reopened .* of 10 bytes'
+act forget
+hears 'forgot the file'
+"$adb" shell am force-stop "$app"
+act reopen
+hears 'reopened nothing'
 
 echo "== a phone turned by hand"
 "$adb" shell settings put system accelerometer_rotation 0

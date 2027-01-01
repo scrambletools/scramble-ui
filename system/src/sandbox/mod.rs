@@ -1,12 +1,24 @@
-//! The App Sandbox, asked for as the app runs. Outside it, and on other systems, all of this does nothing.
+//! Access to what the person chose, which a phone and the Mac App Store's sandbox take back as the app quits.
 
-use std::collections::BTreeMap;
+#[cfg_attr(any(target_os = "ios", target_os = "macos"), path = "apple.rs")]
+#[cfg_attr(all(target_os = "android", feature = "java"), path = "android.rs")]
+#[cfg_attr(
+    not(any(
+        target_os = "ios",
+        target_os = "macos",
+        all(target_os = "android", feature = "java")
+    )),
+    path = "none.rs"
+)]
+#[allow(unsafe_code)]
+mod platform;
+
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
 use std::{fs, io};
 
 use crate::{App, atomic};
 
+/// Whether the app runs in the App Sandbox of a Mac.
 pub fn active() -> bool {
     cfg!(target_os = "macos") && std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some()
 }
@@ -19,30 +31,31 @@ pub fn outside_container(home: &Path) -> &Path {
         .unwrap_or(home)
 }
 
-/// What gives the app `path` again after it quits; `None` where nothing is needed or the app has no access itself.
-pub fn bookmark(path: &Path) -> Option<Vec<u8>> {
-    active().then(|| platform::bookmark(path)).flatten()
+/// Whether the app loses what the person chose as it quits.
+fn access_ends() -> bool {
+    cfg!(target_os = "ios") || active()
 }
 
-/// Takes up the access [`bookmark`] keeps, until the app quits, and says where the file is now.
+/// What gives the app a file or folder again after it quits. `None` on a computer outside the sandbox, where the path is enough, and for what a phone gives only for now.
+///
+/// Keep a new one each time the person opens the file, as it may have moved.
+pub fn bookmark(path: &Path) -> Option<Vec<u8>> {
+    platform::bookmark(path)
+}
+
+/// Takes up the access [`bookmark`] keeps, until the app quits, and says where the file is now. It may wait for the disk.
 pub fn regain(bookmark: &[u8]) -> Option<PathBuf> {
-    // Each one taken up holds on to something of the system's, so once is enough.
-    static TAKEN: Mutex<BTreeMap<Vec<u8>, PathBuf>> = Mutex::new(BTreeMap::new());
-    if !active() {
-        return None;
-    }
-    let mut taken = TAKEN.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(path) = taken.get(bookmark) {
-        return Some(path.clone());
-    }
-    let path = platform::regain(bookmark)?;
-    taken.insert(bookmark.to_vec(), path.clone());
-    Some(path)
+    platform::regain(bookmark)
+}
+
+/// Lets go of a file the app forgets. Android keeps access to a limited number, and drops the oldest.
+pub fn let_go(bookmark: &[u8]) {
+    platform::let_go(bookmark);
 }
 
 /// Keeps a folder the person just chose, under a name such as its setting's, in place of the one before.
 pub fn keep_folder(app: &App, name: &str, folder: &Path) -> io::Result<()> {
-    if !active() {
+    if !access_ends() {
         return Ok(());
     }
     let bookmark =
@@ -58,9 +71,14 @@ pub fn forget_folder(app: &App, name: &str) -> io::Result<()> {
     }
 }
 
+/// Where the folder kept under `name` is now, as the person may have moved it.
+pub fn kept_folder(app: &App, name: &str) -> Option<PathBuf> {
+    regain(&fs::read(kept(app)?.join(file_name(name))).ok()?)
+}
+
 /// Takes up the folders kept; call it as the app starts, before it saves to one.
 pub fn regain_folders(app: &App) {
-    if !active() {
+    if !access_ends() {
         return;
     }
     let Some(files) = kept(app).and_then(|kept| fs::read_dir(kept).ok()) else {
@@ -97,59 +115,6 @@ fn file_name(name: &str) -> String {
     format!("{hash:016x}")
 }
 
-#[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
-mod platform {
-    use std::path::{Path, PathBuf};
-
-    use objc2_foundation::{
-        NSData, NSURL, NSURLBookmarkCreationOptions, NSURLBookmarkResolutionOptions,
-    };
-
-    pub fn bookmark(path: &Path) -> Option<Vec<u8>> {
-        NSURL::from_file_path(path)?
-            .bookmarkDataWithOptions_includingResourceValuesForKeys_relativeToURL_error(
-                NSURLBookmarkCreationOptions::WithSecurityScope,
-                None,
-                None,
-            )
-            .ok()
-            .map(|data| data.to_vec())
-    }
-
-    pub fn regain(bookmark: &[u8]) -> Option<PathBuf> {
-        // SAFETY: no pointer is given for whether the bookmark is stale.
-        let url = unsafe {
-            NSURL::URLByResolvingBookmarkData_options_relativeToURL_bookmarkDataIsStale_error(
-                &NSData::with_bytes(bookmark),
-                NSURLBookmarkResolutionOptions::WithSecurityScope
-                    | NSURLBookmarkResolutionOptions::WithoutUI,
-                None,
-                std::ptr::null_mut(),
-            )
-        }
-        .ok()?;
-        // SAFETY: the address has a security scope, held until the app quits.
-        if !unsafe { url.startAccessingSecurityScopedResource() } {
-            return None;
-        }
-        url.to_file_path()
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-mod platform {
-    use std::path::{Path, PathBuf};
-
-    pub fn bookmark(_path: &Path) -> Option<Vec<u8>> {
-        None
-    }
-
-    pub fn regain(_bookmark: &[u8]) -> Option<PathBuf> {
-        None
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,9 +131,11 @@ mod tests {
         assert!(!active());
         assert_eq!(bookmark(Path::new("/tmp")), None);
         assert_eq!(regain(b"book"), None);
+        let_go(b"book");
         let app = App::new("scramble-system-test", false);
         keep_folder(&app, "recordings", Path::new("/tmp")).unwrap();
         assert!(!kept(&app).unwrap().exists());
+        assert_eq!(kept_folder(&app, "recordings"), None);
     }
 
     /// Runs from `scripts/sandbox.sh`, signed with access to `SAMPLE_FOLDER` and to one file outside it.
@@ -193,9 +160,17 @@ mod tests {
         let kept = fs::read(kept(&app).unwrap().join("recordings")).unwrap();
         assert_eq!(regain(&kept).unwrap(), folder);
         regain_folders(&app);
+        assert_eq!(kept_folder(&app, "recordings").unwrap(), folder);
         forget_folder(&app, "recordings").unwrap();
         forget_folder(&app, "recordings").unwrap();
         assert!(keep_folder(&app, "recordings", alone.parent().unwrap()).is_err());
+
+        let (here, there) = (folder.join("here.txt"), folder.join("there.txt"));
+        fs::write(&here, "moved").unwrap();
+        let kept = bookmark(&here).unwrap();
+        assert_eq!(regain(&kept).unwrap(), here);
+        fs::rename(&here, &there).unwrap();
+        assert_eq!(regain(&kept).unwrap(), there);
     }
 
     #[test]
