@@ -49,9 +49,11 @@ hears 'secrets good'
 # shellcheck disable=SC2046
 point $(spot_of 'Type here')
 click 272
+# Where the keyboard app takes seconds to start, Android gives a key to both.
+sleep 10
 chord 42 35
 chord 23
-hears 'typed "Hi"'
+hears 'typed ".*Hi"'
 chord 29 30
 chord 29 45
 hears 'typed ""'
