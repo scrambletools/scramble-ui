@@ -5,7 +5,7 @@ set -euo pipefail
 apk=${1:?usage: desktop.sh APK SHOTS}
 shots=${2:?usage: desktop.sh APK SHOTS}
 image='system-images;android-37.1;android-desktop;x86_64'
-device=desktop_medium
+device=desktop_medium channel=3 gpu=software
 . "$(dirname "$0")/emulator.sh"
 
 for graphics in gl vulkan; do

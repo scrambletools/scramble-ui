@@ -10,10 +10,11 @@ export ANDROID_AVD_HOME="$HOME/.android/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 failed=0
 
-printf 'y\n%.0s' {1..50} | "$bin/sdkmanager" --install emulator platform-tools "$image" >/dev/null
+printf 'y\n%.0s' {1..50} | "$bin/sdkmanager" --install emulator platform-tools >/dev/null
+printf 'y\n%.0s' {1..50} | "$bin/sdkmanager" --channel="${channel:-0}" --install "$image" >/dev/null
 echo no | "$bin/avdmanager" create avd --force --name sample --package "$image" --device "$device"
 "$ANDROID_HOME/emulator/emulator" -avd sample -no-window -no-audio -no-snapshot \
-    -no-boot-anim -gpu swiftshader_indirect >"$shots/emulator.txt" 2>&1 &
+    -no-boot-anim -gpu "${gpu:-swiftshader_indirect}" >"$shots/emulator.txt" 2>&1 &
 emulator=$!
 finish() {
     timeout 20 "$adb" logcat -d >"$shots/log.txt" 2>/dev/null || true
