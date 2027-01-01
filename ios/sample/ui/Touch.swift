@@ -115,6 +115,40 @@ final class Touch: XCTestCase {
         hears("^typed \"a\"")
     }
 
+    func key(_ label: String, line: UInt = #line) {
+        let same = NSPredicate(format: "label ==[c] %@", label)
+        let key = sample.keyboards.descendants(matching: .any).matching(same).firstMatch
+        XCTAssertTrue(key.waitForExistence(timeout: 5), "no key \(label): \(sample.keyboards.debugDescription)", line: line)
+        key.tap()
+    }
+
+    func testComposing() {
+        field("Type here").tap()
+        hears("^insets top [0-9.]+ bottom [2-9][0-9]{2}")
+        rest(1)
+        sample.typeText("a ")
+        hears("^typed \"a \"")
+        key("Next keyboard")
+        rest(2)
+        key("k")
+        hears("^composing \".\" Some")
+        key("a")
+        hears("^composing \"か\" Some\\(3\\.\\.3\\)")
+        rest(1)
+        shot("composing")
+        XCTAssertFalse(said().contains("typed \"a k\""), "a letter was typed before it was done")
+        key("delete")
+        hears("^composing \"\" None")
+        key("k")
+        key("i")
+        hears("^composing \"き\"")
+        print("the keyboard: \(sample.keyboards.debugDescription)")
+        sample.typeText("\n")
+        hears("^typed \"a き\"")
+        sample.typeText("b")
+        hears("^typed \"a きb\"")
+    }
+
     func testOwnField() {
         sample.open(URL(string: "sample:own")!)
         hears("^own true")

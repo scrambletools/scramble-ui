@@ -1,6 +1,7 @@
 #![allow(clippy::let_unit_value)]
 
 mod app_state;
+mod composing;
 mod event_loop;
 mod frame_clock;
 mod keys;

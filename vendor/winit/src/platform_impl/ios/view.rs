@@ -4,18 +4,26 @@ use std::cell::{Cell, RefCell};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject, Sel};
 use objc2::{declare_class, msg_send, msg_send_id, mutability, sel, ClassType, DeclaredClass};
-use objc2_foundation::{CGFloat, CGPoint, CGRect, MainThreadMarker, NSObject, NSSet, NSString};
+use objc2_foundation::{
+    CGFloat, CGPoint, CGRect, MainThreadMarker, NSArray, NSAttributedStringKey,
+    NSComparisonResult, NSDictionary, NSInteger, NSObject, NSRange, NSSet, NSString,
+};
 use objc2_ui_kit::{
     UICoordinateSpace, UIEvent, UIForceTouchCapability, UIGestureRecognizer,
     UIGestureRecognizerDelegate, UIGestureRecognizerState, UIHoverGestureRecognizer, UIKeyInput,
     UIPanGestureRecognizer, UIKeyboardType, UIPasteboard, UIPinchGestureRecognizer, UIPress,
     UIPressesEvent, UIResponder, UIReturnKeyType,
     UIRotationGestureRecognizer, UITapGestureRecognizer,
-    UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitCollection,
+    NSWritingDirection, UITextAutocorrectionType, UITextInlinePredictionType, UITextInput,
+    UITextInputDelegate, UITextInputTokenizer, UITextInputTraits, UITextLayoutDirection,
+    UITextPosition, UITextRange, UITextSelectionRect, UITextSmartDashesType,
+    UITextSmartInsertDeleteType, UITextSmartQuotesType, UITextSpellCheckingType,
+    UITextStorageDirection, UITouch, UITouchPhase, UITouchType, UITraitCollection,
     UITraitEnvironment, UIView,
 };
 
 use super::app_state::{self, EventWrapper};
+use super::composing::{self, Composing};
 use super::keys::{to_modifiers, Keys};
 use super::pointer::Pointer;
 use super::window::{theme, WinitUIWindow};
@@ -38,6 +46,7 @@ pub struct WinitViewState {
     pan_last_delta: Cell<CGPoint>,
     keyboard: Cell<Keyboard>,
     has_selection: Cell<bool>,
+    pub(super) composing: Composing,
     pub(super) keys: Keys,
     pub(super) pointer: Pointer,
 }
@@ -455,6 +464,11 @@ declare_class!(
         fn set_has_selection(&self, has_selection: bool) {
             self.ivars().has_selection.set(has_selection);
         }
+
+        #[method(setTextBefore:selected:after:)]
+        fn set_text_around(&self, before: &NSString, selected: &NSString, after: &NSString) {
+            self.surround(before, selected, after);
+        }
     }
 
     unsafe impl NSObjectProtocol for WinitView {}
@@ -491,6 +505,37 @@ declare_class!(
         fn is_secure_text_entry(&self) -> bool {
             self.ivars().keyboard.get().secure
         }
+
+        // An app's field can't show what iOS would change by itself.
+        #[method(autocorrectionType)]
+        fn autocorrection_type(&self) -> UITextAutocorrectionType {
+            UITextAutocorrectionType::No
+        }
+
+        #[method(spellCheckingType)]
+        fn spell_checking_type(&self) -> UITextSpellCheckingType {
+            UITextSpellCheckingType::No
+        }
+
+        #[method(smartQuotesType)]
+        fn smart_quotes_type(&self) -> UITextSmartQuotesType {
+            UITextSmartQuotesType::No
+        }
+
+        #[method(smartDashesType)]
+        fn smart_dashes_type(&self) -> UITextSmartDashesType {
+            UITextSmartDashesType::No
+        }
+
+        #[method(smartInsertDeleteType)]
+        fn smart_insert_delete_type(&self) -> UITextSmartInsertDeleteType {
+            UITextSmartInsertDeleteType::No
+        }
+
+        #[method(inlinePredictionType)]
+        fn inline_prediction_type(&self) -> UITextInlinePredictionType {
+            UITextInlinePredictionType::No
+        }
     }
 
     unsafe impl UIKeyInput for WinitView {
@@ -501,12 +546,205 @@ declare_class!(
 
         #[method(insertText:)]
         fn insert_text(&self, text: &NSString) {
-            self.handle_insert_text(text)
+            self.type_text(text)
         }
 
         #[method(deleteBackward)]
         fn delete_backward(&self) {
-            self.handle_delete_backward()
+            self.type_backspace()
+        }
+    }
+
+    unsafe impl UITextInput for WinitView {
+        #[method_id(textInRange:)]
+        fn text_in_range(&self, range: &UITextRange) -> Option<Retained<NSString>> {
+            Some(self.text_in(composing::range(range)))
+        }
+
+        #[method(replaceRange:withText:)]
+        fn replace_range(&self, range: &UITextRange, text: &NSString) {
+            self.replace(composing::range(range), text);
+        }
+
+        #[method_id(selectedTextRange)]
+        fn selected_text_range(&self) -> Option<Retained<UITextRange>> {
+            Some(composing::span(self.selected()))
+        }
+
+        #[method(setSelectedTextRange:)]
+        fn set_selected_text_range(&self, range: Option<&UITextRange>) {
+            if let Some(range) = range {
+                self.select(composing::range(range));
+            }
+        }
+
+        #[method_id(markedTextRange)]
+        fn marked_text_range(&self) -> Option<Retained<UITextRange>> {
+            self.composed().map(composing::span)
+        }
+
+        #[method_id(markedTextStyle)]
+        fn marked_text_style(
+            &self,
+        ) -> Option<Retained<NSDictionary<NSAttributedStringKey, AnyObject>>> {
+            None
+        }
+
+        #[method(setMarkedTextStyle:)]
+        fn set_marked_text_style(
+            &self,
+            _style: Option<&NSDictionary<NSAttributedStringKey, AnyObject>>,
+        ) {
+        }
+
+        #[method(setMarkedText:selectedRange:)]
+        fn set_marked_text(&self, text: Option<&NSString>, selected: NSRange) {
+            self.compose(text, selected);
+        }
+
+        #[method(unmarkText)]
+        fn unmark_text(&self) {
+            self.keep_composed();
+        }
+
+        #[method_id(beginningOfDocument)]
+        fn beginning_of_document(&self) -> Retained<UITextPosition> {
+            composing::position(0)
+        }
+
+        #[method_id(endOfDocument)]
+        fn end_of_document(&self) -> Retained<UITextPosition> {
+            composing::position(self.length())
+        }
+
+        #[method_id(textRangeFromPosition:toPosition:)]
+        fn text_range_from(
+            &self,
+            from: &UITextPosition,
+            to: &UITextPosition,
+        ) -> Option<Retained<UITextRange>> {
+            let (from, to) = (composing::index(from), composing::index(to));
+            Some(composing::span(from.min(to)..from.max(to)))
+        }
+
+        #[method_id(positionFromPosition:offset:)]
+        fn position_from(
+            &self,
+            position: &UITextPosition,
+            offset: NSInteger,
+        ) -> Option<Retained<UITextPosition>> {
+            self.moved(composing::index(position), offset).map(composing::position)
+        }
+
+        #[method_id(positionFromPosition:inDirection:offset:)]
+        fn position_in_direction(
+            &self,
+            position: &UITextPosition,
+            direction: UITextLayoutDirection,
+            offset: NSInteger,
+        ) -> Option<Retained<UITextPosition>> {
+            let back = matches!(direction, UITextLayoutDirection::Left | UITextLayoutDirection::Up);
+            let offset = if back { -offset } else { offset };
+            self.moved(composing::index(position), offset).map(composing::position)
+        }
+
+        #[method(comparePosition:toPosition:)]
+        fn compare_positions(
+            &self,
+            position: &UITextPosition,
+            other: &UITextPosition,
+        ) -> NSComparisonResult {
+            composing::compare(position, other)
+        }
+
+        #[method(offsetFromPosition:toPosition:)]
+        fn offset_from(&self, from: &UITextPosition, to: &UITextPosition) -> NSInteger {
+            composing::index(to) as NSInteger - composing::index(from) as NSInteger
+        }
+
+        #[method_id(inputDelegate)]
+        fn input_delegate(&self) -> Option<Retained<ProtocolObject<dyn UITextInputDelegate>>> {
+            self.delegate()
+        }
+
+        #[method(setInputDelegate:)]
+        fn set_input_delegate(&self, delegate: Option<&ProtocolObject<dyn UITextInputDelegate>>) {
+            self.set_delegate(delegate);
+        }
+
+        #[method_id(tokenizer)]
+        fn tokenizer(&self) -> Retained<ProtocolObject<dyn UITextInputTokenizer>> {
+            ProtocolObject::from_retained(self.tokens())
+        }
+
+        #[method_id(positionWithinRange:farthestInDirection:)]
+        fn position_within(
+            &self,
+            range: &UITextRange,
+            direction: UITextLayoutDirection,
+        ) -> Option<Retained<UITextPosition>> {
+            let range = composing::range(range);
+            let back = matches!(direction, UITextLayoutDirection::Left | UITextLayoutDirection::Up);
+            Some(composing::position(if back { range.start } else { range.end }))
+        }
+
+        #[method_id(characterRangeByExtendingPosition:inDirection:)]
+        fn character_range(
+            &self,
+            position: &UITextPosition,
+            direction: UITextLayoutDirection,
+        ) -> Option<Retained<UITextRange>> {
+            let at = composing::index(position);
+            let back = matches!(direction, UITextLayoutDirection::Left | UITextLayoutDirection::Up);
+            Some(composing::span(if back { 0..at } else { at..self.length().max(at) }))
+        }
+
+        #[method(baseWritingDirectionForPosition:inDirection:)]
+        fn base_writing_direction(
+            &self,
+            _position: &UITextPosition,
+            _direction: UITextStorageDirection,
+        ) -> NSWritingDirection {
+            NSWritingDirection::Natural
+        }
+
+        #[method(setBaseWritingDirection:forRange:)]
+        fn set_base_writing_direction(&self, _direction: NSWritingDirection, _range: &UITextRange) {
+        }
+
+        #[method(firstRectForRange:)]
+        fn first_rect(&self, _range: &UITextRange) -> CGRect {
+            self.caret()
+        }
+
+        #[method(caretRectForPosition:)]
+        fn caret_rect(&self, _position: &UITextPosition) -> CGRect {
+            self.caret()
+        }
+
+        #[method_id(selectionRectsForRange:)]
+        fn selection_rects(&self, _range: &UITextRange) -> Retained<NSArray<UITextSelectionRect>> {
+            NSArray::new()
+        }
+
+        #[method_id(closestPositionToPoint:)]
+        fn closest_position(&self, _point: CGPoint) -> Option<Retained<UITextPosition>> {
+            Some(composing::position(self.selected().end))
+        }
+
+        #[method_id(closestPositionToPoint:withinRange:)]
+        fn closest_position_within(
+            &self,
+            _point: CGPoint,
+            range: &UITextRange,
+        ) -> Option<Retained<UITextPosition>> {
+            let range = composing::range(range);
+            Some(composing::position(self.selected().end.clamp(range.start, range.end)))
+        }
+
+        #[method_id(characterRangeAtPoint:)]
+        fn character_range_at(&self, _point: CGPoint) -> Option<Retained<UITextRange>> {
+            None
         }
     }
 );
@@ -532,6 +770,7 @@ impl WinitView {
                 secure: false,
             }),
             has_selection: Cell::new(false),
+            composing: Composing::default(),
             keys: Keys::default(),
             pointer: Pointer::default(),
         });
@@ -728,7 +967,7 @@ impl WinitView {
         app_state::handle_nonuser_events(mtm, touch_events);
     }
 
-    fn handle_insert_text(&self, text: &NSString) {
+    pub(super) fn handle_insert_text(&self, text: &NSString) {
         let window = self.window().unwrap();
         let window_id = RootWindowId(window.id());
         let mtm = MainThreadMarker::new().unwrap();
@@ -772,7 +1011,7 @@ impl WinitView {
         );
     }
 
-    fn handle_delete_backward(&self) {
+    pub(super) fn handle_delete_backward(&self) {
         let window = self.window().unwrap();
         let window_id = RootWindowId(window.id());
         let mtm = MainThreadMarker::new().unwrap();

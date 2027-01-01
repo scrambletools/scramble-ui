@@ -7,6 +7,7 @@ use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_core_foundation::CGPoint;
+use objc2_foundation::NSString;
 use objc2_ui_kit::{
     UIEditMenuConfiguration, UIEditMenuInteraction, UIKeyboardType, UIReturnKeyType,
 };
@@ -31,6 +32,12 @@ pub fn start() {
                 let _: () = msg_send![&*view, setKeyboardType: typing];
                 let _: () = msg_send![&*view, setReturnKeyType: enter];
                 let _: () = msg_send![&*view, setHasSelection: !field.selected.is_empty()];
+                let (before, selected, after) = (
+                    NSString::from_str(&field.before),
+                    NSString::from_str(&field.selected),
+                    NSString::from_str(&field.after),
+                );
+                let _: () = msg_send![&*view, setTextBefore: &*before, selected: &*selected, after: &*after];
             }
         });
     });

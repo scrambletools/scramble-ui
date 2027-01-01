@@ -6,6 +6,7 @@ mod own;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
+use iced::advanced::input_method;
 use iced::widget::{column, container, scrollable, text, text_input};
 use iced::{Element, Fill, Padding, Subscription, Task, Theme, keyboard, mouse};
 use scramble_system::awake::{self, Awake, Hold};
@@ -252,6 +253,9 @@ fn reopen() -> std::io::Result<String> {
 fn heard(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
     let pinched = pinch::read(&event);
     Some(Message::Heard(match event {
+        iced::Event::InputMethod(input_method::Event::Preedit(text, at)) => {
+            format!("composing {text:?} {at:?}")
+        }
         iced::Event::Keyboard(keyboard::Event::KeyPressed {
             key,
             modified_key,

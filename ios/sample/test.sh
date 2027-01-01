@@ -36,6 +36,8 @@ xcrun simctl bootstatus "$device" -b >/dev/null
 echo "== $model, iOS $(xcrun simctl getenv "$device" SIMULATOR_RUNTIME_VERSION)"
 # The simulator would show no keyboard while it takes the Mac's.
 xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+xcrun simctl spawn "$device" defaults write .GlobalPreferences AppleKeyboards -array \
+    'en_US@sw=QWERTY;hw=Automatic' 'ja_JP-Romaji@sw=QWERTY-Japanese;hw=Automatic'
 xcrun simctl install "$device" "$app"
 data=$(xcrun simctl get_app_container "$device" "$id" data)
 mkdir -p "$data/Documents"

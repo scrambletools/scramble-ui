@@ -60,7 +60,11 @@ impl WinitView {
 
         let command = modifiers.intersects(ModifiersState::CONTROL | ModifiersState::SUPER);
         let typing = unsafe { self.isFirstResponder() };
-        if typing && !command && named.map_or(true, |named| named == NamedKey::Space) {
+        // What is being composed takes every key, such as Enter to keep it.
+        if typing
+            && !command
+            && (self.is_composing() || named.map_or(true, |named| named == NamedKey::Space))
+        {
             return false;
         }
         if edits(code) && unsafe { press.timestamp() } <= self.ivars().keys.shortcut.get() {
