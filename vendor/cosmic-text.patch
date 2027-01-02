@@ -1,0 +1,86 @@
+diff -ruN a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -71,32 +71,6 @@
+ name = "cosmic_text"
+ path = "src/lib.rs"
+ 
+-[[test]]
+-name = "editor_modified_state"
+-path = "tests/editor_modified_state.rs"
+-
+-[[test]]
+-name = "shaping_and_rendering"
+-path = "tests/shaping_and_rendering.rs"
+-
+-[[test]]
+-name = "wrap_stability"
+-path = "tests/wrap_stability.rs"
+-
+-[[test]]
+-name = "wrap_word_fallback"
+-path = "tests/wrap_word_fallback.rs"
+-
+-[[bench]]
+-name = "layout"
+-path = "benches/layout.rs"
+-harness = false
+-
+-[[bench]]
+-name = "text_shaping_benchmarks"
+-path = "benches/text_shaping_benchmarks.rs"
+-harness = false
+-
+ [dependencies.bitflags]
+ version = "2.4.1"
+ 
+diff -ruN a/src/shape.rs b/src/shape.rs
+--- a/src/shape.rs
++++ b/src/shape.rs
+@@ -1028,6 +1028,22 @@
+         font_system.shape_buffer.spans = cached_spans;
+     }
+ 
++    fn hanging(&self, line: &VisualLine, font_size: f32) -> f32 {
++        let Some(&(span, (first, glyph), (end, 0))) = line.ranges.last() else {
++            return 0.0;
++        };
++        let span = &self.spans[span];
++        if span.level.is_rtl() != self.rtl {
++            return 0.0;
++        }
++        span.words[first + usize::from(glyph != 0)..end]
++            .iter()
++            .rev()
++            .take_while(|word| word.blank)
++            .map(|word| word.width(font_size))
++            .sum()
++    }
++
+     // A modified version of first part of unicode_bidi::bidi_info::visual_run
+     fn adjust_levels(para: &unicode_bidi::Paragraph) -> Vec<unicode_bidi::Level> {
+         use unicode_bidi::BidiClass::{B, BN, FSI, LRE, LRI, LRO, PDF, PDI, RLE, RLI, RLO, S, WS};
+@@ -1534,13 +1550,19 @@
+             let mut y = 0.;
+             let mut max_ascent: f32 = 0.;
+             let mut max_descent: f32 = 0.;
++            // PATCHED: the spaces a wrapped line ends in hang over its edge, as in a PDF or a browser.
++            let aligned_w = if index + 1 < number_of_visual_lines {
++                visual_line.w - self.hanging(visual_line, font_size)
++            } else {
++                visual_line.w
++            };
+             let alignment_correction = match (align, self.rtl) {
+-                (Align::Left, true) => line_width - visual_line.w,
++                (Align::Left, true) => line_width - aligned_w,
+                 (Align::Left, false) => 0.,
+                 (Align::Right, true) => 0.,
+-                (Align::Right, false) => line_width - visual_line.w,
+-                (Align::Center, _) => (line_width - visual_line.w) / 2.0,
+-                (Align::End, _) => line_width - visual_line.w,
++                (Align::Right, false) => line_width - aligned_w,
++                (Align::Center, _) => (line_width - aligned_w) / 2.0,
++                (Align::End, _) => line_width - aligned_w,
+                 (Align::Justified, _) => 0.,
+             };
+ 

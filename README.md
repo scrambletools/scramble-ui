@@ -24,6 +24,9 @@ smithay-clipboard = { path = "../scramble-ui/vendor/smithay-clipboard" }
 winit = { path = "../scramble-ui/vendor/winit" }
 ```
 
+An app with centered or right-aligned text that wraps can also take
+`cosmic-text` from there, for lines that end in several spaces.
+
 Load the fonts at startup with `scramble_ui::font::files()`, and set the
 components' own labels in the app's language with
 `scramble_ui::labels::set`.

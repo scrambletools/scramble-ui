@@ -203,6 +203,24 @@ falls back on a surface it cannot set up, asks for the GPU's texture
 size and reads gradients without `unpack2x16float`.
 
 
+## cosmic-text 0.15.0
+
+Copied from crates.io, without its fonts, tests and benches. License: MIT or
+Apache-2.0. An app needs its line only for what is below.
+
+**Why:** where a line wraps after several spaces, cosmic-text leaves out one
+of them and counts the others, so a centered or right-aligned line sat
+further left than in a PDF or a browser.
+
+- `src/shape.rs`: the spaces a wrapped line ends in hang over its edge. Where
+  lines wrap, how wide they say they are and text on its own side are as
+  before.
+
+The full diff is `cosmic-text.patch`.
+
+**Updating:** re-apply it. 0.19 has the same code.
+
+
 ## cryoglyph 0.1.0
 
 Copied from crates.io. License: MIT, Apache-2.0 or Zlib. `iced_wgpu` takes

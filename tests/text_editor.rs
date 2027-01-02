@@ -193,6 +193,40 @@ fn right_to_left_text_goes_to_the_side_the_app_says() {
 }
 
 #[test]
+fn spaces_a_wrapped_line_ends_in_leave_it_in_its_place() {
+    let first = |align, content: &str| {
+        let mut typing = Typing::new(align);
+        typing.write(content);
+        let mut runs = typing.editor.buffer().layout_runs();
+        let run = runs.next().unwrap();
+        assert!(runs.next().is_some(), "{content:?} does not wrap");
+        let letters = run
+            .glyphs
+            .iter()
+            .filter(|glyph| !run.text[glyph.start..glyph.end].trim().is_empty());
+        letters.map(|glyph| glyph.x).collect::<Vec<_>>()
+    };
+    for (one, other) in [
+        ("one two", "three four five".replace(' ', "")),
+        (HEBREW, HEBREW.replace(' ', "").repeat(2)),
+    ] {
+        for align in SIDES {
+            let expected = first(align, &format!("{one} {other}"));
+            for spaces in 2..5 {
+                let found = first(align, &format!("{one}{}{other}", " ".repeat(spaces)));
+                assert_eq!(found.len(), expected.len());
+                for (found, expected) in found.iter().zip(&expected) {
+                    assert!(
+                        (found - expected).abs() < 0.01,
+                        "{align:?} {spaces}: {found} {expected}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn a_click_goes_to_the_character_under_it() {
     for align in SIDES {
         let mut typing = Typing::new(align);
