@@ -11,6 +11,7 @@ use crate::button::{self, Kind, Size, button, icon_button};
 use crate::component::{prompt_bar, scroll, tip, tool};
 use crate::dropdown::{self, Entry as Item};
 use crate::font::{TEXT, Type, aligned, styled};
+use crate::mobile::{Enter, Field};
 use crate::resize::on_left_edge;
 use crate::settings::error;
 use crate::{Icon, Scheme, column, dir, enter, icon, labels, row, shape, style};
@@ -89,7 +90,8 @@ impl Panel {
             .id(self.input_id.clone())
             .on_input(Event::Input)
             .on_submit(Event::Send);
-        container(prompt_bar(tip(send, name), input, Fill))
+        let bar = prompt_bar(tip(send, name), input, Fill);
+        container(Field::new(bar).enter(Enter::Send))
             .padding(dir::padding(8.0, 16.0, 8.0, 24.0))
             .into()
     }
