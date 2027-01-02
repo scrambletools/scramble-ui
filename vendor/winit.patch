@@ -1,4 +1,4 @@
-diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/Cargo.toml b/Cargo.toml
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -77,6 +77,7 @@
@@ -9,7 +9,18 @@ diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
  mint = ["dpi/mint"]
  rwh_04 = [
      "dep:rwh_04",
-@@ -427,25 +428,37 @@
+@@ -411,6 +412,10 @@
+ [target.'cfg(target_os = "android")'.dependencies.android-activity]
+ version = "0.6.0"
+ 
++[target.'cfg(target_os = "android")'.dependencies.jni]
++version = "0.21"
++default-features = false
++
+ [target.'cfg(target_os = "android")'.dependencies.ndk]
+ version = "0.9.0"
+ default-features = false
+@@ -427,25 +432,38 @@
      "NSOperation",
      "NSString",
      "NSProcessInfo",
@@ -22,6 +33,7 @@ diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
  [target.'cfg(target_os = "ios")'.dependencies.objc2-ui-kit]
  version = "0.2.2"
  features = [
++    "NSText",
      "UIApplication",
 +    "UICommand",
      "UIDevice",
@@ -47,7 +59,7 @@ diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
      "UIScreen",
      "UIScreenMode",
      "UITapGestureRecognizer",
-@@ -454,6 +467,7 @@
+@@ -454,6 +472,7 @@
      "UIView",
      "UIViewController",
      "UIWindow",
@@ -55,7 +67,7 @@ diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
  ]
  
  [target.'cfg(target_os = "macos")'.dependencies.core-graphics]
-@@ -509,6 +523,7 @@
+@@ -509,6 +528,7 @@
      "NSRunLoop",
      "NSString",
      "NSThread",
@@ -63,7 +75,7 @@ diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
      "NSValue",
  ]
  
-diff -ruN '--exclude=hand_cursors' a/src/event.rs b/src/event.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/event.rs b/src/event.rs
 --- a/src/event.rs
 +++ b/src/event.rs
 @@ -281,7 +281,8 @@
@@ -85,7 +97,7 @@ diff -ruN '--exclude=hand_cursors' a/src/event.rs b/src/event.rs
      /// - On iOS, not recognized by default. It must be enabled when needed.
      RotationGesture {
          device_id: DeviceId,
-diff -ruN '--exclude=hand_cursors' a/src/platform/android.rs b/src/platform/android.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform/android.rs b/src/platform/android.rs
 --- a/src/platform/android.rs
 +++ b/src/platform/android.rs
 @@ -75,6 +75,14 @@
@@ -103,7 +115,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/android.rs b/src/platform/andr
  /// Additional methods on [`EventLoop`] that are specific to Android.
  pub trait EventLoopExtAndroid {
      /// Get the [`AndroidApp`] which was used to create this event loop.
-diff -ruN '--exclude=hand_cursors' a/src/platform/drag_drop.rs b/src/platform/drag_drop.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform/drag_drop.rs b/src/platform/drag_drop.rs
 --- a/src/platform/drag_drop.rs
 +++ b/src/platform/drag_drop.rs
 @@ -0,0 +1,37 @@
@@ -144,7 +156,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/drag_drop.rs b/src/platform/dr
 +    let hook = HOOK.read().unwrap_or_else(|e| e.into_inner());
 +    hook.as_ref().map(|hook| hook(phase, window, info))
 +}
-diff -ruN '--exclude=hand_cursors' a/src/platform/keyboard_layout.rs b/src/platform/keyboard_layout.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform/keyboard_layout.rs b/src/platform/keyboard_layout.rs
 --- a/src/platform/keyboard_layout.rs
 +++ b/src/platform/keyboard_layout.rs
 @@ -0,0 +1,20 @@
@@ -168,7 +180,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/keyboard_layout.rs b/src/platf
 +pub(crate) fn publish(letters: String) {
 +    *LETTERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(letters);
 +}
-diff -ruN '--exclude=hand_cursors' a/src/platform/mod.rs b/src/platform/mod.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform/mod.rs b/src/platform/mod.rs
 --- a/src/platform/mod.rs
 +++ b/src/platform/mod.rs
 @@ -11,6 +11,12 @@
@@ -193,7 +205,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/mod.rs b/src/platform/mod.rs
      x11_platform,
      wayland_platform,
      orbital_platform,
-diff -ruN '--exclude=hand_cursors' a/src/platform/open_files.rs b/src/platform/open_files.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform/open_files.rs b/src/platform/open_files.rs
 --- a/src/platform/open_files.rs
 +++ b/src/platform/open_files.rs
 @@ -0,0 +1,35 @@
@@ -232,15 +244,17 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/open_files.rs b/src/platform/o
 +        None => PENDING.lock().unwrap_or_else(|e| e.into_inner()).extend(paths),
 +    }
 +}
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/keycodes.rs b/src/platform_impl/android/keycodes.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/android/keycodes.rs b/src/platform_impl/android/keycodes.rs
 --- a/src/platform_impl/android/keycodes.rs
 +++ b/src/platform_impl/android/keycodes.rs
-@@ -1,7 +1,11 @@
+@@ -1,7 +1,13 @@
 -use android_activity::input::{KeyAction, KeyEvent, KeyMapChar, Keycode};
 +use android_activity::input::{KeyAction, KeyEvent, KeyMapChar, Keycode, MetaState};
  use android_activity::AndroidApp;
  
 -use crate::keyboard::{Key, KeyCode, KeyLocation, NamedKey, NativeKey, NativeKeyCode, PhysicalKey};
++use jni::objects::{JObject, JValue};
++use jni::JNIEnv;
 +use smol_str::SmolStr;
 +
 +use crate::keyboard::{
@@ -249,7 +263,83 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/keycodes.rs b/src
  
  pub fn to_physical_key(keycode: Keycode) -> PhysicalKey {
      PhysicalKey::Code(match keycode {
-@@ -184,7 +188,8 @@
+@@ -157,6 +163,58 @@
+     })
+ }
+ 
++// PATCHED: a keyboard's letters as Android's own fields find them; android-activity has none for a built-in one.
++struct KeyMap<'a> {
++    app: &'a AndroidApp,
++    device: i32,
++}
++
++impl KeyMap<'_> {
++    fn ask(
++        &self,
++        ask: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> jni::errors::Result<i32>,
++    ) -> jni::errors::Result<u32> {
++        // SAFETY: the app's own machine, which outlives this.
++        let machine = unsafe { jni::JavaVM::from_raw(self.app.vm_as_ptr().cast()) }?;
++        let mut env = machine.attach_current_thread()?;
++        let asked = env.with_local_frame(8, |env| {
++            let map = env
++                .call_static_method(
++                    "android/view/KeyCharacterMap",
++                    "load",
++                    "(I)Landroid/view/KeyCharacterMap;",
++                    &[JValue::Int(self.device)],
++                )?
++                .l()?;
++            ask(env, &map)
++        });
++        if asked.is_err() {
++            let _ = env.exception_clear();
++        }
++        asked.map(|told| told as u32)
++    }
++
++    fn get(&self, key_code: Keycode, meta_state: MetaState) -> jni::errors::Result<KeyMapChar> {
++        const COMBINING_ACCENT: u32 = 0x8000_0000;
++        let asked = [JValue::Int(u32::from(key_code) as i32), JValue::Int(meta_state.0 as i32)];
++        let told = self.ask(|env, map| env.call_method(map, "get", "(II)I", &asked)?.i())?;
++        Ok(match char::from_u32(told & !COMBINING_ACCENT) {
++            None | Some('\0') => KeyMapChar::None,
++            Some(accent) if told & COMBINING_ACCENT != 0 => KeyMapChar::CombiningAccent(accent),
++            Some(typed) => KeyMapChar::Unicode(typed),
++        })
++    }
++
++    fn get_dead_char(&self, accent: char, base: char) -> jni::errors::Result<Option<char>> {
++        let asked = [JValue::Int(accent as i32), JValue::Int(base as i32)];
++        let told = self.ask(|env, map| {
++            let class = env.get_object_class(map)?;
++            env.call_static_method(class, "getDeadChar", "(II)I", &asked)?.i()
++        })?;
++        Ok(char::from_u32(told).filter(|told| *told != '\0'))
++    }
++}
++
+ /// Tries to map the `key_event` to a `KeyMapChar` containing a unicode character or dead key accent
+ ///
+ /// This takes a `KeyEvent` and looks up its corresponding `KeyCharacterMap` and
+@@ -167,15 +225,7 @@
+     key_event: &KeyEvent<'_>,
+     combining_accent: &mut Option<char>,
+ ) -> Option<KeyMapChar> {
+-    let device_id = key_event.device_id();
+-
+-    let key_map = match app.device_key_character_map(device_id) {
+-        Ok(key_map) => key_map,
+-        Err(err) => {
+-            tracing::warn!("Failed to look up `KeyCharacterMap` for device {device_id}: {err:?}");
+-            return None;
+-        },
+-    };
++    let key_map = KeyMap { app, device: key_event.device_id() };
+ 
+     match key_map.get(key_event.key_code(), key_event.meta_state()) {
+         Ok(KeyMapChar::Unicode(unicode)) => {
+@@ -184,7 +234,8 @@
                  let combined_unicode = if let Some(accent) = combining_accent {
                      match key_map.get_dead_char(*accent, unicode) {
                          Ok(Some(key)) => Some(key),
@@ -259,7 +349,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/keycodes.rs b/src
                          Err(err) => {
                              tracing::warn!(
                                  "KeyEvent: Failed to combine 'dead key' accent '{accent}' with \
-@@ -221,12 +226,74 @@
+@@ -221,12 +272,73 @@
      }
  }
  
@@ -294,9 +384,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/keycodes.rs b/src
 +        _ => None,
 +    }
 +    .map(SmolStr::new);
-+    let alone = app
-+        .device_key_character_map(key_event.device_id())
-+        .and_then(|map| map.get(keycode, MetaState(0)))
++    let alone = KeyMap { app, device: key_event.device_id() }
++        .get(keycode, MetaState(0))
 +        .ok()
 +        .map(|alone| match alone {
 +            KeyMapChar::CombiningAccent(accent) => KeyMapChar::Unicode(accent),
@@ -334,7 +423,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/keycodes.rs b/src
          Some(KeyMapChar::Unicode(c)) => Key::Character(smol_str::SmolStr::from_iter([c])),
          Some(KeyMapChar::CombiningAccent(c)) => Key::Dead(Some(c)),
          None | Some(KeyMapChar::None) => match keycode {
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
 --- a/src/platform_impl/android/mod.rs
 +++ b/src/platform_impl/android/mod.rs
 @@ -3,10 +3,10 @@
@@ -687,7 +776,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/mod.rs b/src/plat
          } else {
              PhysicalSize::new(0, 0)
          }
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/pointer.rs b/src/platform_impl/android/pointer.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/android/pointer.rs b/src/platform_impl/android/pointer.rs
 --- a/src/platform_impl/android/pointer.rs
 +++ b/src/platform_impl/android/pointer.rs
 @@ -0,0 +1,220 @@
@@ -911,7 +1000,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/android/pointer.rs b/src/
 +    });
 +    [wheel, pinch, turn].into_iter().flatten()
 +}
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/app_state.rs b/src/platform_impl/ios/app_state.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/ios/app_state.rs b/src/platform_impl/ios/app_state.rs
 --- a/src/platform_impl/ios/app_state.rs
 +++ b/src/platform_impl/ios/app_state.rs
 @@ -437,23 +437,6 @@
@@ -938,7 +1027,413 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/app_state.rs b/src/pl
  
  pub(crate) fn will_launch(mtm: MainThreadMarker, queued_handler: EventLoopHandler) {
      AppState::get_mut(mtm).will_launch_transition(queued_handler)
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/ios/composing.rs b/src/platform_impl/ios/composing.rs
+--- a/src/platform_impl/ios/composing.rs
++++ b/src/platform_impl/ios/composing.rs
+@@ -0,0 +1,402 @@
++//! PATCHED: the text a keyboard composes before it is done, as for Chinese, Japanese and Korean, and the text around it, in UTF-16 as UIKit counts.
++
++use std::cell::{Cell, OnceCell, RefCell};
++use std::cmp::Ordering;
++use std::ops::Range;
++
++use objc2::rc::{Retained, Weak};
++use objc2::runtime::ProtocolObject;
++use objc2::{declare_class, msg_send_id, mutability, ClassType, DeclaredClass};
++use objc2_foundation::{
++    CGPoint, CGRect, CGSize, MainThreadMarker, NSComparisonResult, NSObject, NSRange, NSString,
++};
++use objc2_ui_kit::{
++    UIResponder, UITextInput, UITextInputDelegate, UITextInputStringTokenizer, UITextPosition, UITextRange,
++};
++
++use super::view::WinitView;
++use crate::event::{Ime, WindowEvent};
++
++#[derive(Default)]
++pub(super) struct Composing {
++    document: RefCell<Document>,
++    caret: Cell<CGRect>,
++    /// Kept as a class that can be, whatever it is.
++    delegate: RefCell<Option<Weak<UIResponder>>>,
++    tokenizer: OnceCell<Retained<UITextInputStringTokenizer>>,
++}
++
++#[derive(Debug, Default, Clone, PartialEq)]
++struct Document {
++    text: Vec<u16>,
++    selected: Range<usize>,
++    composed: Option<Range<usize>>,
++}
++
++impl Document {
++    /// Where typing goes.
++    fn target(&self) -> Range<usize> {
++        self.composed.clone().unwrap_or(self.selected.clone())
++    }
++
++    fn put(&mut self, text: &[u16]) -> Range<usize> {
++        let Range { start, end } = self.target();
++        self.text.splice(start..end, text.iter().copied());
++        let end = start + text.len();
++        self.selected = end..end;
++        self.composed = None;
++        start..end
++    }
++
++    fn clip(&self, range: Range<usize>) -> Range<usize> {
++        let end = range.end.min(self.text.len());
++        range.start.min(end)..end
++    }
++
++    /// Takes in what the field says is around its selection. True if it was not as expected.
++    fn follow(&mut self, before: &[u16], selected: &[u16], after: &[u16]) -> bool {
++        let target = self.target();
++        let (head, tail) = (&self.text[..target.start], &self.text[target.end..]);
++        let same = (head.ends_with(before) && (head.len() == before.len() || !before.is_empty()))
++            && (after.starts_with(tail) || tail.starts_with(after))
++            && (self.composed.is_some() || self.text[target.clone()] == *selected);
++        let held = self.composed.is_some().then(|| self.text[target.clone()].to_vec());
++        let caret = self.selected.start.saturating_sub(target.start)
++            ..self.selected.end.saturating_sub(target.start);
++        let middle = held.as_deref().unwrap_or(selected);
++        let start = before.len();
++        *self = Self {
++            text: [before, middle, after].concat(),
++            selected: if held.is_some() {
++                start + caret.start..start + caret.end
++            } else {
++                start..start + selected.len()
++            },
++            composed: held.as_ref().map(|held| start..start + held.len()),
++        };
++        !same
++    }
++}
++
++fn units(text: &NSString) -> Vec<u16> {
++    text.to_string().encode_utf16().collect()
++}
++
++/// The bytes of `text` that `range` of its UTF-16 is.
++fn bytes(text: &[u16], range: Range<usize>) -> (usize, usize) {
++    let count = |to: usize| String::from_utf16_lossy(&text[..to.min(text.len())]).len();
++    (count(range.start), count(range.end))
++}
++
++declare_class!(
++    pub(super) struct Position;
++
++    unsafe impl ClassType for Position {
++        #[inherits(NSObject)]
++        type Super = UITextPosition;
++        type Mutability = mutability::MainThreadOnly;
++        const NAME: &'static str = "WinitTextPosition";
++    }
++
++    impl DeclaredClass for Position {
++        type Ivars = usize;
++    }
++);
++
++declare_class!(
++    pub(super) struct Span;
++
++    unsafe impl ClassType for Span {
++        #[inherits(NSObject)]
++        type Super = UITextRange;
++        type Mutability = mutability::MainThreadOnly;
++        const NAME: &'static str = "WinitTextRange";
++    }
++
++    impl DeclaredClass for Span {
++        type Ivars = Range<usize>;
++    }
++
++    unsafe impl Span {
++        #[method(isEmpty)]
++        fn is_empty(&self) -> bool {
++            self.ivars().is_empty()
++        }
++
++        #[method_id(start)]
++        fn start(&self) -> Retained<UITextPosition> {
++            position(self.ivars().start)
++        }
++
++        #[method_id(end)]
++        fn end(&self) -> Retained<UITextPosition> {
++            position(self.ivars().end)
++        }
++    }
++);
++
++pub(super) fn position(index: usize) -> Retained<UITextPosition> {
++    let mtm = MainThreadMarker::new().unwrap();
++    let this = mtm.alloc::<Position>().set_ivars(index);
++    let this: Retained<Position> = unsafe { msg_send_id![super(this), init] };
++    Retained::into_super(this)
++}
++
++pub(super) fn span(range: Range<usize>) -> Retained<UITextRange> {
++    let mtm = MainThreadMarker::new().unwrap();
++    let this = mtm.alloc::<Span>().set_ivars(range);
++    let this: Retained<Span> = unsafe { msg_send_id![super(this), init] };
++    Retained::into_super(this)
++}
++
++pub(super) fn index(position: &UITextPosition) -> usize {
++    // SAFETY: UIKit has only the positions this view gives it.
++    *unsafe { &*(position as *const UITextPosition).cast::<Position>() }.ivars()
++}
++
++pub(super) fn range(range: &UITextRange) -> Range<usize> {
++    // SAFETY: UIKit has only the ranges this view gives it.
++    unsafe { &*(range as *const UITextRange).cast::<Span>() }.ivars().clone()
++}
++
++pub(super) fn compare(one: &UITextPosition, other: &UITextPosition) -> NSComparisonResult {
++    match index(one).cmp(&index(other)) {
++        Ordering::Less => NSComparisonResult::Ascending,
++        Ordering::Equal => NSComparisonResult::Same,
++        Ordering::Greater => NSComparisonResult::Descending,
++    }
++}
++
++impl WinitView {
++    pub(super) fn is_composing(&self) -> bool {
++        self.ivars().composing.document.borrow().composed.is_some()
++    }
++
++    fn tell_ime(&self, events: impl IntoIterator<Item = Ime>) {
++        self.tell(events.into_iter().map(WindowEvent::Ime));
++    }
++
++    fn tell_composed(&self) {
++        let document = self.ivars().composing.document.borrow().clone();
++        let Some(composed) = document.composed else { return };
++        let caret = document.selected.start.max(composed.start) - composed.start
++            ..document.selected.end.max(composed.start) - composed.start;
++        let text = &document.text[composed];
++        self.tell_ime([Ime::Preedit(String::from_utf16_lossy(text), Some(bytes(text, caret)))]);
++    }
++
++    pub(super) fn compose(&self, text: Option<&NSString>, selected: NSRange) {
++        let text = text.map(units).unwrap_or_default();
++        if text.is_empty() {
++            self.drop_composed();
++            return;
++        }
++        {
++            let mut document = self.ivars().composing.document.borrow_mut();
++            let composed = document.put(&text);
++            let start = (composed.start + selected.location).min(composed.end);
++            document.selected = start..(start + selected.length).min(composed.end);
++            document.composed = Some(composed);
++        }
++        self.tell_composed();
++    }
++
++    /// Ends composing without its text.
++    pub(super) fn drop_composed(&self) {
++        if self.is_composing() {
++            self.ivars().composing.document.borrow_mut().put(&[]);
++            self.tell_ime([Ime::Preedit(String::new(), None)]);
++        }
++    }
++
++    pub(super) fn keep_composed(&self) {
++        let composed = {
++            let document = self.ivars().composing.document.borrow();
++            let Some(composed) = document.composed.clone() else { return };
++            document.text[composed].to_vec()
++        };
++        self.commit(&composed);
++    }
++
++    fn commit(&self, text: &[u16]) {
++        self.ivars().composing.document.borrow_mut().put(text);
++        let text = String::from_utf16_lossy(text);
++        self.tell_ime([Ime::Preedit(String::new(), None), Ime::Commit(text)]);
++    }
++
++    pub(super) fn type_text(&self, text: &NSString) {
++        if self.is_composing() {
++            self.commit(&units(text));
++        } else {
++            self.ivars().composing.document.borrow_mut().put(&units(text));
++            self.handle_insert_text(text);
++        }
++    }
++
++    pub(super) fn type_backspace(&self) {
++        let composing = self.is_composing();
++        let document = &self.ivars().composing.document;
++        {
++            let mut document = document.borrow_mut();
++            if document.selected.is_empty() {
++                let end = document.selected.end;
++                let pair = end > 1 && (0xdc00..0xe000).contains(&document.text[end - 1]);
++                let least = document.composed.as_ref().map_or(0, |composed| composed.start);
++                document.selected.start = end.saturating_sub(1 + usize::from(pair)).max(least);
++            }
++            let Range { start, end } = document.selected.clone();
++            document.text.drain(start..end);
++            document.selected = start..start;
++            if let Some(composed) = &mut document.composed {
++                composed.end -= end - start;
++            }
++        }
++        if !composing {
++            self.handle_delete_backward();
++        } else if document.borrow().composed.as_ref().is_some_and(Range::is_empty) {
++            self.drop_composed();
++        } else {
++            self.tell_composed();
++        }
++    }
++
++    pub(super) fn replace(&self, replaced: Range<usize>, text: &NSString) {
++        if !self.is_composing() {
++            let erased = {
++                let document = self.ivars().composing.document.borrow();
++                let replaced = document.clip(replaced);
++                // A field is changed only at its cursor.
++                if !document.selected.is_empty() || replaced.end != document.selected.start {
++                    0
++                } else {
++                    String::from_utf16_lossy(&document.text[replaced]).chars().count()
++                }
++            };
++            for _ in 0..erased {
++                self.type_backspace();
++            }
++        }
++        self.type_text(text);
++    }
++
++    pub(super) fn text_in(&self, range: Range<usize>) -> Retained<NSString> {
++        let document = self.ivars().composing.document.borrow();
++        NSString::from_str(&String::from_utf16_lossy(&document.text[document.clip(range)]))
++    }
++
++    pub(super) fn selected(&self) -> Range<usize> {
++        self.ivars().composing.document.borrow().selected.clone()
++    }
++
++    pub(super) fn composed(&self) -> Option<Range<usize>> {
++        self.ivars().composing.document.borrow().composed.clone()
++    }
++
++    pub(super) fn length(&self) -> usize {
++        self.ivars().composing.document.borrow().text.len()
++    }
++
++    /// Within composed text only: a field moves its cursor by itself.
++    pub(super) fn select(&self, selected: Range<usize>) {
++        let inside = |composed: Range<usize>| {
++            composed.start <= selected.start && selected.end <= composed.end
++        };
++        if self.composed().is_some_and(inside) && self.selected() != selected {
++            self.ivars().composing.document.borrow_mut().selected = selected;
++            self.tell_composed();
++        }
++    }
++
++    pub(super) fn moved(&self, from: usize, by: isize) -> Option<usize> {
++        from.checked_add_signed(by).filter(|to| *to <= self.length())
++    }
++
++    pub(super) fn surround(&self, before: &NSString, selected: &NSString, after: &NSString) {
++        let input = ProtocolObject::<dyn UITextInput>::from_ref(self);
++        let (before, selected, after) = (units(before), units(selected), units(after));
++        let mut document = self.ivars().composing.document.borrow().clone();
++        let changed = document.follow(&before, &selected, &after);
++        let retyped = document.text != self.ivars().composing.document.borrow().text;
++        let delegate = self.delegate().filter(|_| changed);
++        if let Some(delegate) = &delegate {
++            unsafe {
++                if retyped {
++                    delegate.textWillChange(Some(input));
++                }
++                delegate.selectionWillChange(Some(input));
++            }
++        }
++        *self.ivars().composing.document.borrow_mut() = document;
++        if let Some(delegate) = &delegate {
++            unsafe {
++                delegate.selectionDidChange(Some(input));
++                if retyped {
++                    delegate.textDidChange(Some(input));
++                }
++            }
++        }
++    }
++
++    pub(super) fn delegate(&self) -> Option<Retained<ProtocolObject<dyn UITextInputDelegate>>> {
++        let delegate = self.ivars().composing.delegate.borrow().as_ref().and_then(Weak::load)?;
++        // SAFETY: `set_delegate` took it as one.
++        Some(unsafe { Retained::cast(delegate) })
++    }
++
++    pub(super) fn set_delegate(
++        &self,
++        delegate: Option<&ProtocolObject<dyn UITextInputDelegate>>,
++    ) {
++        let delegate = delegate.map(|delegate| {
++            // SAFETY: Each delegate is an object, and is only kept as one.
++            Weak::new(unsafe { &*(delegate as *const ProtocolObject<_>).cast::<UIResponder>() })
++        });
++        self.ivars().composing.delegate.replace(delegate);
++    }
++
++    pub(super) fn tokens(&self) -> Retained<UITextInputStringTokenizer> {
++        let tokenizer = self.ivars().composing.tokenizer.get_or_init(|| {
++            let mtm = MainThreadMarker::from(self);
++            unsafe { msg_send_id![mtm.alloc::<UITextInputStringTokenizer>(), initWithTextInput: self] }
++        });
++        tokenizer.clone()
++    }
++
++    /// Where the field has its caret, which the choices for composed text go beside.
++    pub(super) fn caret(&self) -> CGRect {
++        self.ivars().composing.caret.get()
++    }
++
++    pub(super) fn set_caret(&self, origin: CGPoint, size: CGSize) {
++        self.ivars().composing.caret.set(CGRect { origin, size });
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn of(text: &str) -> Vec<u16> {
++        text.encode_utf16().collect()
++    }
++
++    #[test]
++    fn composed_text_stays_while_the_field_tells_what_is_around_it() {
++        let mut document = Document::default();
++        assert!(document.follow(&of("a "), &of(""), &of(" b")));
++        assert!(!document.follow(&of("a "), &of(""), &of(" b")));
++        document.composed = Some(document.put(&of("か")));
++        assert!(!document.follow(&of("a "), &of(""), &of(" b")));
++        assert_eq!(document.text, of("a か b"));
++        assert_eq!(document.composed, Some(2..3));
++        assert_eq!(document.selected, 3..3);
++        document.put(&of("蚊"));
++        assert!(!document.follow(&of("a 蚊"), &of(""), &of(" b")));
++        assert!(document.follow(&of(""), &of(""), &of("")));
++    }
++
++    #[test]
++    fn a_range_is_told_in_bytes() {
++        assert_eq!(bytes(&of("か👍b"), 1..3), (3, 7));
++    }
++}
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
 --- a/src/platform_impl/ios/event_loop.rs
 +++ b/src/platform_impl/ios/event_loop.rs
 @@ -19,7 +19,8 @@
@@ -1012,7 +1507,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/event_loop.rs b/src/p
              _did_become_active_observer,
              _will_resign_active_observer,
              _will_enter_foreground_observer,
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/frame_clock.rs b/src/platform_impl/ios/frame_clock.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/ios/frame_clock.rs b/src/platform_impl/ios/frame_clock.rs
 --- a/src/platform_impl/ios/frame_clock.rs
 +++ b/src/platform_impl/ios/frame_clock.rs
 @@ -0,0 +1,134 @@
@@ -1150,10 +1645,10 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/frame_clock.rs b/src/
 +        let _: () = unsafe { msg_send![&self.link, invalidate] };
 +    }
 +}
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/keys.rs b/src/platform_impl/ios/keys.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/ios/keys.rs b/src/platform_impl/ios/keys.rs
 --- a/src/platform_impl/ios/keys.rs
 +++ b/src/platform_impl/ios/keys.rs
-@@ -0,0 +1,374 @@
+@@ -0,0 +1,378 @@
 +//! PATCHED: the keys of an iPad's keyboard. Command is told as Ctrl, as iced has it on iOS, and Control as the key of the system.
 +
 +use std::cell::{Cell, RefCell};
@@ -1216,7 +1711,11 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/keys.rs b/src/platfor
 +
 +        let command = modifiers.intersects(ModifiersState::CONTROL | ModifiersState::SUPER);
 +        let typing = unsafe { self.isFirstResponder() };
-+        if typing && !command && named.map_or(true, |named| named == NamedKey::Space) {
++        // What is being composed takes every key, such as Enter to keep it.
++        if typing
++            && !command
++            && (self.is_composing() || named.map_or(true, |named| named == NamedKey::Space))
++        {
 +            return false;
 +        }
 +        if edits(code) && unsafe { press.timestamp() } <= self.ivars().keys.shortcut.get() {
@@ -1528,12 +2027,14 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/keys.rs b/src/platfor
 +    };
 +    at(&FROM_A, 0x04).or_else(|| at(&FROM_CONTROL, 0xE0))
 +}
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/mod.rs b/src/platform_impl/ios/mod.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/ios/mod.rs b/src/platform_impl/ios/mod.rs
 --- a/src/platform_impl/ios/mod.rs
 +++ b/src/platform_impl/ios/mod.rs
-@@ -2,8 +2,12 @@
+@@ -1,9 +1,14 @@
+ #![allow(clippy::let_unit_value)]
  
  mod app_state;
++mod composing;
  mod event_loop;
 +mod frame_clock;
 +mod keys;
@@ -1544,7 +2045,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/mod.rs b/src/platform
  mod view;
  mod view_controller;
  mod window;
-@@ -40,7 +44,10 @@
+@@ -40,7 +45,10 @@
  pub(crate) const DEVICE_ID: RootDeviceId = RootDeviceId(DeviceId);
  
  #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1556,7 +2057,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/mod.rs b/src/platform
  
  #[derive(Debug)]
  pub enum OsError {}
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/pointer.rs b/src/platform_impl/ios/pointer.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/ios/pointer.rs b/src/platform_impl/ios/pointer.rs
 --- a/src/platform_impl/ios/pointer.rs
 +++ b/src/platform_impl/ios/pointer.rs
 @@ -0,0 +1,212 @@
@@ -1772,7 +2273,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/pointer.rs b/src/plat
 +        }
 +    }
 +}
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/ios/scene.rs b/src/platform_impl/ios/scene.rs
 --- a/src/platform_impl/ios/scene.rs
 +++ b/src/platform_impl/ios/scene.rs
 @@ -0,0 +1,72 @@
@@ -1848,17 +2349,21 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/scene.rs b/src/platfo
 +    // SAFETY: We just checked its class.
 +    unsafe { Retained::retain(scene.cast::<UIWindowScene>().cast_mut()) }
 +}
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/ios/view.rs b/src/platform_impl/ios/view.rs
 --- a/src/platform_impl/ios/view.rs
 +++ b/src/platform_impl/ios/view.rs
-@@ -2,18 +2,23 @@
+@@ -2,18 +2,31 @@
  use std::cell::{Cell, RefCell};
  
  use objc2::rc::Retained;
 -use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 +use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject, Sel};
  use objc2::{declare_class, msg_send, msg_send_id, mutability, sel, ClassType, DeclaredClass};
- use objc2_foundation::{CGFloat, CGPoint, CGRect, MainThreadMarker, NSObject, NSSet, NSString};
+-use objc2_foundation::{CGFloat, CGPoint, CGRect, MainThreadMarker, NSObject, NSSet, NSString};
++use objc2_foundation::{
++    CGFloat, CGPoint, CGRect, MainThreadMarker, NSArray, NSAttributedStringKey,
++    NSComparisonResult, NSDictionary, NSInteger, NSObject, NSRange, NSSet, NSString,
++};
  use objc2_ui_kit::{
      UICoordinateSpace, UIEvent, UIForceTouchCapability, UIGestureRecognizer,
 -    UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyInput, UIPanGestureRecognizer,
@@ -1868,24 +2373,30 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
 +    UIPanGestureRecognizer, UIKeyboardType, UIPasteboard, UIPinchGestureRecognizer, UIPress,
 +    UIPressesEvent, UIResponder, UIReturnKeyType,
 +    UIRotationGestureRecognizer, UITapGestureRecognizer,
-+    UITextInputTraits, UITouch, UITouchPhase, UITouchType, UITraitCollection,
++    NSWritingDirection, UITextAutocorrectionType, UITextInlinePredictionType, UITextInput,
++    UITextInputDelegate, UITextInputTokenizer, UITextInputTraits, UITextLayoutDirection,
++    UITextPosition, UITextRange, UITextSelectionRect, UITextSmartDashesType,
++    UITextSmartInsertDeleteType, UITextSmartQuotesType, UITextSpellCheckingType,
++    UITextStorageDirection, UITouch, UITouchPhase, UITouchType, UITraitCollection,
 +    UITraitEnvironment, UIView,
  };
  
  use super::app_state::{self, EventWrapper};
 -use super::window::WinitUIWindow;
++use super::composing::{self, Composing};
 +use super::keys::{to_modifiers, Keys};
 +use super::pointer::Pointer;
 +use super::window::{theme, WinitUIWindow};
  use crate::dpi::PhysicalPosition;
  use crate::event::{ElementState, Event, Force, KeyEvent, Touch, TouchPhase, WindowEvent};
  use crate::keyboard::{Key, KeyCode, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey};
-@@ -31,6 +36,17 @@
+@@ -31,6 +44,18 @@
      rotation_last_delta: Cell<CGFloat>,
      pinch_last_delta: Cell<CGFloat>,
      pan_last_delta: Cell<CGPoint>,
 +    keyboard: Cell<Keyboard>,
 +    has_selection: Cell<bool>,
++    pub(super) composing: Composing,
 +    pub(super) keys: Keys,
 +    pub(super) pointer: Pointer,
 +}
@@ -1898,7 +2409,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
  }
  
  declare_class!(
-@@ -62,6 +78,35 @@
+@@ -62,6 +87,35 @@
              let _: () = unsafe { msg_send![super(self), drawRect: rect] };
          }
  
@@ -1934,7 +2445,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
          #[method(layoutSubviews)]
          fn layout_subviews(&self) {
              let mtm = MainThreadMarker::new().unwrap();
-@@ -149,23 +194,74 @@
+@@ -149,23 +203,74 @@
          }
  
          #[method(touchesBegan:withEvent:)]
@@ -2017,7 +2528,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
          }
  
          #[method(pinchGesture:)]
-@@ -321,6 +417,44 @@
+@@ -321,6 +426,49 @@
          fn can_become_first_responder(&self) -> bool {
              true
          }
@@ -2059,10 +2570,15 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
 +        fn set_has_selection(&self, has_selection: bool) {
 +            self.ivars().has_selection.set(has_selection);
 +        }
++
++        #[method(setTextBefore:selected:after:)]
++        fn set_text_around(&self, before: &NSString, selected: &NSString, after: &NSString) {
++            self.surround(before, selected, after);
++        }
      }
  
      unsafe impl NSObjectProtocol for WinitView {}
-@@ -333,6 +467,30 @@
+@@ -333,6 +481,61 @@
      }
  
      unsafe impl UITextInputTraits for WinitView {
@@ -2090,10 +2606,249 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
 +        fn is_secure_text_entry(&self) -> bool {
 +            self.ivars().keyboard.get().secure
 +        }
++
++        // An app's field can't show what iOS would change by itself.
++        #[method(autocorrectionType)]
++        fn autocorrection_type(&self) -> UITextAutocorrectionType {
++            UITextAutocorrectionType::No
++        }
++
++        #[method(spellCheckingType)]
++        fn spell_checking_type(&self) -> UITextSpellCheckingType {
++            UITextSpellCheckingType::No
++        }
++
++        #[method(smartQuotesType)]
++        fn smart_quotes_type(&self) -> UITextSmartQuotesType {
++            UITextSmartQuotesType::No
++        }
++
++        #[method(smartDashesType)]
++        fn smart_dashes_type(&self) -> UITextSmartDashesType {
++            UITextSmartDashesType::No
++        }
++
++        #[method(smartInsertDeleteType)]
++        fn smart_insert_delete_type(&self) -> UITextSmartInsertDeleteType {
++            UITextSmartInsertDeleteType::No
++        }
++
++        #[method(inlinePredictionType)]
++        fn inline_prediction_type(&self) -> UITextInlinePredictionType {
++            UITextInlinePredictionType::No
++        }
      }
  
      unsafe impl UIKeyInput for WinitView {
-@@ -368,10 +526,19 @@
+@@ -343,12 +546,205 @@
+ 
+         #[method(insertText:)]
+         fn insert_text(&self, text: &NSString) {
+-            self.handle_insert_text(text)
++            self.type_text(text)
+         }
+ 
+         #[method(deleteBackward)]
+         fn delete_backward(&self) {
+-            self.handle_delete_backward()
++            self.type_backspace()
++        }
++    }
++
++    unsafe impl UITextInput for WinitView {
++        #[method_id(textInRange:)]
++        fn text_in_range(&self, range: &UITextRange) -> Option<Retained<NSString>> {
++            Some(self.text_in(composing::range(range)))
++        }
++
++        #[method(replaceRange:withText:)]
++        fn replace_range(&self, range: &UITextRange, text: &NSString) {
++            self.replace(composing::range(range), text);
++        }
++
++        #[method_id(selectedTextRange)]
++        fn selected_text_range(&self) -> Option<Retained<UITextRange>> {
++            Some(composing::span(self.selected()))
++        }
++
++        #[method(setSelectedTextRange:)]
++        fn set_selected_text_range(&self, range: Option<&UITextRange>) {
++            if let Some(range) = range {
++                self.select(composing::range(range));
++            }
++        }
++
++        #[method_id(markedTextRange)]
++        fn marked_text_range(&self) -> Option<Retained<UITextRange>> {
++            self.composed().map(composing::span)
++        }
++
++        #[method_id(markedTextStyle)]
++        fn marked_text_style(
++            &self,
++        ) -> Option<Retained<NSDictionary<NSAttributedStringKey, AnyObject>>> {
++            None
++        }
++
++        #[method(setMarkedTextStyle:)]
++        fn set_marked_text_style(
++            &self,
++            _style: Option<&NSDictionary<NSAttributedStringKey, AnyObject>>,
++        ) {
++        }
++
++        #[method(setMarkedText:selectedRange:)]
++        fn set_marked_text(&self, text: Option<&NSString>, selected: NSRange) {
++            self.compose(text, selected);
++        }
++
++        #[method(unmarkText)]
++        fn unmark_text(&self) {
++            self.keep_composed();
++        }
++
++        #[method_id(beginningOfDocument)]
++        fn beginning_of_document(&self) -> Retained<UITextPosition> {
++            composing::position(0)
++        }
++
++        #[method_id(endOfDocument)]
++        fn end_of_document(&self) -> Retained<UITextPosition> {
++            composing::position(self.length())
++        }
++
++        #[method_id(textRangeFromPosition:toPosition:)]
++        fn text_range_from(
++            &self,
++            from: &UITextPosition,
++            to: &UITextPosition,
++        ) -> Option<Retained<UITextRange>> {
++            let (from, to) = (composing::index(from), composing::index(to));
++            Some(composing::span(from.min(to)..from.max(to)))
++        }
++
++        #[method_id(positionFromPosition:offset:)]
++        fn position_from(
++            &self,
++            position: &UITextPosition,
++            offset: NSInteger,
++        ) -> Option<Retained<UITextPosition>> {
++            self.moved(composing::index(position), offset).map(composing::position)
++        }
++
++        #[method_id(positionFromPosition:inDirection:offset:)]
++        fn position_in_direction(
++            &self,
++            position: &UITextPosition,
++            direction: UITextLayoutDirection,
++            offset: NSInteger,
++        ) -> Option<Retained<UITextPosition>> {
++            let back = matches!(direction, UITextLayoutDirection::Left | UITextLayoutDirection::Up);
++            let offset = if back { -offset } else { offset };
++            self.moved(composing::index(position), offset).map(composing::position)
++        }
++
++        #[method(comparePosition:toPosition:)]
++        fn compare_positions(
++            &self,
++            position: &UITextPosition,
++            other: &UITextPosition,
++        ) -> NSComparisonResult {
++            composing::compare(position, other)
++        }
++
++        #[method(offsetFromPosition:toPosition:)]
++        fn offset_from(&self, from: &UITextPosition, to: &UITextPosition) -> NSInteger {
++            composing::index(to) as NSInteger - composing::index(from) as NSInteger
++        }
++
++        #[method_id(inputDelegate)]
++        fn input_delegate(&self) -> Option<Retained<ProtocolObject<dyn UITextInputDelegate>>> {
++            self.delegate()
++        }
++
++        #[method(setInputDelegate:)]
++        fn set_input_delegate(&self, delegate: Option<&ProtocolObject<dyn UITextInputDelegate>>) {
++            self.set_delegate(delegate);
++        }
++
++        #[method_id(tokenizer)]
++        fn tokenizer(&self) -> Retained<ProtocolObject<dyn UITextInputTokenizer>> {
++            ProtocolObject::from_retained(self.tokens())
++        }
++
++        #[method_id(positionWithinRange:farthestInDirection:)]
++        fn position_within(
++            &self,
++            range: &UITextRange,
++            direction: UITextLayoutDirection,
++        ) -> Option<Retained<UITextPosition>> {
++            let range = composing::range(range);
++            let back = matches!(direction, UITextLayoutDirection::Left | UITextLayoutDirection::Up);
++            Some(composing::position(if back { range.start } else { range.end }))
++        }
++
++        #[method_id(characterRangeByExtendingPosition:inDirection:)]
++        fn character_range(
++            &self,
++            position: &UITextPosition,
++            direction: UITextLayoutDirection,
++        ) -> Option<Retained<UITextRange>> {
++            let at = composing::index(position);
++            let back = matches!(direction, UITextLayoutDirection::Left | UITextLayoutDirection::Up);
++            Some(composing::span(if back { 0..at } else { at..self.length().max(at) }))
++        }
++
++        #[method(baseWritingDirectionForPosition:inDirection:)]
++        fn base_writing_direction(
++            &self,
++            _position: &UITextPosition,
++            _direction: UITextStorageDirection,
++        ) -> NSWritingDirection {
++            NSWritingDirection::Natural
++        }
++
++        #[method(setBaseWritingDirection:forRange:)]
++        fn set_base_writing_direction(&self, _direction: NSWritingDirection, _range: &UITextRange) {
++        }
++
++        #[method(firstRectForRange:)]
++        fn first_rect(&self, _range: &UITextRange) -> CGRect {
++            self.caret()
++        }
++
++        #[method(caretRectForPosition:)]
++        fn caret_rect(&self, _position: &UITextPosition) -> CGRect {
++            self.caret()
++        }
++
++        #[method_id(selectionRectsForRange:)]
++        fn selection_rects(&self, _range: &UITextRange) -> Retained<NSArray<UITextSelectionRect>> {
++            NSArray::new()
++        }
++
++        #[method_id(closestPositionToPoint:)]
++        fn closest_position(&self, _point: CGPoint) -> Option<Retained<UITextPosition>> {
++            Some(composing::position(self.selected().end))
++        }
++
++        #[method_id(closestPositionToPoint:withinRange:)]
++        fn closest_position_within(
++            &self,
++            _point: CGPoint,
++            range: &UITextRange,
++        ) -> Option<Retained<UITextPosition>> {
++            let range = composing::range(range);
++            Some(composing::position(self.selected().end.clamp(range.start, range.end)))
++        }
++
++        #[method_id(characterRangeAtPoint:)]
++        fn character_range_at(&self, _point: CGPoint) -> Option<Retained<UITextRange>> {
++            None
+         }
+     }
+ );
+@@ -368,10 +764,20 @@
              rotation_last_delta: Cell::new(0.0),
              pinch_last_delta: Cell::new(0.0),
              pan_last_delta: Cell::new(CGPoint { x: 0.0, y: 0.0 }),
@@ -2103,6 +2858,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
 +                secure: false,
 +            }),
 +            has_selection: Cell::new(false),
++            composing: Composing::default(),
 +            keys: Keys::default(),
 +            pointer: Pointer::default(),
          });
@@ -2113,7 +2869,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
  
          if let Some(scale_factor) = window_attributes.platform_specific.scale_factor {
              this.setContentScaleFactor(scale_factor as _);
-@@ -380,11 +547,25 @@
+@@ -380,11 +786,25 @@
          this
      }
  
@@ -2140,7 +2896,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
      pub(crate) fn recognize_pinch_gesture(&self, should_recognize: bool) {
          let mtm = MainThreadMarker::from(self);
          if should_recognize {
-@@ -474,13 +655,20 @@
+@@ -474,13 +894,20 @@
          }
      }
  
@@ -2162,7 +2918,16 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
              let force = if os_supports_force {
                  let trait_collection = self.traitCollection();
                  let touch_capability = trait_collection.forceTouchCapability();
-@@ -567,7 +755,13 @@
+@@ -540,7 +967,7 @@
+         app_state::handle_nonuser_events(mtm, touch_events);
+     }
+ 
+-    fn handle_insert_text(&self, text: &NSString) {
++    pub(super) fn handle_insert_text(&self, text: &NSString) {
+         let window = self.window().unwrap();
+         let window_id = RootWindowId(window.id());
+         let mtm = MainThreadMarker::new().unwrap();
+@@ -567,7 +994,13 @@
                                  physical_key: PhysicalKey::Unidentified(
                                      NativeKeyCode::Unidentified,
                                  ),
@@ -2177,7 +2942,16 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
                              },
                              is_synthetic: false,
                              device_id: DEVICE_ID,
-@@ -593,7 +787,10 @@
+@@ -578,7 +1011,7 @@
+         );
+     }
+ 
+-    fn handle_delete_backward(&self) {
++    pub(super) fn handle_delete_backward(&self) {
+         let window = self.window().unwrap();
+         let window_id = RootWindowId(window.id());
+         let mtm = MainThreadMarker::new().unwrap();
+@@ -593,7 +1026,10 @@
                              state,
                              logical_key: Key::Named(NamedKey::Backspace),
                              physical_key: PhysicalKey::Code(KeyCode::Backspace),
@@ -2189,7 +2963,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view.rs b/src/platfor
                              repeat: false,
                              location: KeyLocation::Standard,
                              text: None,
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view_controller.rs b/src/platform_impl/ios/view_controller.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/ios/view_controller.rs b/src/platform_impl/ios/view_controller.rs
 --- a/src/platform_impl/ios/view_controller.rs
 +++ b/src/platform_impl/ios/view_controller.rs
 @@ -1,14 +1,15 @@
@@ -2308,7 +3082,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/view_controller.rs b/
      pub(crate) fn set_prefers_status_bar_hidden(&self, val: bool) {
          self.ivars().prefers_status_bar_hidden.set(val);
          self.setNeedsStatusBarAppearanceUpdate();
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
 --- a/src/platform_impl/ios/window.rs
 +++ b/src/platform_impl/ios/window.rs
 @@ -4,17 +4,18 @@
@@ -2397,10 +3171,28 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platf
              None => {
                  warn!("`Window::set_fullscreen(None)` ignored on iOS");
                  return;
-@@ -377,14 +370,17 @@
+@@ -363,8 +356,14 @@
+         warn!("`Window::set_window_icon` is ignored on iOS")
+     }
+ 
+-    pub fn set_ime_cursor_area(&self, _position: Position, _size: Size) {
+-        warn!("`Window::set_ime_cursor_area` is ignored on iOS")
++    pub fn set_ime_cursor_area(&self, position: Position, size: Size) {
++        let scale_factor = self.scale_factor();
++        let position = position.to_logical::<f64>(scale_factor);
++        let size = size.to_logical::<f64>(scale_factor);
++        self.view.set_caret(
++            CGPoint::new(position.x as _, position.y as _),
++            CGSize::new(size.width as _, size.height as _),
++        );
+     }
+ 
+     /// Show / hide the keyboard. To show the keyboard, we call `becomeFirstResponder`,
+@@ -377,14 +376,18 @@
                  self.view.becomeFirstResponder();
              }
          } else {
++            self.view.drop_composed();
 +            // The view controller takes the keys of a keyboard, and brings up none.
              unsafe {
 -                self.view.resignFirstResponder();
@@ -2418,7 +3210,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platf
      }
  
      pub fn focus_window(&self) {
-@@ -452,8 +448,7 @@
+@@ -452,8 +455,7 @@
      }
  
      pub fn theme(&self) -> Option<Theme> {
@@ -2428,7 +3220,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platf
      }
  
      pub fn set_content_protected(&self, _protected: bool) {}
-@@ -522,12 +517,10 @@
+@@ -522,12 +524,10 @@
  
          let view = WinitView::new(mtm, &window_attributes, frame);
  
@@ -2442,7 +3234,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platf
          app_state::set_key_window(mtm, &window);
  
          // Like the Windows and macOS backends, we send a `ScaleFactorChanged` and `Resized`
-@@ -560,7 +553,8 @@
+@@ -560,7 +560,8 @@
              );
          }
  
@@ -2452,7 +3244,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/ios/window.rs b/src/platf
          Ok(Window { inner: MainThreadBound::new(inner, mtm) })
      }
  
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/common/xkb/state.rs b/src/platform_impl/linux/common/xkb/state.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/linux/common/xkb/state.rs b/src/platform_impl/linux/common/xkb/state.rs
 --- a/src/platform_impl/linux/common/xkb/state.rs
 +++ b/src/platform_impl/linux/common/xkb/state.rs
 @@ -7,7 +7,8 @@
@@ -2543,7 +3335,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/common/xkb/state.rs
      }
  
      /// Reload the modifiers.
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/event_loop/mod.rs b/src/platform_impl/linux/wayland/event_loop/mod.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/linux/wayland/event_loop/mod.rs b/src/platform_impl/linux/wayland/event_loop/mod.rs
 --- a/src/platform_impl/linux/wayland/event_loop/mod.rs
 +++ b/src/platform_impl/linux/wayland/event_loop/mod.rs
 @@ -359,8 +359,13 @@
@@ -2596,7 +3388,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/event_loop/
                      return None;
                  }
  
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/seat/mod.rs b/src/platform_impl/linux/wayland/seat/mod.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/linux/wayland/seat/mod.rs b/src/platform_impl/linux/wayland/seat/mod.rs
 --- a/src/platform_impl/linux/wayland/seat/mod.rs
 +++ b/src/platform_impl/linux/wayland/seat/mod.rs
 @@ -9,6 +9,7 @@
@@ -2647,7 +3439,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/seat/mod.rs
  
                  if let Some(pointer) = seat_state.pointer.take() {
                      let pointer_data = pointer.pointer().winit_data();
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/seat/pointer/gestures.rs b/src/platform_impl/linux/wayland/seat/pointer/gestures.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/linux/wayland/seat/pointer/gestures.rs b/src/platform_impl/linux/wayland/seat/pointer/gestures.rs
 --- a/src/platform_impl/linux/wayland/seat/pointer/gestures.rs
 +++ b/src/platform_impl/linux/wayland/seat/pointer/gestures.rs
 @@ -0,0 +1,104 @@
@@ -2755,7 +3547,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/seat/pointe
 +
 +delegate_dispatch!(WinitState: [ZwpPointerGesturesV1: GlobalData] => GesturesState);
 +delegate_dispatch!(WinitState: [ZwpPointerGesturePinchV1: PinchData] => GesturesState);
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/seat/pointer/mod.rs b/src/platform_impl/linux/wayland/seat/pointer/mod.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/linux/wayland/seat/pointer/mod.rs b/src/platform_impl/linux/wayland/seat/pointer/mod.rs
 --- a/src/platform_impl/linux/wayland/seat/pointer/mod.rs
 +++ b/src/platform_impl/linux/wayland/seat/pointer/mod.rs
 @@ -33,6 +33,7 @@
@@ -2766,7 +3558,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/seat/pointe
  pub mod relative_pointer;
  
  impl PointerHandler for WinitState {
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/state.rs b/src/platform_impl/linux/wayland/state.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/linux/wayland/state.rs b/src/platform_impl/linux/wayland/state.rs
 --- a/src/platform_impl/linux/wayland/state.rs
 +++ b/src/platform_impl/linux/wayland/state.rs
 @@ -26,8 +26,8 @@
@@ -2798,7 +3590,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/state.rs b/
              pointer_constraints: PointerConstraintsState::new(globals, queue_handle)
                  .map(Arc::new)
                  .ok(),
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/window/mod.rs b/src/platform_impl/linux/wayland/window/mod.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/linux/wayland/window/mod.rs b/src/platform_impl/linux/wayland/window/mod.rs
 --- a/src/platform_impl/linux/wayland/window/mod.rs
 +++ b/src/platform_impl/linux/wayland/window/mod.rs
 @@ -190,6 +190,7 @@
@@ -2846,7 +3638,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/window/mod.
  }
  
  impl TryFrom<&str> for Theme {
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/x11/event_processor.rs b/src/platform_impl/linux/x11/event_processor.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/linux/x11/event_processor.rs b/src/platform_impl/linux/x11/event_processor.rs
 --- a/src/platform_impl/linux/x11/event_processor.rs
 +++ b/src/platform_impl/linux/x11/event_processor.rs
 @@ -34,8 +34,8 @@
@@ -2922,7 +3714,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/x11/event_processor
      fn xinput2_raw_button_input<T: 'static, F>(
          &self,
          xev: &XIRawEvent,
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/x11/gestures.rs b/src/platform_impl/linux/x11/gestures.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/linux/x11/gestures.rs b/src/platform_impl/linux/x11/gestures.rs
 --- a/src/platform_impl/linux/x11/gestures.rs
 +++ b/src/platform_impl/linux/x11/gestures.rs
 @@ -0,0 +1,45 @@
@@ -2971,7 +3763,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/x11/gestures.rs b/s
 +    pub mods: XIModifierState,
 +    pub group: XIGroupState,
 +}
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/x11/mod.rs b/src/platform_impl/linux/x11/mod.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/linux/x11/mod.rs b/src/platform_impl/linux/x11/mod.rs
 --- a/src/platform_impl/linux/x11/mod.rs
 +++ b/src/platform_impl/linux/x11/mod.rs
 @@ -41,6 +41,7 @@
@@ -2999,7 +3791,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/x11/mod.rs b/src/pl
              held_key_press: None,
              first_touch: None,
              active_window: None,
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/x11/window.rs b/src/platform_impl/linux/x11/window.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/linux/x11/window.rs b/src/platform_impl/linux/x11/window.rs
 --- a/src/platform_impl/linux/x11/window.rs
 +++ b/src/platform_impl/linux/x11/window.rs
 @@ -502,6 +502,10 @@
@@ -3013,7 +3805,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/x11/window.rs b/src
  
              // Set visibility (map window)
              if window_attrs.visible {
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/app_state.rs b/src/platform_impl/macos/app_state.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/macos/app_state.rs b/src/platform_impl/macos/app_state.rs
 --- a/src/platform_impl/macos/app_state.rs
 +++ b/src/platform_impl/macos/app_state.rs
 @@ -8,7 +8,9 @@
@@ -3058,7 +3850,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/app_state.rs b/src/
              // The menubar initialization should be before the `NewEvents` event, to allow
              // overriding of the default menu even if it's created
              menu::initialize(&app);
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/cursor.rs b/src/platform_impl/macos/cursor.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/macos/cursor.rs b/src/platform_impl/macos/cursor.rs
 --- a/src/platform_impl/macos/cursor.rs
 +++ b/src/platform_impl/macos/cursor.rs
 @@ -6,10 +6,9 @@
@@ -3167,7 +3959,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/cursor.rs b/src/pla
 +        }
 +    }
 +}
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/ffi.rs b/src/platform_impl/macos/ffi.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/macos/ffi.rs b/src/platform_impl/macos/ffi.rs
 --- a/src/platform_impl/macos/ffi.rs
 +++ b/src/platform_impl/macos/ffi.rs
 @@ -10,8 +10,6 @@
@@ -3194,7 +3986,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/ffi.rs b/src/platfo
  }
  
  mod core_video {
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/view.rs b/src/platform_impl/macos/view.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/macos/view.rs b/src/platform_impl/macos/view.rs
 --- a/src/platform_impl/macos/view.rs
 +++ b/src/platform_impl/macos/view.rs
 @@ -139,6 +139,9 @@
@@ -3331,7 +4123,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/view.rs b/src/platf
      pub(super) fn set_cursor_icon(&self, icon: Retained<NSCursor>) {
          let mut cursor_state = self.ivars().cursor_state.borrow_mut();
          cursor_state.cursor = icon;
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/window_delegate.rs b/src/platform_impl/macos/window_delegate.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/macos/window_delegate.rs b/src/platform_impl/macos/window_delegate.rs
 --- a/src/platform_impl/macos/window_delegate.rs
 +++ b/src/platform_impl/macos/window_delegate.rs
 @@ -367,15 +367,19 @@
@@ -3517,7 +4309,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/window_delegate.rs 
      }
  
      #[inline]
-diff -ruN '--exclude=hand_cursors' a/src/platform_impl/windows/event_loop.rs b/src/platform_impl/windows/event_loop.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/windows/event_loop.rs b/src/platform_impl/windows/event_loop.rs
 --- a/src/platform_impl/windows/event_loop.rs
 +++ b/src/platform_impl/windows/event_loop.rs
 @@ -25,6 +25,7 @@
@@ -3568,7 +4360,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/windows/event_loop.rs b/s
              });
  
              result = ProcResult::Value(0);
-diff -ruN '--exclude=hand_cursors' a/src/window.rs b/src/window.rs
+diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/window.rs b/src/window.rs
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -1423,7 +1423,13 @@

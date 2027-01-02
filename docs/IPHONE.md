@@ -59,6 +59,8 @@ the same calls as on Android, so an app writes its phone side once.
   language changes.
 - `Typing::Number` and `Typing::Phone` bring up pads that have no Enter key.
 - A long press in a text field opens iOS's own menu.
+- Text that a keyboard composes, such as Japanese, shows in a field while it is
+  written. iOS corrects no words by itself there.
 - A keyboard's keys come with their modifiers, also where no text field has
   the focus. Command comes as Ctrl, so `modifiers.command()` is true for it,
   and Control as `logo`. In a text field Option with an arrow goes by words,

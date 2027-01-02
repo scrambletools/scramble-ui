@@ -299,6 +299,11 @@ the side an empty text field starts on.
   field, and a mouse was a finger. Where no field has the focus the view
   controller takes the keys, as it brings up no keyboard. UIKit types the
   letters in a field, for the accents and languages it knows.
+- `src/platform_impl/ios/composing.rs` (new), `view.rs`, `window.rs` and
+  `keys.rs`: text that a keyboard composes, such as Japanese, comes as
+  `Ime::Preedit` while it is written. winit's view took only finished
+  letters, so nothing showed before. The view is a `UITextInput`, and
+  autocorrect, smart quotes and suggestions in the text are off.
 - `src/platform_impl/ios/view_controller.rs`: the status bar goes on an
   iPhone on its side, as UIKit has it, and an app can set the bars and the
   ways up through the window's view controller, as iced keeps winit's
