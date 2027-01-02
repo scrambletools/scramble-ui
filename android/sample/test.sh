@@ -179,8 +179,11 @@ fi
 
 echo "== touch, keyboard"
 density=$("$adb" shell wm density | tr -d '\r' | sed 's/.*: //' | tail -1)
-top=$("$adb" shell dumpsys window | tr -d '\r' |
-    sed -n 's/.*type=statusBars frame=\[0,0\]\[[0-9]*,\([0-9]*\)\].*/\1/p' | head -1)
+status_bar() {
+    "$adb" shell dumpsys window | tr -d '\r' |
+        sed -n 's/.*type=statusBars frame=\[0,0\]\[[0-9]*,\([0-9]*\)\].*/\1/p' | head -1
+}
+top=$(status_bar)
 down() { echo $((${top:-100} + $1 * density / 160)); }
 listen
 "$adb" shell input tap 540 "$(down 60)"
@@ -337,6 +340,38 @@ hears 'look .*text_scale: 1.3'
 listen
 "$adb" shell settings put system font_scale 1.0
 hears 'look .*text_scale: 1.0'
+
+echo "== another display size"
+usual=$density
+scaled() {
+    density=$1
+    listen
+    "$adb" shell wm density "$density"
+    hears "window $((1080 * 160 / density)) by $((2400 * 160 / density))"
+    sleep 4
+    top=$(status_bar)
+    if [ "$top" ]; then hears "insets top $((top * 160 / density))[. ]"; fi
+    shot "scaled-$density"
+}
+types() {
+    "$adb" shell input tap 540 "$(down 150)"
+    hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
+    "$adb" shell input text "$1"
+    hears "typed \".*$1\""
+}
+scaled 320
+tap_on 'Keep a secret'
+hears 'secrets good'
+types smaller
+scaled 480
+types larger
+closes_keyboard
+tap_on 'Keep a secret'
+hears 'secrets good'
+scaled "$usual"
+"$adb" shell wm density reset
+tap_on 'Keep a secret'
+hears 'secrets good'
 
 echo "== a screen reader"
 ask_reader() { "$adb" shell "am broadcast -a tools.scramble.sample.READ $1" >/dev/null; }

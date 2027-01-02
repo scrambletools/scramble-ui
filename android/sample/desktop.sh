@@ -41,9 +41,12 @@ PYTHON
 rm "$shots/desktop.pixels"
 
 . "$(dirname "$0")/hand.sh"
-read -r left up <<<"$("$adb" shell dumpsys window windows | tr -d '\r' | sed -n '/Window #.*ScrambleActivity/,/Window #/p' |
-    sed -n 's/.* frame=\[\([0-9]*\),\([0-9]*\)\].*/\1 \2/p' | head -1)"
-echo "the window is at $left $up"
+frame() {
+    "$adb" shell dumpsys window windows | tr -d '\r' | sed -n '/Window #.*ScrambleActivity/,/Window #/p' |
+        sed -n 's/.* frame=\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\].*/\1 \2 \3 \4/p' | head -1
+}
+read -r left up right down <<<"$(frame)"
+echo "the window is at $left $up to $right $down"
 # shellcheck disable=SC2046
 point $(spot_of 'Keep a secret')
 shot desktop-pointer
@@ -85,6 +88,21 @@ hand "mouse 2 8 -1"
 hears 'mouse WheelScrolled . delta: Lines . x: -?0.0, y: -1.0'
 no_finger "a mouse"
 shot desktop-typed
+
+echo "== a screen of another density"
+density=$((density * 3 / 2))
+listen
+"$adb" shell wm density "$density"
+sleep 8
+read -r left up right down <<<"$(frame)"
+echo "the window is at $left $up to $right $down"
+hears "window $(((right - left) * 160 / density)) by $(((down - up) * 160 / density))"
+shot desktop-scaled
+# shellcheck disable=SC2046
+point $(spot_of 'Keep a secret')
+click 272
+hears 'secrets good'
+"$adb" shell wm density reset
 
 if "$adb" logcat -d | grep -E 'a call to Java|sample: failed|panicked'; then failed=1; fi
 if [ "$failed" = 0 ]; then echo "everything works"; fi
