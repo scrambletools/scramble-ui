@@ -312,6 +312,11 @@ the side an empty text field starts on.
   from before a turn of the phone, and the picture stayed stretched until
   the next touch. Two more pictures follow each new size, as OpenGL can
   still draw the first one at the old size.
+- `src/platform_impl/android/mod.rs` and `src/platform/android.rs`: the
+  screen's density is what the activity's configuration gives to
+  `set_density`. android-activity keeps to the one the activity began with,
+  so an app kept its old size when the person changed Android's display size
+  while it ran, and winit told of a new scale only when there was none.
 - `src/platform_impl/android/mod.rs`: a window is drawn from the activity's
   start to its stop, rather than only while it is resumed. In picture in
   picture, and beside another app, it is paused and still seen.

@@ -1,7 +1,7 @@
 //! The window and the system's look.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicI32, Ordering};
-use std::sync::{Mutex, OnceLock};
 
 use iced::Padding;
 use iced::mouse::Interaction;
@@ -10,7 +10,7 @@ use jni::JNIEnv;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 
-use super::{AndroidApp, java};
+use super::java;
 use crate::mobile::{Event, Screen, lock, send, send_insets};
 
 const LAYOUT_STABLE: i32 = 0x100;
@@ -30,37 +30,27 @@ const NIGHT: i32 = 0x20;
 
 static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
 static TURNED: AtomicI32 = AtomicI32::new(-1);
-static APP: OnceLock<AndroidApp> = OnceLock::new();
 static ROOM: Mutex<Room> = Mutex::new(Room {
-    taken: Padding::ZERO,
-    ratio: 1.0,
+    taken: [0; 4],
+    scale: 1.0,
 });
 
-/// The room the system takes, in Android's units, and how many of winit's they are.
+/// The pixels the system takes at the top, right, bottom and left, and how many make one of the app's units.
 struct Room {
-    taken: Padding,
-    ratio: f32,
+    taken: [i32; 4],
+    scale: f32,
 }
 
 impl Room {
     fn send(&self) {
-        let Padding {
+        let [top, right, bottom, left] = self.taken.map(|side| side as f32 / self.scale);
+        send_insets(Padding {
             top,
             right,
             bottom,
             left,
-        } = self.taken;
-        send_insets(Padding {
-            top: top * self.ratio,
-            right: right * self.ratio,
-            bottom: bottom * self.ratio,
-            left: left * self.ratio,
         });
     }
-}
-
-pub fn start(app: AndroidApp) {
-    let _ = APP.set(app);
 }
 
 pub fn dress(screen: Screen) -> bool {
@@ -238,23 +228,21 @@ pub fn configured(env: &mut JNIEnv, config: &JObject) -> Result<()> {
     };
     iced_winit::android::set_system_theme(mode);
 
-    // winit keeps the density the process began with, also when the person changes it.
     let density = env.get_field(config, "densityDpi", "I")?.i()?;
-    let began = APP.get().and_then(|app| app.config().density());
-    let ratio = began
-        .filter(|began| *began > 0 && density > 0)
-        .map_or(1.0, |began| density as f32 / began as f32);
-    let mut room = lock(&ROOM);
-    if room.ratio != ratio {
-        room.ratio = ratio;
-        room.send();
+    if density > 0 {
+        winit::platform::android::set_density(density.unsigned_abs());
+        let scale = density as f32 / 160.0;
+        let mut room = lock(&ROOM);
+        if std::mem::replace(&mut room.scale, scale) != scale && room.taken != [0; 4] {
+            room.send();
+        }
     }
     Ok(())
 }
 
 pub fn covered(env: &mut JNIEnv, activity: &JObject, insets: &JObject) -> Result<()> {
     let scale = scale(env, activity)?;
-    let [top, right, bottom, left] = if java::sdk() >= 30 {
+    let taken = if java::sdk() >= 30 {
         let mut kinds = 0;
         for name in ["systemBars", "displayCutout", "ime"] {
             kinds |= kind(env, name)?;
@@ -280,15 +268,9 @@ pub fn covered(env: &mut JNIEnv, activity: &JObject, insets: &JObject) -> Result
             *side = env.call_method(insets, name, "()I", &[])?.i()?;
         }
         sides
-    }
-    .map(|side| side as f32 / scale);
-    let mut room = lock(&ROOM);
-    room.taken = Padding {
-        top,
-        right,
-        bottom,
-        left,
     };
+    let mut room = lock(&ROOM);
+    *room = Room { taken, scale };
     room.send();
     Ok(())
 }
