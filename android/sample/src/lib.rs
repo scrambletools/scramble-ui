@@ -451,6 +451,17 @@ impl Sample {
                 });
             }
             Message::KeepSecret => {
+                std::thread::spawn(|| {
+                    use scramble_control::chat::{self, Provider};
+                    for provider in [Provider::Gemini, Provider::Anthropic] {
+                        let answer = chat::list(provider, Some("no-such-key"), None);
+                        say(&format!("trial {provider:?} {:?}", answer.map(|_| ())));
+                    }
+                    for address in ["https://github.com", "http://github.com"] {
+                        let found = chat::find_server(Provider::Ollama, Some(address));
+                        say(&format!("trial {address} {found:?}"));
+                    }
+                });
                 return told(match secrets() {
                     Ok(()) => "secrets good".to_owned(),
                     Err(error) => format!("failed to keep a secret: {error}"),

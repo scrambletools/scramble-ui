@@ -261,6 +261,8 @@ tap_on "$yes"
 hears 'camera true Allowed'
 act secret
 hears 'secrets good'
+hears 'trial http://github.com'
+said | grep '^trial' | sed 's/^/TRIAL /'
 
 echo "== screen"
 held() { "$adb" shell dumpsys window windows | grep -A 30 "Window{.*$activity" | grep -c KEEP_SCREEN_ON || true; }
