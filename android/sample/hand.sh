@@ -20,6 +20,31 @@ chord() {
     for code in "$@"; do lines+=("keys 1 $code 0"); done
     hand "${lines[@]}" "wait 60"
 }
+# The keyboard app ends under a field, as when Android needs its memory, and starts again.
+restarts_keyboard() {
+    local input silent=0
+    input=$("$adb" shell settings get secure default_input_method | tr -d '\r')
+    # shellcheck disable=SC2046
+    "$adb" shell su 0 kill -9 $("$adb" shell pidof "${input%%/*}" | tr -d '\r')
+    for _ in $(seq 60); do
+        listen
+        chord 30
+        for _ in 1 2 3 4 5; do
+            sleep 1
+            if said | grep -q '^typed '; then break; fi
+        done
+        sleep 1
+        # Without a keyboard app each key is the app's own.
+        if ! said | grep -q '^typed '; then
+            silent=$((silent + 1))
+            if [ $silent = 4 ]; then break; fi
+        elif ! said | grep -q '^key '; then
+            echo "ok: the keyboard app types again"
+            return
+        fi
+    done
+    fail "the keyboard app types nothing after it started again"
+}
 click() { hand "mouse 1 $1 1" "wait 60" "mouse 1 $1 0" "wait 60"; }
 # The mouse to a place on the screen. After a rest Android moves it a fixed percentage of what it is asked.
 percent=100

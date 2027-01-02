@@ -482,6 +482,7 @@ if [ -z "$keys" ]; then
     for code in 35 18 38 38 24; do chord $code; done
     hears 'typed "hello"'
 fi
+restarts_keyboard
 chord 15
 hears 'key Named\(Tab\)'
 if [ -z "$keys" ]; then

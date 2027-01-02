@@ -62,6 +62,7 @@ sleep 10
 chord 42 35
 chord 23
 hears 'typed ".*Hi"'
+restarts_keyboard
 chord 29 30
 chord 29 45
 hears 'typed ""'

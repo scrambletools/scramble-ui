@@ -56,6 +56,11 @@ class Keyboard(context: Context) : View(context), Runnable {
         override fun deleteSurroundingTextInCodePoints(before: Int, after: Int) =
             told(super.deleteSurroundingTextInCodePoints(before, after))
 
+        override fun closeConnection() {
+            ended(number)
+            super.closeConnection()
+        }
+
         override fun performContextMenuAction(id: Int) = edit(id) || super.performContextMenuAction(id)
         override fun sendKeyEvent(event: KeyEvent): Boolean {
             val down = event.action == KeyEvent.ACTION_DOWN
@@ -87,6 +92,7 @@ class Keyboard(context: Context) : View(context), Runnable {
     }
 
     private external fun started(info: EditorInfo, text: Editable?): Int
+    private external fun ended(number: Int)
     private external fun typed(number: Int, text: Editable?)
     private external fun erased(text: Editable?): Boolean
     private external fun entered(number: Int, text: Editable?)
