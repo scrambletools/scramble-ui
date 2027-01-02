@@ -141,6 +141,14 @@ enum Message {
     Heard(String),
 }
 
+use scramble_ui::assistant;
+
+const CHAT: assistant::App = assistant::App {
+    name: "sample",
+    secrets: SECRETS,
+    old_secrets: None,
+};
+
 #[derive(Default)]
 struct Sample {
     insets: Padding,
@@ -149,6 +157,7 @@ struct Sample {
     awake: Option<Hold>,
     own: bool,
     lines: Option<iced::widget::text_editor::Content>,
+    chat: Option<(assistant::Assistant, assistant::Panel)>,
     typed: String,
     last: String,
 }
@@ -478,6 +487,7 @@ impl Sample {
                 });
             }
             Message::Own => {
+                self.chat = Some((assistant::Assistant::new(CHAT, None, None), assistant::Panel::default()));
                 self.own = !self.own;
                 say(&format!("own {}", self.own));
             }
@@ -517,6 +527,12 @@ impl Sample {
     }
 
     fn view(&self) -> Element<'_, Message> {
+        if let Some((assistant, panel)) = &self.chat {
+            let panel = panel.view(assistant, "Ask about this", assistant::Place::Below, &iced::Theme::Light);
+            return container(panel.map(|_| Message::Heard("panel".into())))
+                .padding(self.insets)
+                .into();
+        }
         let buttons = actions().into_iter().map(|(_, label, message)| {
             Fingertip::new(button(Kind::Tonal, label).on_press(message)).into()
         });
