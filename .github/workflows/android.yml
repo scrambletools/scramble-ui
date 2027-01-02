@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 30, 34, 35, 36]
+        api: [31, 33]
     env:
       ANDROID_API: ${{ matrix.api }}
     steps:

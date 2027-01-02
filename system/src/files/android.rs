@@ -114,7 +114,7 @@ pub fn open(address: &str, write: bool) -> std::io::Result<std::fs::File> {
         let resolver = resolver(env, context)?;
         let address = java::uri(env, address)?;
         let mode = env.new_string(if write { "wt" } else { "r" })?;
-        java::attempt(env, |env| {
+        {
             let file = env
                 .call_method(
                     &resolver,
@@ -124,8 +124,7 @@ pub fn open(address: &str, write: bool) -> std::io::Result<std::fs::File> {
                 )?
                 .l()?;
             env.call_method(&file, "detachFd", "()I", &[])?.i()
-        })
-        .ok_or(jni::errors::Error::NullPtr("the file"))
+        }
     });
     match descriptor {
         // SAFETY: Java let go of the descriptor, which is this file's alone.

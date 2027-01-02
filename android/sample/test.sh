@@ -561,6 +561,9 @@ stop_reader
 echo "== the file picked, after the app ended"
 "$adb" shell am force-stop "$app"
 act reopen
+sleep 5
+"$adb" logcat -d | grep -A4 'System.err' | tail -n 40 | sed 's/^/TRIAL /'
+"$adb" shell dumpsys activity permissions | grep -B2 -A8 "$app" | head -40 | sed 's/^/TRIAL /'
 hears 'reopened .* of 10 bytes'
 act forget
 hears 'forgot the file'
