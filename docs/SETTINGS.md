@@ -21,7 +21,7 @@ Message::System(change) => {
 
 `changes` tells light or dark, the accent color, the size of text and whether things move, soon after the app starts and each time one of them changes, and on Linux also the Omarchy theme. It takes the place of `iced::system::theme`, `iced::system::theme_changes`, `omarchy::watch` and the functions of `desktop` for each. `apply` also turns the kit's own animations on or off. Call it after each change in the settings too.
 
-`system.accent(&wanted)` tells where the color comes from, for the note under the switch, and `is_picked()` whether to show the colors.
+`system.accent(&wanted)` tells where the color comes from, for the note under the switch, and `is_picked()` whether to show the colors. Show the switch only where `system.has_accent()`: a Mac, Windows, Android 12 and later and many Linux desktops have an accent color, an iPhone, an iPad and older Androids don't.
 
 ## The dialog
 

@@ -301,7 +301,10 @@ impl Sample {
             say(&format!("java {pointers}"));
         }
         let dark = iced::system::theme().map(|mode| Message::Dark(mode == iced::theme::Mode::Dark));
-        (Self::default(), dark)
+        let accent = Task::perform(desktop::accent_color(), |accent| {
+            Message::Told(format!("accent at the start {accent:?}"))
+        });
+        (Self::default(), Task::batch([dark, accent]))
     }
 
     fn theme(&self) -> Theme {
