@@ -96,10 +96,12 @@ extern "system" fn Java_tools_scramble_ui_ScrambleActivity_leaving(_: JNIEnv, _:
 #[unsafe(no_mangle)]
 extern "system" fn Java_tools_scramble_ui_ScrambleActivity_configured(
     mut env: JNIEnv,
-    _: JObject,
+    activity: JObject,
     config: JObject,
 ) {
     told!(env, screen::configured(&mut env, &config));
+    // Android 13 and 14 tell of the turn back before the display says so.
+    told!(env, screen::turned(&mut env, &activity));
     look::changed();
 }
 
