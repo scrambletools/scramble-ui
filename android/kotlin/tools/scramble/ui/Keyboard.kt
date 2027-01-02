@@ -16,11 +16,16 @@ import android.view.inputmethod.InputMethodManager
 /** Takes what the keyboard types, which Android gives only to a view of the app's own. It is never seen. */
 class Keyboard(context: Context) : View(context), Runnable {
     override fun onCheckIsTextEditor() = true
-    override fun onCreateInputConnection(info: EditorInfo) = Typing().also { it.number = started(info, it.editable) }
+    private fun look(what: String) { android.util.Log.i("Sample", "sample: ic " + what) }
+    override fun onCreateInputConnection(info: EditorInfo) = Typing().also {
+        it.number = started(info, it.editable)
+        look("created " + it.number + " text " + it.editable)
+    }
     override fun run() = later()
 
     /** Gboard would undo and redo by itself, so a shortcut goes past it, except for the change of language. */
     override fun onKeyPreIme(code: Int, event: KeyEvent): Boolean {
+        look("preime " + event)
         val shortcut = (event.isCtrlPressed || event.isMetaPressed) && !KeyEvent.isModifierKey(code)
         if (!shortcut || code == KeyEvent.KEYCODE_SPACE) return super.onKeyPreIme(code, event)
         context.getSystemService(InputMethodManager::class.java).dispatchKeyEventFromInputMethod(this, event)
@@ -33,17 +38,20 @@ class Keyboard(context: Context) : View(context), Runnable {
         private var batches = 0
 
         private fun told(done: Boolean): Boolean {
+            look("told " + number + " batches " + batches + " text " + editable)
             if (batches == 0) typed(number, editable)
             return done
         }
 
         override fun beginBatchEdit(): Boolean {
             batches++
+            look("begin " + number)
             return super.beginBatchEdit()
         }
 
         override fun endBatchEdit(): Boolean {
             if (batches > 0) batches--
+            look("end " + number)
             return told(super.endBatchEdit())
         }
 
@@ -57,12 +65,14 @@ class Keyboard(context: Context) : View(context), Runnable {
             told(super.deleteSurroundingTextInCodePoints(before, after))
 
         override fun closeConnection() {
+            look("closed " + number)
             ended(number)
             super.closeConnection()
         }
 
         override fun performContextMenuAction(id: Int) = edit(id) || super.performContextMenuAction(id)
         override fun sendKeyEvent(event: KeyEvent): Boolean {
+            look("sent " + number + " " + event)
             val down = event.action == KeyEvent.ACTION_DOWN
             return when (event.keyCode) {
                 KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> !down || performEditorAction(0)
