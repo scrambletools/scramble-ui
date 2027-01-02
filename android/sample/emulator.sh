@@ -54,14 +54,8 @@ pixels() {
     cat "$shots/pixels"
     rm "$shots/pixels"
 }
-fail() {
-    echo "FAILED: $1" >&2
-    failed=1
-    timeout 60 "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
-    "$adb" shell cat /sdcard/window.xml 2>/dev/null | tr '>' '\n' |
-        grep -oE ' (text|content-desc)="[^"]+"|enabled="false"|selected="true"|bounds="[^"]*"' | grep -B1 -A3 -E '^ (text|content)' |
-        grep -v '^--' | head -90 | tr '\n' ' ' >&2 || true
-    echo >&2
+picture() {
+    echo "picture of $1"
     pixels | python3 -c '
 import base64, struct, sys, zlib
 data = sys.stdin.buffer.read()
@@ -71,6 +65,16 @@ rows = b"".join(b"\0" + b"".join(data[start + 4 * (y * width + x):start + 4 * (y
 part = lambda name, body: struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
 size = struct.pack(">IIBBBBB", len(range(0, width, 4)), len(range(0, height, 4)), 8, 2, 0, 0, 0)
 print("picture", base64.b64encode(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", size) + part(b"IDAT", zlib.compress(rows, 9)) + part(b"IEND", b"")).decode())' || true
+}
+fail() {
+    echo "FAILED: $1" >&2
+    failed=1
+    timeout 60 "$adb" shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+    "$adb" shell cat /sdcard/window.xml 2>/dev/null | tr '>' '\n' |
+        grep -oE ' (text|content-desc)="[^"]+"|enabled="false"|selected="true"|bounds="[^"]*"' | grep -B1 -A3 -E '^ (text|content)' |
+        grep -v '^--' | head -90 | tr '\n' ' ' >&2 || true
+    echo >&2
+    picture failed
     "$adb" shell dumpsys input | grep -A 25 -E 'TouchStates|FocusedWindows|FocusRequests' | cut -c1-200 | head -60 || true
     "$adb" logcat -d | grep -aA 6 -E 'panicked at|FATAL EXCEPTION' | tail -n 30 | cut -c1-500 || true
     "$adb" logcat -d | grep -avE 'AndroidRuntime|chatty|Finsky|GoogleApi|Gms' | tail -n 70 | cut -c1-220 || true
