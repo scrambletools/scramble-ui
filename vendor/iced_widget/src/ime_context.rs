@@ -30,6 +30,8 @@ pub struct Context {
     pub after: String,
     /// Whether Backspace and Delete remove a whole grapheme, e.g. 👍🏽, as in `text_input`, or a single character (Unicode scalar value), as in `text_editor`. Arrow keys always move by graphemes.
     pub deletes_graphemes: bool,
+    /// Whether Enter starts a new line, as in `text_editor`.
+    pub breaks_lines: bool,
     /// The keyboard's input type for the field, and the action of its Enter key, in the system's own numbers; 0 for the usual ones.
     pub keys: (i32, i32),
 }
@@ -53,6 +55,21 @@ pub fn set(
     after: &str,
     deletes_graphemes: bool,
 ) {
+    record(before, selected, after, deletes_graphemes, false);
+}
+
+/// As [`set`], for a `text_editor`.
+pub(crate) fn set_lines(before: &str, selected: &str, after: &str) {
+    record(before, selected, after, false, true);
+}
+
+fn record(
+    before: &str,
+    selected: &str,
+    after: &str,
+    deletes_graphemes: bool,
+    breaks_lines: bool,
+) {
     if selected.len() > SELECTION_LIMIT {
         clear();
         return;
@@ -64,6 +81,7 @@ pub fn set(
         selected: selected.to_owned(),
         after: after.chars().take(LIMIT).collect(),
         deletes_graphemes,
+        breaks_lines,
         keys: (0, 0),
     };
 

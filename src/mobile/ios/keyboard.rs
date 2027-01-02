@@ -60,7 +60,7 @@ fn show_menu(place: Point, selected: bool) {
     });
 }
 
-pub fn set_field(typing: Typing, enter: Enter) {
+pub fn set_field(typing: Typing, enter: Option<Enter>) {
     let typing = match typing {
         Typing::Text => UIKeyboardType::Default,
         Typing::Email => UIKeyboardType::EmailAddress,
@@ -70,12 +70,19 @@ pub fn set_field(typing: Typing, enter: Enter) {
         Typing::Decimal => UIKeyboardType::NumbersAndPunctuation,
         Typing::Phone => UIKeyboardType::PhonePad,
     };
-    let enter = match enter {
+    let breaks_lines = ime_context::get().is_some_and(|text| text.breaks_lines);
+    let usual = if breaks_lines {
+        Enter::Line
+    } else {
+        Enter::Done
+    };
+    let enter = match enter.unwrap_or(usual) {
         Enter::Done => UIReturnKeyType::Done,
         Enter::Go => UIReturnKeyType::Go,
         Enter::Next => UIReturnKeyType::Next,
         Enter::Search => UIReturnKeyType::Search,
         Enter::Send => UIReturnKeyType::Send,
+        Enter::Line => UIReturnKeyType::Default,
     };
     ime_context::set_keys(typing.0 as i32, enter.0 as i32);
 }

@@ -134,6 +134,22 @@ final class Touch: XCTestCase {
         hears("^edited \"a\"")
     }
 
+    func testLines() {
+        let editor = field("Type here")
+        sample.open(URL(string: "sample:lines")!)
+        hears("^lines true")
+        editor.tap()
+        hears("^insets top [0-9.]+ bottom [2-9][0-9]{2}")
+        rest(1)
+        shot("lines")
+        sample.typeText("One")
+        let enter = sample.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'return'")).firstMatch
+        XCTAssertTrue(enter.waitForExistence(timeout: 5), "Enter does not say return")
+        enter.tap()
+        sample.typeText("two")
+        hears("^wrote \"One\\\\ntwo\"")
+    }
+
     func testKeys() {
         sample.typeKey("n", modifierFlags: .command)
         hears("^key Character\\(\"n\"\\) Character\\(\"n\"\\) None Modifiers\\(CTRL\\)")

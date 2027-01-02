@@ -439,7 +439,7 @@ where
                 }
             }
 
-            crate::ime_context::set(&before, &selected, &after, false);
+            crate::ime_context::set_lines(&before, &selected, &after);
         }
 
         let cursor = match internal.editor.selection() {

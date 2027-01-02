@@ -17,4 +17,8 @@ for abi in "$@"; do
     cp "${CARGO_TARGET_DIR:-target}/$target/release/hand" "$libraries/$abi/libhand.so"
 done
 gradle --no-daemon --quiet assembleDebug lintDebug
+if unzip -p app/build/outputs/apk/debug/*.apk 'classes*.dex' | grep -aoE 'Lkotlin/jvm/[A-Za-z/]+;'; then
+    echo "the kit's Kotlin needs Kotlin's library, which apps leave out" >&2
+    exit 1
+fi
 ls app/build/outputs/apk/debug/*.apk

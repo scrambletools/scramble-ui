@@ -131,6 +131,8 @@ enum Message {
     Awake,
     Link,
     Own,
+    Lines,
+    Wrote(iced::widget::text_editor::Action),
     Reopen,
     Forget,
     Edited(String),
@@ -146,6 +148,7 @@ struct Sample {
     seed: Option<iced::Color>,
     awake: Option<Hold>,
     own: bool,
+    lines: Option<iced::widget::text_editor::Content>,
     typed: String,
     last: String,
 }
@@ -269,7 +272,7 @@ fn heard(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Opt
 }
 
 /// Each by the name test.sh starts it with, as in `sample:save`.
-fn actions() -> [(&'static str, &'static str, Message); 13] {
+fn actions() -> [(&'static str, &'static str, Message); 14] {
     [
         ("files", "Pick files", Message::PickFiles),
         ("photo", "Pick a photo", Message::PickPhotos),
@@ -284,6 +287,7 @@ fn actions() -> [(&'static str, &'static str, Message); 13] {
         ("own", "Own text field", Message::Own),
         ("reopen", "Reopen the file", Message::Reopen),
         ("forget", "Forget the file", Message::Forget),
+        ("lines", "Many lines", Message::Lines),
     ]
 }
 
@@ -474,6 +478,19 @@ impl Sample {
                 self.own = !self.own;
                 say(&format!("own {}", self.own));
             }
+            Message::Lines => {
+                self.lines = match self.lines.take() {
+                    Some(_) => None,
+                    None => Some(Default::default()),
+                };
+                say(&format!("lines {}", self.lines.is_some()));
+            }
+            Message::Wrote(action) => {
+                if let Some(lines) = &mut self.lines {
+                    lines.perform(action);
+                    say(&format!("wrote {:?}", lines.text()));
+                }
+            }
             Message::Reopen => {
                 return told(reopen().unwrap_or_else(|error| format!("failed to reopen: {error}")));
             }
@@ -511,7 +528,12 @@ impl Sample {
                 .on_input(Message::Typed)
                 .into()
         };
-        let field = Field::new(field).enter(Enter::Search);
+        let field: Element<'_, Message> = match &self.lines {
+            Some(lines) => iced::widget::text_editor(lines)
+                .on_action(Message::Wrote)
+                .into(),
+            None => Field::new(field).enter(Enter::Search).into(),
+        };
         let shown = column![
             page,
             field,

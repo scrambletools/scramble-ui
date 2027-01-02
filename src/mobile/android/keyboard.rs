@@ -28,7 +28,10 @@ const NO_SUGGESTIONS: i32 = 0x80000;
 const VISIBLE_PASSWORD: i32 = 0x90;
 const TEXT: i32 = 1;
 const USUAL: i32 = TEXT | CORRECTED;
+const LINES: i32 = 0x20000;
 const DONE: i32 = 6;
+/// No action, and an Enter key that says so.
+const LINE: i32 = 1 | 0x4000_0000;
 const NO_FULLSCREEN: i32 = 0x0200_0000 | 0x1000_0000;
 const FLOATING: i32 = 1;
 /// iced has mostly taken a press by then, so its text can be read again.
@@ -52,7 +55,7 @@ pub fn start(app: AndroidApp) {
     ime_context::set_menu_handler(show_menu);
 }
 
-pub fn set_field(typing: Typing, enter: Enter) {
+pub fn set_field(typing: Typing, enter: Option<Enter>) {
     let typing = match typing {
         Typing::Text => 0,
         Typing::Email => TEXT | 0x20,
@@ -62,11 +65,13 @@ pub fn set_field(typing: Typing, enter: Enter) {
         Typing::Phone => 3,
     };
     let action = match enter {
-        Enter::Go => 2,
-        Enter::Search => 3,
-        Enter::Send => 4,
-        Enter::Next => 5,
-        Enter::Done => DONE,
+        None => 0,
+        Some(Enter::Go) => 2,
+        Some(Enter::Search) => 3,
+        Some(Enter::Send) => 4,
+        Some(Enter::Next) => 5,
+        Some(Enter::Done) => DONE,
+        Some(Enter::Line) => LINE,
     };
     ime_context::set_keys(typing, action);
 }
@@ -364,7 +369,13 @@ fn started(env: &mut JNIEnv, info: &JObject, text: &JObject) -> Result<i32> {
         USUAL if typing != 0 => typing,
         kind => kind,
     };
-    let action = if action == 0 { DONE } else { action };
+    let action = match action {
+        0 if context.breaks_lines => LINE,
+        0 => DONE,
+        action => action,
+    };
+    let lines = action == LINE && kind & 0xf == TEXT;
+    let kind = if lines { kind | LINES } else { kind };
     for (name, value) in [
         ("inputType", kind),
         ("imeOptions", action | NO_FULLSCREEN),
