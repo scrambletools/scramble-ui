@@ -38,7 +38,6 @@ pub fn start(app: AndroidApp) {
     // SAFETY: both are the process's, and android-activity keeps the activity's reference.
     unsafe { java::start(app.vm_as_ptr(), app.activity_as_ptr()) };
     scramble_system::files::on_opened(|files| send(Event::Opened(files)));
-    screen::start(app.clone());
     keyboard::start(app);
 }
 

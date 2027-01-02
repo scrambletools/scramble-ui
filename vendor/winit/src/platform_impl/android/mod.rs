@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::hash::Hash;
 use std::marker::PhantomData;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -39,6 +39,8 @@ static HAS_FOCUS: AtomicBool = AtomicBool::new(true);
 // PATCHED: the size `surfaceChanged` tells of, as the native window may still have the one before.
 static SURFACE: Mutex<Option<PhysicalSize<u32>>> = Mutex::new(None);
 static RESIZED: AtomicBool = AtomicBool::new(false);
+// PATCHED: dots per inch, as the activity has it; android-activity keeps to the ones it began with.
+static DENSITY: AtomicU32 = AtomicU32::new(0);
 static WAKER: Mutex<Option<AndroidAppWaker>> = Mutex::new(None);
 // PATCHED: with OpenGL the first picture after a turn can still have the old size.
 const PICTURES_TO_SETTLE: u8 = 2;
@@ -49,6 +51,16 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 pub fn set_surface_size(size: PhysicalSize<u32>) {
     *lock(&SURFACE) = Some(size);
+    resized();
+}
+
+pub fn set_density(dpi: u32) {
+    if DENSITY.swap(dpi, Ordering::AcqRel) != dpi {
+        resized();
+    }
+}
+
+fn resized() {
     RESIZED.store(true, Ordering::Release);
     if let Some(waker) = &*lock(&WAKER) {
         waker.wake();
@@ -165,6 +177,7 @@ pub struct EventLoop<T: 'static> {
     running: bool,
     pending_redraw: bool,
     settling: u8,
+    scale_factor: f64,
     cause: StartCause,
     ignore_volume_keys: bool,
     combining_accent: Option<char>,
@@ -218,6 +231,7 @@ impl<T: 'static> EventLoop<T> {
             running: false,
             pending_redraw: false,
             settling: 0,
+            scale_factor: MonitorHandle::new(android_app.clone()).scale_factor(),
             cause: StartCause::Init,
             ignore_volume_keys: attributes.ignore_volume_keys,
             combining_accent: None,
@@ -273,26 +287,6 @@ impl<T: 'static> EventLoop<T> {
                         },
                         self.window_target(),
                     );
-                },
-                MainEvent::ConfigChanged { .. } => {
-                    let monitor = MonitorHandle::new(self.android_app.clone());
-                    let old_scale_factor = monitor.scale_factor();
-                    let scale_factor = monitor.scale_factor();
-                    if (scale_factor - old_scale_factor).abs() < f64::EPSILON {
-                        let new_inner_size = Arc::new(Mutex::new(
-                            MonitorHandle::new(self.android_app.clone()).size(),
-                        ));
-                        let event = event::Event::WindowEvent {
-                            window_id: window::WindowId(WindowId),
-                            event: event::WindowEvent::ScaleFactorChanged {
-                                inner_size_writer: InnerSizeWriter::new(Arc::downgrade(
-                                    &new_inner_size,
-                                )),
-                                scale_factor,
-                            },
-                        };
-                        callback(event, self.window_target());
-                    }
                 },
                 MainEvent::LowMemory => {
                     callback(event::Event::MemoryWarning, self.window_target());
@@ -367,12 +361,18 @@ impl<T: 'static> EventLoop<T> {
         if self.running {
             if RESIZED.swap(false, Ordering::AcqRel) {
                 self.settling = PICTURES_TO_SETTLE;
-                let size = MonitorHandle::new(self.android_app.clone()).size();
-                let event = event::Event::WindowEvent {
-                    window_id: window::WindowId(WindowId),
-                    event: event::WindowEvent::Resized(size),
-                };
-                callback(event, self.window_target());
+                let monitor = MonitorHandle::new(self.android_app.clone());
+                let size = monitor.size();
+                let scale_factor = monitor.scale_factor();
+                if std::mem::replace(&mut self.scale_factor, scale_factor) != scale_factor {
+                    let size = Arc::new(Mutex::new(size));
+                    let inner_size_writer = InnerSizeWriter::new(Arc::downgrade(&size));
+                    self.tell(
+                        event::WindowEvent::ScaleFactorChanged { scale_factor, inner_size_writer },
+                        callback,
+                    );
+                }
+                self.tell(event::WindowEvent::Resized(size), callback);
             }
 
             pending_redraw |= self.redraw_flag.get_and_reset();
@@ -1158,7 +1158,11 @@ impl MonitorHandle {
     }
 
     pub fn scale_factor(&self) -> f64 {
-        self.app.config().density().map(|dpi| dpi as f64 / 160.0).unwrap_or(1.0)
+        let dpi = match DENSITY.load(Ordering::Acquire) {
+            0 => self.app.config().density(),
+            dpi => Some(dpi),
+        };
+        dpi.map(|dpi| dpi as f64 / 160.0).unwrap_or(1.0)
     }
 
     pub fn refresh_rate_millihertz(&self) -> Option<u32> {

@@ -100,7 +100,7 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
 diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform/android.rs b/src/platform/android.rs
 --- a/src/platform/android.rs
 +++ b/src/platform/android.rs
-@@ -75,6 +75,14 @@
+@@ -75,6 +75,19 @@
  
  use self::activity::{AndroidApp, ConfigurationRef, Rect};
  
@@ -110,6 +110,11 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
 +/// happens.
 +pub fn set_surface_size(width: u32, height: u32) {
 +    crate::platform_impl::set_surface_size(crate::dpi::PhysicalSize::new(width, height));
++}
++
++/// Reports the density of the window's screen, in dots per inch, as the activity's configuration has it.
++pub fn set_density(dpi: u32) {
++    crate::platform_impl::set_density(dpi);
 +}
 +
  /// Additional methods on [`EventLoop`] that are specific to Android.
@@ -426,11 +431,13 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
 diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
 --- a/src/platform_impl/android/mod.rs
 +++ b/src/platform_impl/android/mod.rs
-@@ -3,10 +3,10 @@
+@@ -2,11 +2,11 @@
+ use std::collections::VecDeque;
  use std::hash::Hash;
  use std::marker::PhantomData;
- use std::sync::atomic::{AtomicBool, Ordering};
+-use std::sync::atomic::{AtomicBool, Ordering};
 -use std::sync::{mpsc, Arc, Mutex};
++use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 +use std::sync::{mpsc, Arc, Mutex, PoisonError};
  use std::time::{Duration, Instant};
  
@@ -455,13 +462,15 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
  
  pub(crate) use crate::cursor::{
      NoCustomCursor as PlatformCustomCursor, NoCustomCursor as PlatformCustomCursorSource,
-@@ -34,6 +36,25 @@
+@@ -34,6 +36,37 @@
  
  static HAS_FOCUS: AtomicBool = AtomicBool::new(true);
  
 +// PATCHED: the size `surfaceChanged` tells of, as the native window may still have the one before.
 +static SURFACE: Mutex<Option<PhysicalSize<u32>>> = Mutex::new(None);
 +static RESIZED: AtomicBool = AtomicBool::new(false);
++// PATCHED: dots per inch, as the activity has it; android-activity keeps to the ones it began with.
++static DENSITY: AtomicU32 = AtomicU32::new(0);
 +static WAKER: Mutex<Option<AndroidAppWaker>> = Mutex::new(None);
 +// PATCHED: with OpenGL the first picture after a turn can still have the old size.
 +const PICTURES_TO_SETTLE: u8 = 2;
@@ -472,6 +481,16 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
 +
 +pub fn set_surface_size(size: PhysicalSize<u32>) {
 +    *lock(&SURFACE) = Some(size);
++    resized();
++}
++
++pub fn set_density(dpi: u32) {
++    if DENSITY.swap(dpi, Ordering::AcqRel) != dpi {
++        resized();
++    }
++}
++
++fn resized() {
 +    RESIZED.store(true, Ordering::Release);
 +    if let Some(waker) = &*lock(&WAKER) {
 +        waker.wake();
@@ -481,7 +500,7 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
  /// Returns the minimum `Option<Duration>`, taking into account that `None`
  /// equates to an infinite timeout, not a zero timeout (so can't just use
  /// `Option::min`)
-@@ -129,7 +150,10 @@
+@@ -129,7 +162,10 @@
  }
  
  #[derive(Debug, Clone, Eq, PartialEq, Hash)]
@@ -493,11 +512,12 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
  
  pub struct EventLoop<T: 'static> {
      pub(crate) android_app: AndroidApp,
-@@ -140,9 +164,12 @@
+@@ -140,9 +176,13 @@
      loop_running: bool,                        // Dispatched `NewEvents<Init>`
      running: bool,
      pending_redraw: bool,
 +    settling: u8,
++    scale_factor: f64,
      cause: StartCause,
      ignore_volume_keys: bool,
      combining_accent: Option<char>,
@@ -506,7 +526,7 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
  }
  
  #[derive(Debug, Clone, PartialEq)]
-@@ -168,6 +195,7 @@
+@@ -168,6 +208,7 @@
               Android",
          );
          let redraw_flag = SharedFlag::new();
@@ -514,11 +534,12 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
  
          Ok(Self {
              android_app: android_app.clone(),
-@@ -189,9 +217,12 @@
+@@ -189,9 +230,13 @@
              loop_running: false,
              running: false,
              pending_redraw: false,
 +            settling: 0,
++            scale_factor: MonitorHandle::new(android_app.clone()).scale_factor(),
              cause: StartCause::Init,
              ignore_volume_keys: attributes.ignore_volume_keys,
              combining_accent: None,
@@ -527,7 +548,7 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
          })
      }
  
-@@ -203,7 +234,6 @@
+@@ -203,7 +248,6 @@
  
          let cause = self.cause;
          let mut pending_redraw = self.pending_redraw;
@@ -535,7 +556,7 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
  
          callback(event::Event::NewEvents(cause), self.window_target());
  
-@@ -216,8 +246,9 @@
+@@ -216,8 +260,9 @@
                  },
                  MainEvent::TerminateWindow { .. } => {
                      callback(event::Event::Suspended, self.window_target());
@@ -546,7 +567,7 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
                  MainEvent::RedrawNeeded { .. } => pending_redraw = true,
                  MainEvent::ContentRectChanged { .. } => {
                      warn!("TODO: find a way to notify application of content rect change");
-@@ -234,6 +265,7 @@
+@@ -234,6 +279,7 @@
                  },
                  MainEvent::LostFocus => {
                      HAS_FOCUS.store(false, Ordering::Relaxed);
@@ -554,7 +575,31 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
                      callback(
                          event::Event::WindowEvent {
                              window_id: window::WindowId(WindowId),
-@@ -266,12 +298,12 @@
+@@ -242,36 +288,16 @@
+                         self.window_target(),
+                     );
+                 },
+-                MainEvent::ConfigChanged { .. } => {
+-                    let monitor = MonitorHandle::new(self.android_app.clone());
+-                    let old_scale_factor = monitor.scale_factor();
+-                    let scale_factor = monitor.scale_factor();
+-                    if (scale_factor - old_scale_factor).abs() < f64::EPSILON {
+-                        let new_inner_size = Arc::new(Mutex::new(
+-                            MonitorHandle::new(self.android_app.clone()).size(),
+-                        ));
+-                        let event = event::Event::WindowEvent {
+-                            window_id: window::WindowId(WindowId),
+-                            event: event::WindowEvent::ScaleFactorChanged {
+-                                inner_size_writer: InnerSizeWriter::new(Arc::downgrade(
+-                                    &new_inner_size,
+-                                )),
+-                                scale_factor,
+-                            },
+-                        };
+-                        callback(event, self.window_target());
+-                    }
+-                },
+                 MainEvent::LowMemory => {
                      callback(event::Event::MemoryWarning, self.window_target());
                  },
                  MainEvent::Start => {
@@ -571,7 +616,7 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
                  },
                  MainEvent::SaveState { .. } => {
                      // XXX: how to forward this state to applications?
-@@ -279,12 +311,11 @@
+@@ -279,12 +305,11 @@
                      warn!("TODO: forward saveState notification to application");
                  },
                  MainEvent::Pause => {
@@ -587,7 +632,7 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
                  },
                  MainEvent::Destroy => {
                      // XXX: maybe exit mainloop to drop things before being
-@@ -322,6 +353,10 @@
+@@ -322,6 +347,10 @@
              },
          }
  
@@ -598,7 +643,7 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
          // Empty the user event buffer
          {
              while let Ok(event) = self.user_events_receiver.try_recv() {
-@@ -330,14 +365,9 @@
+@@ -330,24 +359,26 @@
          }
  
          if self.running {
@@ -610,13 +655,25 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
 -                } else {
 -                    PhysicalSize::new(0, 0)
 -                };
+-                let event = event::Event::WindowEvent {
+-                    window_id: window::WindowId(WindowId),
+-                    event: event::WindowEvent::Resized(size),
+-                };
+-                callback(event, self.window_target());
 +            if RESIZED.swap(false, Ordering::AcqRel) {
 +                self.settling = PICTURES_TO_SETTLE;
-+                let size = MonitorHandle::new(self.android_app.clone()).size();
-                 let event = event::Event::WindowEvent {
-                     window_id: window::WindowId(WindowId),
-                     event: event::WindowEvent::Resized(size),
-@@ -346,8 +376,9 @@
++                let monitor = MonitorHandle::new(self.android_app.clone());
++                let size = monitor.size();
++                let scale_factor = monitor.scale_factor();
++                if std::mem::replace(&mut self.scale_factor, scale_factor) != scale_factor {
++                    let size = Arc::new(Mutex::new(size));
++                    let inner_size_writer = InnerSizeWriter::new(Arc::downgrade(&size));
++                    self.tell(
++                        event::WindowEvent::ScaleFactorChanged { scale_factor, inner_size_writer },
++                        callback,
++                    );
++                }
++                self.tell(event::WindowEvent::Resized(size), callback);
              }
  
              pending_redraw |= self.redraw_flag.get_and_reset();
@@ -776,6 +833,19 @@ diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_i
          } else {
              PhysicalSize::new(0, 0)
          }
+@@ -1093,7 +1158,11 @@
+     }
+ 
+     pub fn scale_factor(&self) -> f64 {
+-        self.app.config().density().map(|dpi| dpi as f64 / 160.0).unwrap_or(1.0)
++        let dpi = match DENSITY.load(Ordering::Acquire) {
++            0 => self.app.config().density(),
++            dpi => Some(dpi),
++        };
++        dpi.map(|dpi| dpi as f64 / 160.0).unwrap_or(1.0)
+     }
+ 
+     pub fn refresh_rate_millihertz(&self) -> Option<u32> {
 diff -ruN '--exclude=hand_cursors' '--exclude=.cargo-ok' '--exclude=.cargo_vcs_info.json' '--exclude=Cargo.lock' '--exclude=.gitignore' a/src/platform_impl/android/pointer.rs b/src/platform_impl/android/pointer.rs
 --- a/src/platform_impl/android/pointer.rs
 +++ b/src/platform_impl/android/pointer.rs

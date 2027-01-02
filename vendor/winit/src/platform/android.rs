@@ -83,6 +83,11 @@ pub fn set_surface_size(width: u32, height: u32) {
     crate::platform_impl::set_surface_size(crate::dpi::PhysicalSize::new(width, height));
 }
 
+/// Reports the density of the window's screen, in dots per inch, as the activity's configuration has it.
+pub fn set_density(dpi: u32) {
+    crate::platform_impl::set_density(dpi);
+}
+
 /// Additional methods on [`EventLoop`] that are specific to Android.
 pub trait EventLoopExtAndroid {
     /// Get the [`AndroidApp`] which was used to create this event loop.
