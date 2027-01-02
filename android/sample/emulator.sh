@@ -76,6 +76,13 @@ print("picture", base64.b64encode(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", size) + p
     "$adb" logcat -d | grep -avE 'AndroidRuntime|chatty|Finsky|GoogleApi|Gms' | tail -n 70 | cut -c1-220 || true
 }
 shot() { "$adb" exec-out screencap -p >"$shots/$1.png"; }
+# The keyboard app ends, as when Android needs its memory, and starts again.
+end_keyboard() {
+    local input
+    input=$("$adb" shell settings get secure default_input_method | tr -d '\r')
+    # shellcheck disable=SC2046
+    "$adb" shell su 0 kill -9 $("$adb" shell pidof "${input%%/*}" | tr -d '\r')
+}
 # What the sample said since the last `listen`; clearing the log can fail without a word.
 marks=0
 listen() {

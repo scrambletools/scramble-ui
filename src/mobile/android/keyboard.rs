@@ -45,8 +45,9 @@ static WANTED: AtomicBool = AtomicBool::new(false);
 static TO_SHOW: AtomicBool = AtomicBool::new(false);
 static RESTART: Mutex<Option<(Instant, u8)>> = Mutex::new(None);
 static KIND: AtomicI32 = AtomicI32::new(USUAL);
-/// The text the keyboard works on now, and the number of its connection.
-static TYPED: Mutex<(i32, Option<Typed>)> = Mutex::new((0, None));
+/// The text of each open connection, by its number. Android asks for one more as a keyboard app starts, and goes on with the one before.
+static TYPED: Mutex<Vec<(i32, Typed)>> = Mutex::new(Vec::new());
+static NEWEST: AtomicI32 = AtomicI32::new(0);
 /// The text the keyboard was given last.
 static GIVEN: Mutex<Option<ime_context::Context>> = Mutex::new(None);
 
@@ -389,10 +390,15 @@ fn started(env: &mut JNIEnv, info: &JObject, text: &JObject) -> Result<i32> {
         let sequence = "(Ljava/lang/CharSequence;)V";
         env.call_method(info, "setInitialSurroundingText", sequence, &words)?;
     }
-    let mut now = lock(&TYPED);
-    now.0 = now.0.wrapping_add(1);
-    now.1 = Some(typed);
-    Ok(now.0)
+    let number = NEWEST.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+    lock(&TYPED).push((number, typed));
+    Ok(number)
+}
+
+/// Android ends the connection in use once the newest takes its place.
+fn ended(number: i32) {
+    let newest = NEWEST.load(Ordering::Relaxed);
+    lock(&TYPED).retain(|(one, _)| *one != number && *one == newest);
 }
 
 fn selection(env: &mut JNIEnv, text: &JObject) -> Result<(i32, i32)> {
@@ -410,14 +416,10 @@ fn typed(env: &mut JNIEnv, view: &JObject, number: i32, text: &JObject) -> Resul
     let words = java::said(env, text)?.unwrap_or_default();
     let (start, end) = selection(env, text)?;
     let (changed, presses) = {
-        let mut now = lock(&TYPED);
-        let (current, Some(typed)) = &mut *now else {
+        let mut open = lock(&TYPED);
+        let Some((_, typed)) = open.iter_mut().find(|(one, _)| *one == number) else {
             return Ok(());
         };
-        // A connection that another took the place of may still have a word to say.
-        if *current != number {
-            return Ok(());
-        }
         (typed.text() != words, typed.follow(&words, start, end))
     };
     if !presses.is_empty() {
@@ -500,11 +502,8 @@ fn erased(env: &mut JNIEnv, text: &JObject) -> Result<bool> {
 fn entered(env: &mut JNIEnv, view: &JObject, number: i32, text: &JObject) -> Result<()> {
     typed(env, view, number, text)?;
     press_named(Named::Enter, Code::Enter, Modifiers::empty());
-    {
-        let mut now = lock(&TYPED);
-        if now.0 == number {
-            now.1 = Some(Typed::default());
-        }
+    for (_, typed) in lock(&TYPED).iter_mut().filter(|(one, _)| *one == number) {
+        *typed = Typed::default();
     }
     env.call_method(text, "clear", "()V", &[])?;
     tell_selection(env, view, text, 0, 0)?;
@@ -558,6 +557,11 @@ extern "system" fn Java_tools_scramble_ui_Keyboard_started(
 ) -> jint {
     let result = started(&mut env, &info, &text);
     java::told(&mut env, result).unwrap_or_default()
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_tools_scramble_ui_Keyboard_ended(_: JNIEnv, _: JObject, number: jint) {
+    ended(number);
 }
 
 #[unsafe(no_mangle)]

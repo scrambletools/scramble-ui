@@ -202,9 +202,23 @@ hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
 hears 'typed "hello"'
 "$adb" shell dumpsys input_method | grep -m1 'imeOptions=0x[0-9a-f]*3 ' || fail "the keyboard has no Search key"
 shot keyboard
+height=$("$adb" shell wm size | tr -d '\r' | sed -n 's/^Physical size: [0-9]*x//p')
+closes_keyboard() {
+    listen
+    "$adb" shell input tap 540 "$(down 60)"
+    hears 'insets top [0-9.]+ bottom [0-9]{1,2}(\.| |$)'
+}
+closes_keyboard
 listen
-"$adb" shell input tap 540 "$(down 60)"
-hears 'insets top [0-9.]+ bottom [0-9]{1,2}(\.| |$)'
+end_keyboard
+"$adb" shell input tap 540 "$(down 150)"
+hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
+sleep 2
+shot keyboard-again
+# A letter in the middle of the keyboard.
+"$adb" shell input tap 540 $((height - 170 * density / 160))
+hears 'typed "hello.+"'
+closes_keyboard
 
 echo "== pickers"
 act either
@@ -424,7 +438,6 @@ hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
 hears 'wrote "one"'
 "$adb" shell dumpsys input_method | grep -m1 'inputType=0x28001 imeOptions=0x52000001 ' || fail "Enter does not say a new line"
 shot lines
-height=$("$adb" shell wm size | tr -d '\r' | sed -n 's/^Physical size: [0-9]*x//p')
 # Down the right side of the keyboard: Delete at most, and then Enter.
 for above in 160 140 120 100 85; do
     "$adb" shell input tap 1000 $((height - above * density / 160))

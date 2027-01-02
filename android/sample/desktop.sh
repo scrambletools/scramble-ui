@@ -62,6 +62,16 @@ sleep 10
 chord 42 35
 chord 23
 hears 'typed ".*Hi"'
+end_keyboard
+# Until it has started again, each key is the app's own.
+for _ in $(seq 30); do
+    listen
+    chord 30
+    sleep 3
+    if ! said | grep -q '^key '; then break; fi
+done
+chord 30
+hears 'typed ".*a"'
 chord 29 30
 chord 29 45
 hears 'typed ""'
