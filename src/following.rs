@@ -94,6 +94,11 @@ impl System {
         }
     }
 
+    /// Whether there is an accent color to follow, so the settings show a switch for it. An iPhone and some Linux desktops have none.
+    pub fn has_accent(&self) -> bool {
+        self.omarchy.is_some() || self.look.accent.is_some()
+    }
+
     /// Whether things move, as both the person and the system must want it.
     pub fn is_animated(&self, wanted: &Wanted) -> bool {
         wanted.animations && self.look.animations != Some(false)
@@ -158,6 +163,7 @@ mod tests {
     fn follows_the_system_until_the_person_picks() {
         let mut system = System::default();
         assert_eq!(system.accent(&wanted()), Accent::Missing);
+        assert!(!system.has_accent());
         assert_eq!(Scheme::of(&system.apply("app", &wanted())).seed, OWN);
         system.update(Change::Look(Look {
             dark: Some(true),
@@ -165,6 +171,7 @@ mod tests {
             ..Look::default()
         }));
         assert_eq!(system.accent(&wanted()), Accent::System);
+        assert!(system.has_accent());
         let theme = system.apply("app", &wanted());
         let scheme = Scheme::of(&theme);
         assert_eq!(
@@ -187,6 +194,7 @@ mod tests {
         let mut system = System::default();
         system.update(Change::Omarchy(Some(palette())));
         assert_eq!(system.accent(&wanted()), Accent::Omarchy("Night"));
+        assert!(system.has_accent());
         let theme = system.apply("app", &wanted());
         assert_eq!(theme.to_string(), "app (Night)");
         assert!(Scheme::of(&theme).dark);

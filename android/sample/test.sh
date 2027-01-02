@@ -145,6 +145,7 @@ hears 'drawing: Ready: '
 hears 'insets top [1-9]'
 hears 'dark false'
 colored
+if [ "${ANDROID_API:-35}" -lt 31 ]; then hears 'accent at the start None'; else hears 'accent at the start Some'; fi
 hears 'opened Some\("notes.txt"\) of 10 bytes as "notes'
 sleep 2
 shot start
