@@ -6,6 +6,8 @@ use super::provider::connected;
 use super::{ModelChoice, Problem, Provider, example_model, runtime, web};
 
 const LOCAL_WAIT: Duration = Duration::from_millis(800);
+/// Looking up a name that ends in .local can take seconds.
+const GIVEN_WAIT: Duration = Duration::from_secs(5);
 
 const COMPATIBLE_ADDRESSES: [&str; 3] = [
     "http://localhost:1234/v1",
@@ -62,8 +64,9 @@ pub fn find_server(provider: Provider, given: Option<&str>) -> Option<String> {
         (None, Provider::OpenAiCompatible) => COMPATIBLE_ADDRESSES.map(str::to_owned).to_vec(),
         (None, _) => return None,
     };
+    let wait = given.map_or(LOCAL_WAIT, |_| GIVEN_WAIT);
     addresses.into_iter().find(|address| {
-        let client = web::blocking(Some(address)).timeout(LOCAL_WAIT).build();
+        let client = web::blocking(Some(address)).timeout(wait).build();
         let probe = match provider {
             Provider::Ollama => format!("{address}/api/tags"),
             _ => format!("{address}/models"),
