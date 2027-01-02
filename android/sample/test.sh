@@ -415,6 +415,27 @@ stop_reader
 act own
 hears 'own false'
 
+echo "== a field of many lines"
+act lines
+hears 'lines true'
+"$adb" shell input tap 540 "$(down 150)"
+hears 'insets top [0-9.]+ bottom [1-9][0-9]{2}'
+"$adb" shell input text one
+hears 'wrote "one"'
+"$adb" shell dumpsys input_method | grep -m1 'inputType=0x28001 imeOptions=0x52000001 ' || fail "Enter does not say a new line"
+shot lines
+height=$("$adb" shell wm size | tr -d '\r' | sed -n 's/^Physical size: [0-9]*x//p')
+# Down the right side of the keyboard: Delete at most, and then Enter.
+for above in 160 140 120 100 85; do
+    "$adb" shell input tap 1000 $((height - above * density / 160))
+    sleep 1
+    if said | grep -q 'wrote ".*\\n"'; then break; fi
+done
+"$adb" shell input text two
+hears 'wrote ".*\\ntwo"'
+act lines
+hears 'lines false'
+
 echo "== a keyboard, a mouse and a touchpad"
 . "$(dirname "$0")/hand.sh"
 listen

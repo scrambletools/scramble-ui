@@ -483,7 +483,7 @@ where
                 }
             }
 
-            crate::ime_context::set(&before, &selected, &after, false);
+            crate::ime_context::set_lines(&before, &selected, &after);
         }
 
         let composed = internal.composed.as_ref();

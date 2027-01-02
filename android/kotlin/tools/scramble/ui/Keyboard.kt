@@ -3,6 +3,7 @@ package tools.scramble.ui
 import android.content.Context
 import android.graphics.Rect
 import android.text.Editable
+import android.text.TextUtils
 import android.view.ActionMode
 import android.view.KeyEvent
 import android.view.Menu
@@ -46,7 +47,8 @@ class Keyboard(context: Context) : View(context), Runnable {
             return told(super.endBatchEdit())
         }
 
-        override fun commitText(text: CharSequence?, cursor: Int) = told(super.commitText(text, cursor))
+        override fun commitText(text: CharSequence?, cursor: Int) =
+            if (TextUtils.equals(text, "\n")) performEditorAction(0) else told(super.commitText(text, cursor))
         override fun setComposingText(text: CharSequence?, cursor: Int) = told(super.setComposingText(text, cursor))
         override fun finishComposingText() = told(super.finishComposingText())
         override fun setSelection(start: Int, end: Int) = told(super.setSelection(start, end))

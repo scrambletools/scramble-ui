@@ -120,6 +120,10 @@ Apps that play or record media also use scramble-media, whose
 - `mobile::Field` around a text field tells the keyboard what it is for:
   `Field::new(input).enter(Enter::Search)` shows Search on its Enter key, and
   `typing(Typing::Email)` has @ at hand. Elsewhere it changes nothing.
+  On iced's `text_editor` the key starts a new line and looks so without
+  being told. One where Enter does something else says what, as with
+  `Enter::Send`, and a field of the app's own with many lines says
+  `Enter::Line`.
 - iced's `text_input` and `text_editor` tell the keyboard their text and open
   Android's menu for it. A text field of the app's own does so itself, as
   `android/sample/src/own.rs` does:

@@ -134,6 +134,23 @@ final class Touch: XCTestCase {
         hears("^edited \"a\"")
     }
 
+    func testLines() {
+        // The editor takes the field's place and has no name.
+        let place = field("Type here").screenPoint
+        sample.open(URL(string: "sample:lines")!)
+        hears("^lines true")
+        sample.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.x, dy: place.y)).tap()
+        hears("^insets top [0-9.]+ bottom [2-9][0-9]{2}")
+        rest(1)
+        shot("lines")
+        sample.typeText("One")
+        let enter = sample.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'return'")).firstMatch
+        XCTAssertTrue(enter.waitForExistence(timeout: 5), "Enter does not say return")
+        enter.tap()
+        sample.typeText("two")
+        hears("^wrote \"One\\\\ntwo\"")
+    }
+
     func testKeys() {
         sample.typeKey("n", modifierFlags: .command)
         hears("^key Character\\(\"n\"\\) Character\\(\"n\"\\) None Modifiers\\(CTRL\\)")

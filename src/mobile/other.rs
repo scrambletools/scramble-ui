@@ -8,7 +8,7 @@ pub fn dress(_: Screen) -> bool {
     false
 }
 
-pub fn set_field(_: Typing, _: Enter) {}
+pub fn set_field(_: Typing, _: Option<Enter>) {}
 
 pub fn set_text(_: &str, _: &str, _: &str, _: bool) {}
 

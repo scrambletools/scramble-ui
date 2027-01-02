@@ -25,13 +25,15 @@ pub enum Enter {
     Next,
     Search,
     Send,
+    /// A new line, which an iced `text_editor` has by itself.
+    Line,
 }
 
 /// Tells a phone's keyboard what the text field in it is for.
 pub struct Field<'a, Message> {
     content: Element<'a, Message>,
     typing: Typing,
-    enter: Enter,
+    enter: Option<Enter>,
 }
 
 impl<'a, Message> Field<'a, Message> {
@@ -39,7 +41,7 @@ impl<'a, Message> Field<'a, Message> {
         Self {
             content: content.into(),
             typing: Typing::default(),
-            enter: Enter::default(),
+            enter: None,
         }
     }
 
@@ -48,7 +50,10 @@ impl<'a, Message> Field<'a, Message> {
     }
 
     pub fn enter(self, enter: Enter) -> Self {
-        Self { enter, ..self }
+        Self {
+            enter: Some(enter),
+            ..self
+        }
     }
 }
 
