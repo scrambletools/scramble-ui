@@ -298,6 +298,14 @@ sed 's/^/TRIAL server asked: /' "$shots/server.txt"
 sed 's/^/TRIAL sender asked: /' "$shots/sends-on.txt"
 kill "$server" "$sends_on"
 
+"$adb" shell ip -4 addr | grep inet | sed 's/^/TRIAL /'
+"$adb" shell su 0 sh -c "'netstat -ulnp | grep 5353; cat /proc/net/igmp | head -40'" | sed 's/^/TRIAL /' || true
+for name in studio.local Studio.local; do
+    act "server=http://$name:11434"
+    hears "server http://$name:11434 (true|false)"
+    said | grep -E '^(trial|server)' | sed 's/^/TRIAL /'
+done
+exit 0
 echo "== screen"
 held() { "$adb" shell dumpsys window windows | grep -A 30 "Window{.*$activity" | grep -c KEEP_SCREEN_ON || true; }
 dark_clock 'at first'

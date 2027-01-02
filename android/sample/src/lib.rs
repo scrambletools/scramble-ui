@@ -227,7 +227,22 @@ fn trial(address: &str) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         say(&format!("trial needs_https {}", chat::needs_https("http://8.8.8.8")));
-        let socket = UdpSocket::bind("0.0.0.0:5353");
+        let socket = unsafe {
+            use std::os::fd::FromRawFd;
+            let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0);
+            let yes: libc::c_int = 1;
+            for option in [libc::SO_REUSEADDR, libc::SO_REUSEPORT] {
+                libc::setsockopt(fd, libc::SOL_SOCKET, option, (&raw const yes).cast(), 4);
+            }
+            let mut at: libc::sockaddr_in = std::mem::zeroed();
+            at.sin_family = libc::AF_INET as _;
+            at.sin_port = 5353u16.to_be();
+            if libc::bind(fd, (&raw const at).cast(), size_of_val(&at) as _) == 0 {
+                Ok(UdpSocket::from_raw_fd(fd))
+            } else {
+                Err(std::io::Error::last_os_error())
+            }
+        };
         say(&format!("trial responder {:?}", socket.as_ref().map(|_| ())));
         let Ok(socket) = socket else { return };
         let joined = socket.join_multicast_v4(&"224.0.0.251".parse().unwrap(), &"0.0.0.0".parse().unwrap());
