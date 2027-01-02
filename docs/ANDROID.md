@@ -177,4 +177,4 @@ IPHONE.md, and nothing on a desktop.
 
 `android/sample/build.sh x86_64` makes the sample's APK, and
 `android/sample/test.sh APK SHOTS` tries it in an emulator. GitHub runs both
-on Android 9, 11, 15 and 16.
+on Android 9, 11, 14, 15 and 16.

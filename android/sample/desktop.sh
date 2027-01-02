@@ -9,6 +9,10 @@ device=desktop_medium channel=3 gpu=software settings=(hw.screen=no-touch hw.key
 # Without these the emulator can't draw a mouse's pointer, and Android 17 stops.
 features=GLDirectMem,HasSharedSlotsHostMemoryAllocator,Vulkan
 . "$(dirname "$0")/emulator.sh"
+# The Play Store would bring itself and others up to date meanwhile, and the emulator stalls.
+for user in 0 current; do
+    "$adb" shell su 0 pm disable-user --user $user com.android.vending || true
+done
 
 listen
 "$adb" shell am start -W -n "$activity"
