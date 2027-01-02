@@ -53,7 +53,11 @@ hears 'secrets good'
 # shellcheck disable=SC2046
 point $(spot_of 'Type here')
 click 272
-# Where the keyboard app takes seconds to start, Android gives a key to both.
+# Until the keyboard app has started, Android gives a key to both.
+for _ in $(seq 60); do
+    if "$adb" logcat -d | grep -q "ImeTracker: $app:.* onShown"; then break; fi
+    sleep 1
+done
 sleep 10
 chord 42 35
 chord 23
